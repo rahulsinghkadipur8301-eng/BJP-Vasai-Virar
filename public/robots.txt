@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /#ops
+Disallow: /#event
+
+Sitemap: /sitemap.xml

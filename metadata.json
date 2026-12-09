@@ -1,0 +1,10 @@
+{
+  "name": "BJP Vasai Virar Palghar | Bharatiya Janata Party",
+  "description": "Explore BJP Vasai Virar Palghar — leadership, organisational information, regional updates, public initiatives, events and membership information.  ",
+  "requestFramePermissions": [
+    "camera"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

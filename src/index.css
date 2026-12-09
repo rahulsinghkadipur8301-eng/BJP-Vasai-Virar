@@ -1,0 +1,547 @@
+@import "tailwindcss";
+@source not "../public";
+
+@theme {
+  /* Official BJP Vasai Virar Palghar Saffron, Lotus Green & Warm Ivory Design System */
+  --color-bjp-saffron: #FF6B00;
+  --color-bjp-saffron-secondary: #F47216;
+  --color-bjp-saffron-deep: #B44300;
+  --color-bjp-saffron-subtle: #FFF4EB;
+
+  --color-bjp-green: #138808;
+  --color-bjp-green-deep: #0E6B45;
+  --color-bjp-green-subtle: #EEF8F1;
+
+  --color-bjp-gold: #D4A000;
+  --color-bjp-gold-dark: #9B7400;
+  --color-bjp-gold-subtle: #FBF6E8;
+
+  --color-bjp-charcoal: #111827;
+  --color-bjp-navy: #1E293B;
+  --color-bjp-muted: #64748B;
+  --color-bjp-light-bg: #F8FAFC;
+  --color-bjp-ivory: #FAF9F5;
+  --color-bjp-white: #FFFFFF;
+  --color-bjp-border: #E5E7EB;
+
+  /* Backward-compatible semantic aliases remapped cleanly to BJP palette */
+  --color-bva-blue: #FF6B00;
+  --color-bva-blue-dark: #111827;
+  --color-bva-blue-deep: #0F172A;
+  --color-bva-blue-light: #F47216;
+  --color-bva-blue-subtle: #FFF4EB;
+
+  --color-bva-yellow: #FF6B00;
+  --color-bva-yellow-bright: #F47216;
+  --color-bva-yellow-pale: #FFF7ED;
+
+  --color-bva-gold: #D4A000;
+  --color-bva-gold-dark: #9B7400;
+  --color-bva-gold-subtle: #FBF6E8;
+
+  --color-bva-charcoal: #111827;
+  --color-bva-text: #1E293B;
+  --color-bva-muted: #64748B;
+  --color-bva-offwhite: #F8FAFC;
+  --color-bva-paper: #FAF9F5;
+  --color-bva-border: #E5E7EB;
+
+  --font-sans: 'Inter', 'Mukta', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-marathi: 'Noto Sans Devanagari', 'Mukta', 'Tiro Devanagari Marathi', 'Inter', sans-serif;
+  --font-display: 'Outfit', 'Mukta', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-serif: 'Tiro Devanagari Marathi', Georgia, serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    background-color: #FAF9F5;
+    color: #111827;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: #FAF9F5;
+    color: #1E293B;
+    font-size: 15px;
+    line-height: 1.65;
+    overflow-x: clip;
+    overscroll-behavior-y: none;
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+  }
+
+  button,
+  a {
+    touch-action: manipulation;
+  }
+
+  h1, h2, h3, h4 {
+    text-wrap: balance;
+  }
+}
+
+/* ============================================================================
+   UNIFIED SITE-WIDE TYPOGRAPHY & AIRY RESPONSIVE SECTION RHYTHM SYSTEM
+   Fluid clamp() scale tuned for 320px–1440px + native Devanagari glyph clearance
+   ============================================================================ */
+.bva-section {
+  position: relative;
+  width: 100%;
+  padding-top: clamp(2.5rem, 5vw, 3.5rem);
+  padding-bottom: clamp(2.5rem, 5vw, 3.5rem);
+  overflow-x: clip;
+}
+
+.bva-section-eyebrow {
+  font-family: var(--font-display);
+  font-size: clamp(0.7rem, 2.3vw, 0.775rem);
+  font-weight: 700;
+  line-height: 1.45;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #B44300;
+}
+
+@media (min-width: 640px) {
+  .bva-section-eyebrow {
+    letter-spacing: 0.2em;
+  }
+}
+
+.bva-section-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 5.4vw, 2.55rem);
+  font-weight: 800;
+  line-height: 1.22;
+  letter-spacing: -0.02em;
+  color: #111827;
+  overflow-wrap: break-word;
+}
+
+.bva-section-summary {
+  font-family: var(--font-sans);
+  font-size: clamp(0.9375rem, 2.6vw, 1.03125rem);
+  font-weight: 400;
+  line-height: 1.68;
+  color: #334155;
+  max-width: 48rem;
+}
+
+.bva-body-text {
+  font-family: var(--font-sans);
+  font-size: clamp(0.9375rem, 2.4vw, 1rem);
+  line-height: 1.66;
+  color: #334155;
+}
+
+/* Native Devanagari (Marathi & Hindi) Typography Polish — preserves continuous shirorekha bar & matra clearance */
+html[lang="mr"] .bva-section-title,
+html[lang="hi"] .bva-section-title {
+  line-height: 1.34;
+  letter-spacing: 0;
+  font-family: var(--font-marathi);
+}
+
+html[lang="mr"] .bva-section-eyebrow,
+html[lang="hi"] .bva-section-eyebrow {
+  letter-spacing: 0.04em;
+  text-transform: none;
+  font-family: var(--font-marathi);
+}
+
+html[lang="mr"] .bva-section-summary,
+html[lang="hi"] .bva-section-summary,
+html[lang="mr"] .bva-body-text,
+html[lang="hi"] .bva-body-text {
+  line-height: 1.76;
+  font-family: var(--font-marathi);
+}
+
+/* Standardized Mobile Touch & Form Sizing Helpers */
+.bva-touch-target {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+.bva-form-field {
+  min-height: 48px;
+  font-size: 1rem;
+}
+
+@media (min-width: 640px) {
+  .bva-form-field {
+    font-size: 0.9375rem;
+  }
+}
+
+/* Clean Tricolour-Inspired Saffron, Heritage Gold & Lotus Green Section Divider */
+.bva-section-divider {
+  position: relative;
+  width: 100%;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 107, 0, 0.32) 26%,
+    rgba(212, 160, 0, 0.55) 50%,
+    rgba(19, 136, 8, 0.32) 74%,
+    transparent 100%
+  );
+}
+
+.bva-section-divider::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  transform: translate(-50%, -50%) rotate(45deg);
+  background: #FF6B00;
+  border: 1.5px solid #138808;
+  border-radius: 2px;
+}
+
+/* Safe-Area Mobile Padding Utilities */
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+/* Editorial Subtle Patterns */
+.geo-dots-pattern {
+  background-image: radial-gradient(rgba(180, 67, 0, 0.08) 1.1px, transparent 1.1px);
+  background-size: 24px 24px;
+}
+
+.geo-dots-pattern-subtle {
+  background-image: radial-gradient(rgba(17, 24, 39, 0.045) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+.geo-dots-pattern-gold {
+  background-image: radial-gradient(rgba(212, 160, 0, 0.22) 1.1px, transparent 1.1px);
+  background-size: 24px 24px;
+}
+
+/* Responsive Wide Container System */
+.bva-container {
+  width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+@media (min-width: 640px) {
+  .bva-container {
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .bva-container {
+    max-width: 94%;
+    padding-left: 2rem;
+    padding-right: 2rem;
+  }
+}
+
+@media (min-width: 1280px) {
+  .bva-container {
+    max-width: 1320px;
+    padding-left: 2.25rem;
+    padding-right: 2.25rem;
+  }
+}
+
+@media (min-width: 1536px) {
+  .bva-container {
+    max-width: 1560px;
+  }
+}
+
+@media (min-width: 1920px) {
+  .bva-container {
+    max-width: 1720px;
+  }
+}
+
+.bva-container-wide {
+  width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+@media (min-width: 640px) {
+  .bva-container-wide {
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .bva-container-wide {
+    max-width: 96%;
+    padding-left: 2rem;
+    padding-right: 2rem;
+  }
+}
+
+@media (min-width: 1280px) {
+  .bva-container-wide {
+    max-width: 1380px;
+  }
+}
+
+@media (min-width: 1536px) {
+  .bva-container-wide {
+    max-width: 1620px;
+  }
+}
+
+@media (min-width: 1920px) {
+  .bva-container-wide {
+    max-width: 1780px;
+  }
+}
+
+/* Tabular figures for electoral tables & numeric metrics */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #FAF9F5;
+}
+::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #B44300;
+}
+
+/* Subtle 3D perspective card tilt utility */
+.bva-editorial-card {
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), border-color 200ms ease, box-shadow 200ms ease;
+}
+.bva-editorial-card:hover {
+  transform: translateY(-2px);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* ============================================================================
+   GPU-COMPOSITED AMBIENT MOTION & INTERACTIVE GRAPHICS KEYFRAMES
+   ============================================================================ */
+@keyframes bva-orb-drift-a {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(18px, 12px, 0) scale(1.03);
+  }
+}
+
+@keyframes bva-orb-drift-b {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-16px, -12px, 0) scale(1.03);
+  }
+}
+
+@keyframes bva-orb-drift-c {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(0.98);
+  }
+  50% {
+    transform: translate3d(12px, -14px, 0) scale(1.02);
+  }
+}
+
+@keyframes bva-wave-glide {
+  0%, 100% {
+    transform: translate3d(0%, 0, 0);
+  }
+  50% {
+    transform: translate3d(-3%, 0, 0);
+  }
+}
+
+@keyframes bva-halo-breathe {
+  0%, 100% {
+    transform: scale(0.98);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.02);
+    opacity: 0.72;
+  }
+}
+
+@keyframes bva-hero-light-drift {
+  0%, 100% {
+    transform: translate3d(-50%, -50%, 0) scale(0.985);
+    opacity: 0.78;
+  }
+  50% {
+    transform: translate3d(-48.5%, -51.2%, 0) scale(1.03);
+    opacity: 0.96;
+  }
+}
+
+@keyframes bva-track-dash {
+  0% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: -120;
+  }
+}
+
+@keyframes bva-float-slow {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0);
+  }
+}
+
+.bva-orb-drift-a { animation: bva-orb-drift-a 28s ease-in-out infinite; }
+.bva-orb-drift-b { animation: bva-orb-drift-b 32s ease-in-out infinite; }
+.bva-orb-drift-c { animation: bva-orb-drift-c 30s ease-in-out infinite; }
+.bva-wave-glide { animation: bva-wave-glide 34s ease-in-out infinite; }
+.bva-halo-breathe { animation: bva-halo-breathe 12s ease-in-out infinite; }
+.bva-hero-light-drift { animation: bva-hero-light-drift 15s ease-in-out infinite; }
+.bva-track-dash { animation: bva-track-dash 10s linear infinite; }
+.bva-float-slow { animation: bva-float-slow 6s ease-in-out infinite; }
+
+/* Smooth dedicated vertical scrollbar for Corporator Directory card viewport */
+.nagarsevak-scroll-area {
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: #FF6B00 #F4EFE6;
+}
+
+.nagarsevak-scroll-area::-webkit-scrollbar {
+  width: 7px;
+}
+
+.nagarsevak-scroll-area::-webkit-scrollbar-track {
+  background: #F4EFE6;
+  border-radius: 999px;
+}
+
+.nagarsevak-scroll-area::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #FF6B00 0%, #B44300 65%, #138808 100%);
+  border-radius: 999px;
+}
+
+@keyframes bva-membership-sweep {
+  0% {
+    transform: translate3d(-120%, 0, 0) skewX(-20deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.7;
+  }
+  80% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate3d(140%, 0, 0) skewX(-20deg);
+    opacity: 0;
+  }
+}
+
+.bva-membership-issuance-sweep::after {
+  content: '';
+  position: absolute;
+  inset: -10% 0;
+  width: 48%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 107, 0, 0.28) 45%,
+    rgba(255, 255, 255, 0.42) 50%,
+    rgba(19, 136, 8, 0.24) 55%,
+    transparent 100%
+  );
+  animation: bva-membership-sweep 520ms cubic-bezier(0.22, 1, 0.36, 1) 1 forwards;
+}
+
+@keyframes bva-qr-scan {
+  0% {
+    top: 10%;
+    opacity: 0.35;
+  }
+  50% {
+    top: 86%;
+    opacity: 1;
+  }
+  100% {
+    top: 10%;
+    opacity: 0.35;
+  }
+}
+
+.bva-qr-scanline {
+  animation: bva-qr-scan 2.1s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Native App-Shell Polish when launched as an installed Standalone PWA */
+@media (display-mode: standalone) {
+  html,
+  body {
+    overscroll-behavior: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  input,
+  textarea,
+  select,
+  [contenteditable="true"],
+  .selectable-text {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+}

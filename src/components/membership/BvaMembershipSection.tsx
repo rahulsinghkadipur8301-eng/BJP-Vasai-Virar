@@ -1,0 +1,2771 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import QRCode from 'qrcode';
+import {
+  AlertCircle,
+  Camera,
+  Check,
+  CheckCircle2,
+  Copy,
+  Download,
+  FileText,
+  IdCard,
+  Image as ImageIcon,
+  Layers,
+  Loader2,
+  Lock,
+  MapPin,
+  Pin,
+  QrCode,
+  RefreshCw,
+  RotateCcw,
+  ScanLine,
+  Search,
+  ShieldCheck,
+  Smartphone,
+  Sparkles,
+  Unlock,
+  Upload,
+  UserPlus,
+  WifiOff,
+  X
+} from 'lucide-react';
+import { Lang } from '../../data/dossier/types';
+import { useOnlineStatus } from '../../hooks/useOnlineStatus';
+import {
+  CARD_EXPORT_DPI,
+  CARD_EXPORT_PNG_HEIGHT,
+  CARD_EXPORT_PNG_WIDTH,
+  CARD_HEIGHT_MM,
+  CARD_WIDTH_MM,
+  CardFocusField,
+  CardLanguage,
+  CardSide,
+  DEFAULT_PHOTO_CROP,
+  FIELD_LIMITS,
+  GENDER_OPTIONS,
+  GenderCode,
+  MEMBERSHIP_TAB_LABELS,
+  MOTHER_TONGUE_OPTIONS,
+  MembershipDraftInput,
+  MembershipValidationErrors,
+  MotherTongueCode,
+  OFFICIAL_BJP_MEMBERSHIP_URL,
+  PhotoCropTransform,
+  PublicMembershipCardRecord,
+  SavedMembershipCardRecord,
+  buildMembershipCardModel,
+  detectSavedCardLookupInput,
+  isPersonalMembershipRecord,
+  isValidIndianMobileFormat,
+  normalizeIndianPinCode,
+  normalizeMembershipCode,
+  normalizeMobileDigits,
+  normalizeReferralCode,
+  resolveAutoCardSide,
+  validateMembershipDraft
+} from '../../utils/membershipRules';
+import {
+  ClientReferralValidationResponse,
+  createClientIdempotencyKey,
+  createMembershipRecord,
+  fetchLocationReferenceBundle,
+  fetchMembershipRecordByCode,
+  inlinePhotoForOfflineStorage,
+  lookupMembershipRecordsByMobile,
+  renderFittedPortraitDataUrl,
+  suggestResidentialWards,
+  unlockPersonalMembershipCard,
+  validateAndLoadPhotoFile,
+  validatePublicReferralCodeClient
+} from '../../utils/membershipClient';
+import {
+  LocationReferenceBundle,
+  WardSuggestionCandidate,
+  WardSuggestionResponse,
+  computeWardSuggestions,
+  filterContextualLocalities
+} from '../../utils/wardSuggestionRules';
+import {
+  exportCombinedMembershipCardPngBlob,
+  exportMembershipCardPdfBlob,
+  exportMembershipCardPngBlob,
+  triggerBlobDownload
+} from '../../utils/membershipCardCanvas';
+import {
+  PinnedMembershipCard,
+  clearPinnedMembershipCard,
+  getOfflineSectionCopy,
+  readPinnedMembershipCard,
+  saveCardToOfflineCache,
+  savePinnedMembershipCard
+} from '../../utils/pwaRules';
+import { MembershipCardPreview } from './MembershipCardPreview';
+import { PinnedMembershipCardBox } from './PinnedMembershipCardBox';
+import { BvaQrScannerPanel } from './BvaQrScannerPanel';
+
+interface BvaMembershipSectionProps {
+  currentLang: Lang;
+  prefersReducedMotion?: boolean;
+}
+
+type ActiveTab = 'register' | 'lookup';
+type ExportFormat = 'front' | 'back' | 'combined' | 'pdf';
+
+const INITIAL_DRAFT: MembershipDraftInput = {
+  fullName: '',
+  mobileNumber: '',
+  dateOfBirth: '',
+  stationTown: '',
+  localityId: null,
+  locality: '',
+  pinCode: '',
+  address: '',
+  cardLanguage: 'mr',
+  photoDataUrl: '',
+  consentVoluntary: false,
+  consentPublicCard: false,
+  wardJurisdiction: 'VVCMC',
+  residentialWardId: '',
+  residentialWardNumber: null,
+  referralCode: '',
+  referralConfirmed: false,
+  gender: '',
+  genderSelfDescribe: '',
+  motherTongue: '',
+  motherTongueOther: ''
+};
+
+export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
+  currentLang,
+  prefersReducedMotion = false
+}) => {
+  const isOnline = useOnlineStatus();
+  const offlineCopy = getOfflineSectionCopy(currentLang);
+  const tabLabels = MEMBERSHIP_TAB_LABELS[currentLang];
+
+  const tr = useCallback(
+    (en: string, mr: string, hi: string) =>
+      currentLang === 'mr' ? mr : currentLang === 'hi' ? hi : en,
+    [currentLang]
+  );
+
+  // Refs
+  const pinnedBoxRef = useRef<HTMLDivElement | null>(null);
+  const lookupInputRef = useRef<HTMLInputElement | null>(null);
+  const photoFileInputRef = useRef<HTMLInputElement | null>(null);
+  const idempotencyKeyRef = useRef<string>(createClientIdempotencyKey());
+  const lookupAbortRef = useRef<AbortController | null>(null);
+  const suggestAbortRef = useRef<AbortController | null>(null);
+
+  // Top-level tabs & global feedback
+  const [activeTab, setActiveTab] = useState<ActiveTab>('register');
+  const [toastMessage, setToastMessage] = useState<string>('');
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMessage('');
+      toastTimerRef.current = null;
+    }, 3600);
+  }, []);
+
+  // Part A: Fixed "My Saved Card" Box (Offline-Safe)
+  const [pinnedCard, setPinnedCard] = useState<PinnedMembershipCard | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return readPinnedMembershipCard(window.localStorage);
+  });
+
+  // Enlarged QR Lightbox Modal
+  const [enlargedQrRecord, setEnlargedQrRecord] = useState<SavedMembershipCardRecord | null>(null);
+  const [enlargedQrDataUrl, setEnlargedQrDataUrl] = useState<string>('');
+
+  useEffect(() => {
+    if (!enlargedQrRecord?.qrUrl) {
+      setEnlargedQrDataUrl('');
+      return;
+    }
+    let cancelled = false;
+    QRCode.toDataURL(enlargedQrRecord.qrUrl, {
+      errorCorrectionLevel: 'M',
+      margin: 2,
+      width: 340,
+      color: { dark: '#0F172A', light: '#FFFFFF' }
+    })
+      .then((url) => {
+        if (!cancelled) setEnlargedQrDataUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setEnlargedQrDataUrl('');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [enlargedQrRecord?.qrUrl]);
+
+  // Listen for global "open saved card" triggers from navbar / offline bar
+  useEffect(() => {
+    const handleOpenSaved = () => {
+      if (pinnedBoxRef.current) {
+        pinnedBoxRef.current.scrollIntoView({
+          behavior: prefersReducedMotion ? 'auto' : 'smooth',
+          block: 'start'
+        });
+      }
+    };
+    window.addEventListener('bva:open-saved-card', handleOpenSaved);
+    return () => window.removeEventListener('bva:open-saved-card', handleOpenSaved);
+  }, [prefersReducedMotion]);
+
+  const handlePinCard = useCallback(
+    (record: SavedMembershipCardRecord, inlinePhotoDataUrl?: string | null) => {
+      if (typeof window === 'undefined') return;
+      const saved = savePinnedMembershipCard(window.localStorage, record, {
+        inlinePhotoDataUrl
+      });
+      saveCardToOfflineCache(window.localStorage, saved);
+      setPinnedCard(saved);
+      showToast(
+        tr(
+          `Saved ${record.membershipCode} to My Saved Card for offline use.`,
+          `${record.membershipCode} ऑफलाइन वापरासाठी जतन केले.`,
+          `${record.membershipCode} ऑफ़लाइन उपयोग के लिए सहेजा गया।`
+        )
+      );
+    },
+    [showToast, tr]
+  );
+
+  const handleClearPinnedCard = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    clearPinnedMembershipCard(window.localStorage);
+    setPinnedCard(null);
+    showToast(
+      tr(
+        'Saved card removed from this device.',
+        'जतन केलेले कार्ड या उपकरणावरून काढले.',
+        'सहेजा गया कार्ड इस डिवाइस से हटा दिया गया।'
+      )
+    );
+  }, [showToast, tr]);
+
+  const handleCopyCode = useCallback(
+    (code: string) => {
+      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+        navigator.clipboard.writeText(code).catch(() => {});
+      }
+      showToast(
+        tr(
+          `Copied membership number ${code}`,
+          `सदस्य क्रमांक ${code} कॉपी केला`,
+          `सदस्यता क्रमांक ${code} कॉपी किया गया`
+        )
+      );
+    },
+    [showToast, tr]
+  );
+
+  // Location & Verified VVCMC Ward Reference Bundle
+  const [locationBundle, setLocationBundle] = useState<LocationReferenceBundle | null>(null);
+  const [selectedTownId, setSelectedTownId] = useState<string>('');
+  const [localityDropdownOpen, setLocalityDropdownOpen] = useState<boolean>(false);
+  const [wardSuggestion, setWardSuggestion] = useState<WardSuggestionResponse | null>(null);
+  const [wardSuggestBusy, setWardSuggestBusy] = useState<boolean>(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchLocationReferenceBundle(controller.signal).then((bundle) => {
+      if (bundle) {
+        setLocationBundle(bundle);
+      }
+    });
+    return () => controller.abort();
+  }, []);
+
+  // Part B: Registration Draft & Photo Crop State
+  const [draft, setDraft] = useState<MembershipDraftInput>({
+    ...INITIAL_DRAFT,
+    cardLanguage: currentLang
+  });
+  const [formErrors, setFormErrors] = useState<MembershipValidationErrors>({});
+  const [submitBusy, setSubmitBusy] = useState<boolean>(false);
+  const [submitError, setSubmitError] = useState<string>('');
+  const [duplicateMobileConflict, setDuplicateMobileConflict] = useState<string>('');
+  const [sourcePhotoUrl, setSourcePhotoUrl] = useState<string>('');
+  const [photoCrop, setPhotoCrop] = useState<PhotoCropTransform>(DEFAULT_PHOTO_CROP);
+  const [photoError, setPhotoError] = useState<string>('');
+
+  // Referral code live validation state
+  const [referralBusy, setReferralBusy] = useState<boolean>(false);
+  const [referralResult, setReferralResult] = useState<ClientReferralValidationResponse | null>(null);
+
+  // Live Preview side management
+  const [previewSide, setPreviewSide] = useState<CardSide>('front');
+  const [previewManualOverride, setPreviewManualOverride] = useState<boolean>(false);
+  const [previousFocusGroup, setPreviousFocusGroup] = useState<CardSide | null>('front');
+
+  // Newly issued record (kept strictly in JS memory — personalAccessToken never goes to localStorage)
+  const [issuedRecord, setIssuedRecord] = useState<SavedMembershipCardRecord | null>(null);
+  const [, setIssuedAccessToken] = useState<string>('');
+  const [issuedDisplayLang, setIssuedDisplayLang] = useState<CardLanguage>(currentLang);
+  const [issuedCardSide, setIssuedCardSide] = useState<CardSide>('front');
+
+  // Part C: Lookup, Scanner & Unlock State
+  const [lookupInput, setLookupInput] = useState<string>('');
+  const [lookupBusy, setLookupBusy] = useState<boolean>(false);
+  const [lookupStatus, setLookupStatus] = useState<
+    'idle' | 'finding' | 'found' | 'not-found' | 'error'
+  >('idle');
+  const [lookupError, setLookupError] = useState<string>('');
+  const [lookupMatches, setLookupMatches] = useState<PublicMembershipCardRecord[]>([]);
+  const [lookupRecord, setLookupRecord] = useState<SavedMembershipCardRecord | null>(null);
+  const [, setLookupAccessToken] = useState<string>('');
+  const [lookupCardSide, setLookupCardSide] = useState<CardSide>('front');
+  const [lookupDisplayLang, setLookupDisplayLang] = useState<CardLanguage>(currentLang);
+  const [showScanner, setShowScanner] = useState<boolean>(false);
+
+  // Unlock Back Form State
+  const [unlockMobileInput, setUnlockMobileInput] = useState<string>('');
+  const [unlockBusy, setUnlockBusy] = useState<boolean>(false);
+  const [unlockError, setUnlockError] = useState<string>('');
+
+  // Export busy state (shared for Issued & Lookup cards)
+  const [exportBusy, setExportBusy] = useState<ExportFormat | null>(null);
+  const [pinningBusy, setPinningBusy] = useState<boolean>(false);
+
+  // Cleanup object URLs and timers
+  useEffect(() => {
+    return () => {
+      if (sourcePhotoUrl && sourcePhotoUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(sourcePhotoUrl);
+      }
+      lookupAbortRef.current?.abort();
+      suggestAbortRef.current?.abort();
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, [sourcePhotoUrl]);
+
+  // Refit photo whenever crop changes
+  useEffect(() => {
+    if (!sourcePhotoUrl) return;
+    let cancelled = false;
+    renderFittedPortraitDataUrl(sourcePhotoUrl, photoCrop)
+      .then((fitted) => {
+        if (!cancelled) {
+          setDraft((prev) => ({ ...prev, photoDataUrl: fitted }));
+          setFormErrors((prev) => ({ ...prev, photoDataUrl: undefined }));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [sourcePhotoUrl, photoCrop]);
+
+  // Trigger smart VVCMC ward suggestions whenever locality / town / address / PIN changes
+  useEffect(() => {
+    const hasSignal =
+      Boolean(draft.localityId) ||
+      (draft.locality || '').trim().length >= 2 ||
+      (draft.address || '').trim().length >= 5 ||
+      normalizeIndianPinCode(draft.pinCode || '').length === 6;
+
+    if (!hasSignal) {
+      setWardSuggestion(null);
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      suggestAbortRef.current?.abort();
+      const controller = new AbortController();
+      suggestAbortRef.current = controller;
+
+      const payload = {
+        jurisdictionId: draft.wardJurisdiction || 'VVCMC',
+        townId: selectedTownId || undefined,
+        localityId: draft.localityId || null,
+        localityText: draft.locality,
+        addressText: draft.address,
+        pinCode: normalizeIndianPinCode(draft.pinCode || '')
+      };
+
+      // Instant local suggestion first if bundle is loaded
+      if (locationBundle) {
+        const localRes = computeWardSuggestions(locationBundle, payload);
+        setWardSuggestion(localRes);
+      }
+
+      if (!isOnline) return;
+      setWardSuggestBusy(true);
+      suggestResidentialWards(payload, controller.signal)
+        .then((remote) => {
+          if (remote && !controller.signal.aborted) {
+            setWardSuggestion(remote);
+          }
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) {
+            setWardSuggestBusy(false);
+          }
+        });
+    }, 260);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    draft.wardJurisdiction,
+    draft.localityId,
+    draft.locality,
+    draft.address,
+    draft.pinCode,
+    selectedTownId,
+    locationBundle,
+    isOnline
+  ]);
+
+  const handleFieldFocus = useCallback(
+    (field: CardFocusField) => {
+      const next = resolveAutoCardSide({
+        focusField: field,
+        previousGroup: previousFocusGroup,
+        currentSide: previewSide,
+        manualOverride: previewManualOverride
+      });
+      setPreviewSide(next.nextSide);
+      setPreviewManualOverride(next.nextManualOverride);
+      setPreviousFocusGroup(next.nextGroup);
+    },
+    [previousFocusGroup, previewSide, previewManualOverride]
+  );
+
+  // Contextual filtered localities for selected jurisdiction & town
+  const contextualLocalities = useMemo(() => {
+    if (!locationBundle) return [];
+    return filterContextualLocalities({
+      localities: locationBundle.localities,
+      jurisdictionId: draft.wardJurisdiction || 'VVCMC',
+      townId: selectedTownId || undefined,
+      query: draft.locality
+    }).slice(0, 12);
+  }, [locationBundle, draft.wardJurisdiction, selectedTownId, draft.locality]);
+
+  const jurisdictionWards = useMemo(() => {
+    if (!locationBundle) return [];
+    const jId = draft.wardJurisdiction || 'VVCMC';
+    return locationBundle.wards
+      .filter((w) => w.jurisdiction === jId)
+      .sort((a, b) => a.wardNumber - b.wardNumber);
+  }, [locationBundle, draft.wardJurisdiction]);
+
+  const handlePhotoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setPhotoError('');
+    const result = await validateAndLoadPhotoFile(file);
+    if (!result.ok) {
+      if (result.errorKey === 'type') {
+        setPhotoError(
+          tr(
+            'Please upload a JPEG, PNG, or WebP photograph.',
+            'कृपया JPEG, PNG किंवा WebP छायाचित्र अपलोड करा.',
+            'कृपया JPEG, PNG या WebP फ़ोटो अपलोड करें।'
+          )
+        );
+      } else if (result.errorKey === 'size') {
+        setPhotoError(
+          tr(
+            'Photo file must be 8 MB or smaller.',
+            'छायाचित्र ८ MB किंवा त्यापेक्षा लहान असावे.',
+            'फ़ोटो फ़ाइल 8 MB या उससे छोटी होनी चाहिए।'
+          )
+        );
+      } else {
+        setPhotoError(
+          tr(
+            'Could not read this image. Please choose a clear portrait photo.',
+            'हे छायाचित्र वाचता आले नाही. कृपया स्पष्ट पासपोर्ट छायाचित्र निवडा.',
+            'यह छवि पढ़ी नहीं जा सकी। कृपया स्पष्ट फ़ोटो चुनें।'
+          )
+        );
+      }
+      return;
+    }
+
+    if (sourcePhotoUrl && sourcePhotoUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(sourcePhotoUrl);
+    }
+    setSourcePhotoUrl(result.loaded.objectUrl);
+    setPhotoCrop(DEFAULT_PHOTO_CROP);
+    handleFieldFocus('photo');
+  };
+
+  const handleValidateReferral = async () => {
+    const cleaned = normalizeReferralCode(draft.referralCode || '');
+    if (!cleaned) {
+      setReferralResult(null);
+      return;
+    }
+    setDraft((prev) => ({ ...prev, referralCode: cleaned, referralConfirmed: false }));
+    setReferralBusy(true);
+    try {
+      const res = await validatePublicReferralCodeClient(cleaned);
+      setReferralResult(res);
+      if (res.valid) {
+        setFormErrors((prev) => ({ ...prev, referralCode: undefined }));
+      }
+    } finally {
+      setReferralBusy(false);
+    }
+  };
+
+  const handleSelectSuggestedWard = (candidate: WardSuggestionCandidate) => {
+    setDraft((prev) => ({
+      ...prev,
+      wardJurisdiction: candidate.jurisdiction || prev.wardJurisdiction || 'VVCMC',
+      residentialWardId: candidate.wardId,
+      residentialWardNumber: candidate.wardNumber
+    }));
+    setFormErrors((prev) => ({ ...prev, residentialWard: undefined }));
+    handleFieldFocus('ward');
+  };
+
+  // Tab 2 Lookup Execution
+  const executeLookup = useCallback(
+    async (rawInput: string) => {
+      if (!isOnline) {
+        setLookupStatus('error');
+        setLookupError(offlineCopy.scanningTitle);
+        return;
+      }
+      const parsed = detectSavedCardLookupInput(rawInput);
+      if (parsed.kind === 'invalid') {
+        setLookupStatus('error');
+        setLookupError(
+          tr(
+            'Enter a valid Membership Number (e.g. BJPVV-7K9M2) or 10-digit Indian mobile number.',
+            'वैध सदस्य क्रमांक (उदा. BJPVV-7K9M2) किंवा १०-अंकी मोबाईल क्रमांक प्रविष्ट करा.',
+            'मान्य सदस्यता क्रमांक (उदा. BJPVV-7K9M2) या 10-अंकीय मोबाइल नंबर दर्ज करें।'
+          )
+        );
+        return;
+      }
+
+      lookupAbortRef.current?.abort();
+      const controller = new AbortController();
+      lookupAbortRef.current = controller;
+
+      setLookupBusy(true);
+      setLookupStatus('finding');
+      setLookupError('');
+      setLookupMatches([]);
+      setLookupRecord(null);
+      setLookupAccessToken('');
+      setUnlockMobileInput(parsed.kind === 'mobile' ? parsed.normalized : '');
+      setUnlockError('');
+
+      try {
+        if (parsed.kind === 'code') {
+          const res = await fetchMembershipRecordByCode(parsed.normalized, controller.signal);
+          if (controller.signal.aborted) return;
+          if (!res.ok) {
+            setLookupStatus(res.status === 404 ? 'not-found' : 'error');
+            setLookupError(res.message);
+            return;
+          }
+          setLookupRecord(res.record);
+          setLookupDisplayLang(res.record.cardLanguage);
+          setLookupCardSide('front');
+          setLookupStatus('found');
+        } else {
+          const res = await lookupMembershipRecordsByMobile(parsed.normalized, controller.signal);
+          if (controller.signal.aborted) return;
+          if (!res.ok) {
+            setLookupStatus(res.status === 404 ? 'not-found' : 'error');
+            setLookupError(res.message);
+            return;
+          }
+          if (res.records.length === 1) {
+            setLookupRecord(res.records[0]);
+            setLookupDisplayLang(res.records[0].cardLanguage);
+            setLookupCardSide('front');
+            setLookupStatus('found');
+          } else {
+            setLookupMatches(res.records);
+            setLookupStatus('found');
+          }
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setLookupBusy(false);
+        }
+      }
+    },
+    [isOnline, offlineCopy.scanningTitle, tr]
+  );
+
+  // Auto-handle ?card=... or ?ref=... query params on initial load
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const cardParam = params.get('card');
+    const refParam = params.get('ref');
+
+    if (refParam && refParam.trim()) {
+      const normalized = normalizeReferralCode(refParam);
+      if (normalized) {
+        setDraft((prev) => ({ ...prev, referralCode: normalized }));
+      }
+    }
+
+    if (cardParam && cardParam.trim()) {
+      const normalized = normalizeMembershipCode(cardParam);
+      setActiveTab('lookup');
+      setLookupInput(normalized);
+      void executeLookup(normalized);
+    }
+  }, [executeLookup]);
+
+  const handleJumpToExistingCard = (mobileDigits: string) => {
+    setActiveTab('lookup');
+    setLookupInput(mobileDigits);
+    setDuplicateMobileConflict('');
+    void executeLookup(mobileDigits);
+  };
+
+  // Submit Registration Form
+  const handleRegistrationSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitError('');
+    setDuplicateMobileConflict('');
+
+    if (!isOnline) {
+      setSubmitError(offlineCopy.membershipTitle);
+      return;
+    }
+
+    const validation = validateMembershipDraft(draft, currentLang);
+    if (!validation.valid) {
+      setFormErrors(validation.errors);
+      setSubmitError(
+        tr(
+          'Please review the highlighted fields before generating your card.',
+          'कृपया ओळखपत्र तयार करण्यापूर्वी अधोरेखित रकाने तपासा.',
+          'कृपया कार्ड बनाने से पहले चिह्नित फ़ील्ड जांचें।'
+        )
+      );
+      return;
+    }
+
+    // If a referral code was entered and validated, ensure user ticked confirmation
+    if ((draft.referralCode || '').trim() && referralResult?.valid && !draft.referralConfirmed) {
+      setFormErrors((prev) => ({
+        ...prev,
+        referralCode: tr(
+          'Please tick the confirmation box to link this referral code.',
+          'हा संदर्भ कोड जोडण्यासाठी कृपया पुष्टी बॉक्स निवडा.',
+          'इस संदर्भ कोड को जोड़ने के लिए कृपया पुष्टि बॉक्स चुनें।'
+        )
+      }));
+      return;
+    }
+
+    setFormErrors({});
+    setSubmitBusy(true);
+
+    try {
+      const res = await createMembershipRecord(draft, idempotencyKeyRef.current);
+      if (!res.ok) {
+        if (res.fieldErrors) {
+          setFormErrors(res.fieldErrors as MembershipValidationErrors);
+        }
+        if (res.status === 409 || res.code === 'DUPLICATE_MOBILE_NUMBER') {
+          const digits = normalizeMobileDigits(draft.mobileNumber);
+          setDuplicateMobileConflict(digits);
+          setSubmitError(
+            res.message ||
+              tr(
+                'This 10-digit mobile number already has an active BJP Vasai-Virar membership card (strictly 1 active card per mobile number).',
+                'या १०-अंकी मोबाईल क्रमांकावर आधीच सक्रिय भाजप वसई-विरार ओळखपत्र नोंदणीकृत आहे.',
+                'इस 10-अंकीय मोबाइल नंबर पर पहले से एक सक्रिय भाजपा वसई-विरार सदस्यता कार्ड पंजीकृत है।'
+              )
+          );
+          return;
+        }
+        setSubmitError(res.message);
+        return;
+      }
+
+      setIssuedRecord(res.record);
+      setIssuedAccessToken(res.personalAccessToken);
+      setIssuedDisplayLang(res.record.cardLanguage);
+      setIssuedCardSide('front');
+      showToast(
+        tr(
+          `Membership card ${res.record.membershipCode} issued successfully!`,
+          `सदस्यत्व ओळखपत्र ${res.record.membershipCode} यशस्वीरित्या तयार झाले!`,
+          `सदस्यता कार्ड ${res.record.membershipCode} सफलतापूर्वक जारी हो गया!`
+        )
+      );
+    } finally {
+      setSubmitBusy(false);
+    }
+  };
+
+  const handleResetForNewMember = () => {
+    idempotencyKeyRef.current = createClientIdempotencyKey();
+    setIssuedRecord(null);
+    setIssuedAccessToken('');
+    setDraft({ ...INITIAL_DRAFT, cardLanguage: currentLang });
+    setSelectedTownId('');
+    setWardSuggestion(null);
+    setReferralResult(null);
+    setFormErrors({});
+    setSubmitError('');
+    setDuplicateMobileConflict('');
+    if (sourcePhotoUrl && sourcePhotoUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(sourcePhotoUrl);
+    }
+    setSourcePhotoUrl('');
+    setPhotoCrop(DEFAULT_PHOTO_CROP);
+    setPreviewSide('front');
+  };
+
+  // Unlock Back & Downloads in Tab 2
+  const handleUnlockCard = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!lookupRecord) return;
+    if (!isOnline) {
+      setUnlockError(offlineCopy.scanningTitle);
+      return;
+    }
+    if (!isValidIndianMobileFormat(unlockMobileInput)) {
+      setUnlockError(
+        tr(
+          'Enter the registered 10-digit Indian mobile number.',
+          'नोंदणीकृत १०-अंकी भारतीय मोबाईल क्रमांक प्रविष्ट करा.',
+          'पंजीकृत 10-अंकीय भारतीय मोबाइल नंबर दर्ज करें।'
+        )
+      );
+      return;
+    }
+
+    setUnlockBusy(true);
+    setUnlockError('');
+    try {
+      const res = await unlockPersonalMembershipCard({
+        code: lookupRecord.membershipCode,
+        mobileNumber: unlockMobileInput
+      });
+      if (!res.ok) {
+        setUnlockError(res.message);
+        return;
+      }
+      setLookupRecord(res.record);
+      setLookupAccessToken(res.personalAccessToken);
+      setLookupCardSide('back');
+      showToast(
+        tr(
+          'Card unlocked for 30 minutes (memory-only session). Back side and 600 DPI exports are ready.',
+          'ओळखपत्र ३० मिनिटांसाठी अनलॉक झाले. मागील बाजू आणि ६०० DPI डाउनलोड उपलब्ध आहे.',
+          'कार्ड 30 मिनट के लिए अनलॉक हो गया। पिछला भाग और 600 DPI डाउनलोड तैयार हैं।'
+        )
+      );
+    } finally {
+      setUnlockBusy(false);
+    }
+  };
+
+  // Pin any card to "My Saved Card" with offline-safe inline portrait
+  const handleSaveToPinnedBox = async (record: SavedMembershipCardRecord) => {
+    setPinningBusy(true);
+    try {
+      const inlinePhoto = await inlinePhotoForOfflineStorage(record.photoDataUrl);
+      handlePinCard(record, inlinePhoto);
+    } finally {
+      setPinningBusy(false);
+    }
+  };
+
+  // Shared 600 DPI CR80 Print Exports
+  const handleExportCard = async (
+    model: ReturnType<typeof buildMembershipCardModel>,
+    format: ExportFormat
+  ) => {
+    if (exportBusy) return;
+    setExportBusy(format);
+    const safeCode = (model.membershipCode || 'BJPVV-CARD').replace(/[^A-Z0-9-]/gi, '');
+    try {
+      if (format === 'front') {
+        const blob = await exportMembershipCardPngBlob(model, 'front');
+        triggerBlobDownload(blob, `${safeCode}-Front-600DPI-CR80.png`);
+      } else if (format === 'back') {
+        const blob = await exportMembershipCardPngBlob(model, 'back');
+        triggerBlobDownload(blob, `${safeCode}-Back-600DPI-CR80.png`);
+      } else if (format === 'combined') {
+        const blob = await exportCombinedMembershipCardPngBlob(model);
+        triggerBlobDownload(blob, `${safeCode}-Front-Back-600DPI-CR80.png`);
+      } else {
+        const blob = await exportMembershipCardPdfBlob(model);
+        triggerBlobDownload(blob, `${safeCode}-CR80-Print-Ready.pdf`);
+      }
+      showToast(
+        tr(
+          'Print-ready 600 DPI CR80 file downloaded.',
+          'प्रिंट-रेडी ६०० DPI CR80 फाईल डाउनलोड झाली.',
+          'प्रिंट-रेडी 600 DPI CR80 फ़ाइल डाउनलोड हो गई।'
+        )
+      );
+    } catch {
+      showToast(
+        tr(
+          'Export failed. Please try again.',
+          'डाउनलोड अयशस्वी झाले. कृपया पुन्हा प्रयत्न करा.',
+          'डाउनलोड विफल रहा। कृपया पुनः प्रयास करें।'
+        )
+      );
+    } finally {
+      setExportBusy(null);
+    }
+  };
+
+  // Models for Preview, Issued Card, and Lookup Card
+  const livePreviewModel = useMemo(
+    () =>
+      buildMembershipCardModel({
+        draft,
+        displayLanguage: draft.cardLanguage
+      }),
+    [draft]
+  );
+
+  const issuedCardModel = useMemo(
+    () =>
+      issuedRecord
+        ? buildMembershipCardModel({
+            savedRecord: issuedRecord,
+            displayLanguage: issuedDisplayLang
+          })
+        : null,
+    [issuedRecord, issuedDisplayLang]
+  );
+
+  const lookupCardModel = useMemo(
+    () =>
+      lookupRecord
+        ? buildMembershipCardModel({
+            savedRecord: lookupRecord,
+            displayLanguage: lookupDisplayLang
+          })
+        : null,
+    [lookupRecord, lookupDisplayLang]
+  );
+
+  const renderExportButtons = (
+    model: ReturnType<typeof buildMembershipCardModel>,
+    unlocked: boolean
+  ) => (
+    <div className="space-y-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-slate-600">
+        <span>
+          {tr(
+            `Print-Ready ISO CR80 (${CARD_WIDTH_MM.toFixed(2)} × ${CARD_HEIGHT_MM.toFixed(2)} mm · ${CARD_EXPORT_DPI} DPI · ${CARD_EXPORT_PNG_WIDTH}×${CARD_EXPORT_PNG_HEIGHT} px)`,
+            `प्रिंट-रेडी ISO CR80 (${CARD_WIDTH_MM.toFixed(2)} × ${CARD_HEIGHT_MM.toFixed(2)} मिमी · ६०० DPI)`,
+            `प्रिंट-रेडी ISO CR80 (${CARD_WIDTH_MM.toFixed(2)} × ${CARD_HEIGHT_MM.toFixed(2)} मिमी · 600 DPI)`
+          )}
+        </span>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <button
+          type="button"
+          disabled={Boolean(exportBusy)}
+          onClick={() => void handleExportCard(model, 'front')}
+          className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 min-h-[44px] rounded-xl border border-[#F4D391] bg-[#FAF9F5] hover:border-[#FF6B00] hover:bg-orange-50/70 disabled:opacity-60 text-[#1F2937] text-xs font-bold cursor-pointer transition-colors"
+        >
+          {exportBusy === 'front' ? (
+            <Loader2 className="w-4 h-4 animate-spin text-[#FF6B00]" />
+          ) : (
+            <ImageIcon className="w-4 h-4 text-[#FF6B00]" />
+          )}
+          <span>{tr('Download Front PNG (600 DPI)', 'समोरील PNG डाउनलोड', 'सामने PNG डाउनलोड')}</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={!unlocked || Boolean(exportBusy)}
+          onClick={() => void handleExportCard(model, 'back')}
+          title={
+            !unlocked
+              ? tr('Unlock with mobile number first', 'आधी मोबाईलने अनलॉक करा', 'पहले मोबाइल से अनलॉक करें')
+              : undefined
+          }
+          className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 min-h-[44px] rounded-xl border border-emerald-200 bg-emerald-50/50 hover:border-[#075A39] disabled:opacity-50 text-[#075A39] text-xs font-bold cursor-pointer transition-colors"
+        >
+          {exportBusy === 'back' ? (
+            <Loader2 className="w-4 h-4 animate-spin" />
+          ) : unlocked ? (
+            <ImageIcon className="w-4 h-4" />
+          ) : (
+            <Lock className="w-3.5 h-3.5" />
+          )}
+          <span>{tr('Download Back PNG (600 DPI)', 'मागील PNG डाउनलोड', 'पीछे PNG डाउनलोड')}</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={!unlocked || Boolean(exportBusy)}
+          onClick={() => void handleExportCard(model, 'combined')}
+          className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-300 bg-white hover:border-[#FF6B00] disabled:opacity-50 text-slate-800 text-xs font-bold cursor-pointer transition-colors"
+        >
+          {exportBusy === 'combined' ? (
+            <Loader2 className="w-4 h-4 animate-spin text-[#FF6B00]" />
+          ) : unlocked ? (
+            <Layers className="w-4 h-4 text-[#B44300]" />
+          ) : (
+            <Lock className="w-3.5 h-3.5 text-slate-400" />
+          )}
+          <span>
+            {tr('Download Front + Back PNG', 'पुढील + मागील एकत्रित PNG', 'आगे + पीछे संयुक्त PNG')}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          disabled={!unlocked || Boolean(exportBusy)}
+          onClick={() => void handleExportCard(model, 'pdf')}
+          className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 min-h-[44px] rounded-xl bg-[#075A39] hover:bg-[#05452B] disabled:opacity-50 text-white text-xs font-bold cursor-pointer shadow-sm transition-colors"
+        >
+          {exportBusy === 'pdf' ? (
+            <Loader2 className="w-4 h-4 animate-spin" />
+          ) : unlocked ? (
+            <FileText className="w-4 h-4 text-[#F4D391]" />
+          ) : (
+            <Lock className="w-3.5 h-3.5 text-[#F4D391]" />
+          )}
+          <span>
+            {tr('Download CR80 2-Page PDF', 'प्रिंट-रेडी CR80 PDF', 'प्रिंट-रेडी CR80 PDF')}
+          </span>
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <section
+      id="bva-membership"
+      aria-labelledby="bjp-vv-membership-heading"
+      className="relative overflow-hidden scroll-mt-20 py-14 sm:py-20 bg-gradient-to-b from-[#FAF9F5] via-white to-[#FFF7ED] border-t border-[#F4D391]/60"
+    >
+      {/* Subtle low-opacity official BJP Lotus background watermark */}
+      <img
+        src="/bjp_logo.svg"
+        alt=""
+        aria-hidden="true"
+        className="pointer-events-none select-none absolute -right-24 top-16 w-[440px] h-[440px] object-contain opacity-[0.035]"
+      />
+
+      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+        {/* Section Header */}
+        <div className="max-w-3xl">
+          <div className="inline-flex items-center gap-2.5 text-xs font-extrabold uppercase tracking-[0.14em] text-[#B44300] mb-3">
+            <img
+              src="/bjp_logo.svg"
+              alt="BJP Lotus"
+              className="w-6 h-6 object-contain"
+            />
+            <span>
+              {tr(
+                'BJP Vasai-Virar District Organisation · Palghar',
+                'भारतीय जनता पक्ष – वसई-विरार जिल्हा संघटना · पालघर',
+                'भारतीय जनता पार्टी – वसई-विरार जिला संगठन · पालघर'
+              )}
+            </span>
+          </div>
+
+          <h2
+            id="bjp-vv-membership-heading"
+            className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900"
+          >
+            {tr(
+              'BJP Vasai-Virar Local Membership Card',
+              'भाजप वसई-विरार स्थानिक सदस्यत्व ओळखपत्र',
+              'भाजपा वसई-विरार स्थानीय सदस्यता पहचान पत्र'
+            )}
+          </h2>
+
+          <p className="mt-3 text-sm sm:text-base text-slate-600 leading-relaxed">
+            {tr(
+              'Digital and ISO CR80 print-ready organisational membership card for citizens across Vasai, Virar, Nalasopara, Naigaon, and verified VVCMC wards — with offline saved card access, QR verification, and Marathi / English / Hindi support.',
+              'वसई, विरार, नालासोपारा, नायगाव आणि सत्यापित VVCMC प्रभागांतील नागरिकांसाठी डिजिटल व ISO CR80 प्रिंट-रेडी स्थानिक सदस्यत्व ओळखपत्र — ऑफलाइन कार्ड सुविधा, QR पडताळणी आणि मराठी / इंग्रजी / हिंदी भाषेत उपलब्ध.',
+              'वसई, विरार, नालासोपारा, नायगांव और सत्यापित VVCMC वार्डों के नागरिकों के लिए डिजिटल व ISO CR80 प्रिंट-रेडी स्थानीय सदस्यता पहचान पत्र — ऑफ़लाइन सेव्ड कार्ड, QR सत्यापन और मराठी / अंग्रेजी / हिंदी में उपलब्ध।'
+            )}
+          </p>
+
+          <p className="mt-2 text-xs text-slate-500 leading-relaxed">
+            {tr(
+              'Scope Notice: This card is for the BJP Vasai-Virar local organisational structure (Palghar District, approved by MLA Rajan Balkrishna Naik — Nalasopara & MLA Adv. Sneha Dube Pandit — Vasai). It does not replace the national BJP membership system (bjp.org) and never collects Aadhaar, PAN, Voter ID, or banking data.',
+              'व्याप्ती सूचना: हे ओळखपत्र भाजप वसई-विरार स्थानिक संघटनेसाठी आहे (पालघर जिल्हा; आ. राजन बाळकृष्ण नाईक — नालासोपारा व आ. अ‍ॅड. स्नेहा दुबे पंडित — वसई यांच्या मान्यतेने). हे राष्ट्रीय भाजपा सदस्यत्वाचा (bjp.org) पर्याय नाही आणि आधार, पॅन किंवा बँक माहिती घेत नाही.',
+              'दायरा सूचना: यह कार्ड भाजपा वसई-विरार स्थानीय संगठन के लिए है (पालघर जिला; विधायक राजन बालकृष्ण नाइक — नालासोपारा एवं विधायक एड. स्नेहा दुबे पंडित — वसई की स्वीकृति से)। यह राष्ट्रीय भाजपा सदस्यता (bjp.org) का विकल्प नहीं है और आधार, पैन या बैंक विवरण नहीं लेता।'
+            )}{' '}
+            <a
+              href={OFFICIAL_BJP_MEMBERSHIP_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-bold text-[#B44300] underline hover:text-[#FF6B00]"
+            >
+              bjp.org
+            </a>
+          </p>
+        </div>
+
+        {/* Toast notification */}
+        {toastMessage && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed bottom-20 md:bottom-6 right-4 z-50 max-w-sm rounded-xl bg-[#075A39] text-white px-4 py-3 shadow-xl border border-[#F4D391]/60 flex items-center gap-2.5 text-xs sm:text-sm font-semibold"
+          >
+            <CheckCircle2 className="w-4 h-4 text-[#F4D391] shrink-0" />
+            <span>{toastMessage}</span>
+          </div>
+        )}
+
+        {/* PART A: FIXED "MY SAVED CARD" BOX (ALWAYS AT TOP — WORKS 100% OFFLINE) */}
+        <PinnedMembershipCardBox
+          currentLang={currentLang}
+          isOnline={isOnline}
+          prefersReducedMotion={prefersReducedMotion}
+          pinnedCard={pinnedCard}
+          onPinCard={handlePinCard}
+          onClearPinnedCard={handleClearPinnedCard}
+          onEnlargeQr={(rec) => setEnlargedQrRecord(rec)}
+          onCopyCode={handleCopyCode}
+          sectionRef={pinnedBoxRef}
+        />
+
+        {/* MAIN 2-TAB MEMBERSHIP PORTAL */}
+        <div className="rounded-3xl bg-white border border-[#F4D391]/80 shadow-[0_18px_50px_-24px_rgba(180,67,0,0.18)] overflow-hidden">
+          {/* Tab Switcher */}
+          <div
+            role="tablist"
+            aria-label={tr('Membership Actions', 'सदस्यत्व पर्याय', 'सदस्यता विकल्प')}
+            className="grid grid-cols-1 sm:grid-cols-2 border-b border-slate-200 bg-[#FAF9F5]"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'register'}
+              onClick={() => setActiveTab('register')}
+              className={`flex items-center justify-center gap-2.5 px-5 py-4 min-h-[56px] text-sm sm:text-base font-extrabold transition-all cursor-pointer border-b-2 ${
+                activeTab === 'register'
+                  ? 'bg-white text-[#B44300] border-[#FF6B00]'
+                  : 'text-slate-600 border-transparent hover:text-slate-900 hover:bg-white/60'
+              }`}
+            >
+              <UserPlus className="w-4 h-4 shrink-0" />
+              <span>{tabLabels.register}</span>
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'lookup'}
+              onClick={() => setActiveTab('lookup')}
+              className={`flex items-center justify-center gap-2.5 px-5 py-4 min-h-[56px] text-sm sm:text-base font-extrabold transition-all cursor-pointer border-b-2 ${
+                activeTab === 'lookup'
+                  ? 'bg-white text-[#075A39] border-[#075A39]'
+                  : 'text-slate-600 border-transparent hover:text-slate-900 hover:bg-white/60'
+              }`}
+            >
+              <IdCard className="w-4 h-4 shrink-0" />
+              <span>{tabLabels.lookup}</span>
+            </button>
+          </div>
+
+          {/* =========================================================
+              PART B: TAB 1 — BECOME A BJP VASAI-VIRAR MEMBER
+             ========================================================= */}
+          {activeTab === 'register' && (
+            <div className="p-4 sm:p-6 lg:p-8">
+              {!isOnline ? (
+                <div className="rounded-2xl border border-amber-300 bg-amber-50 p-6 sm:p-8 text-center max-w-xl mx-auto my-6">
+                  <WifiOff className="w-10 h-10 text-[#B44300] mx-auto mb-3" />
+                  <h3 className="text-lg font-extrabold text-slate-900">
+                    {offlineCopy.membershipTitle}
+                  </h3>
+                  <p className="mt-2 text-sm text-slate-700 leading-relaxed">
+                    {tr(
+                      'New membership registration requires a live connection to assign your unique BJP Vasai-Virar membership number and QR code. Your pinned card above remains available offline.',
+                      'नवीन सदस्य नोंदणी व अद्वितीय सदस्य क्रमांक तयार करण्यासाठी इंटरनेट कनेक्शन आवश्यक आहे. वरील जतन केलेले कार्ड ऑफलाइन उपलब्ध आहे.',
+                      'नए सदस्य पंजीकरण और यूनिक सदस्यता क्रमांक जारी करने के लिए इंटरनेट कनेक्शन आवश्यक है। ऊपर सहेजा गया कार्ड ऑफ़लाइन उपलब्ध है।'
+                    )}
+                  </p>
+                </div>
+              ) : issuedRecord && issuedCardModel ? (
+                /* ISSUED CARD SUCCESS VIEW */
+                <div className="space-y-6">
+                  <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="flex items-start gap-3">
+                      <CheckCircle2 className="w-6 h-6 text-[#075A39] shrink-0 mt-0.5" />
+                      <div>
+                        <h3 className="text-base sm:text-lg font-extrabold text-[#075A39]">
+                          {tr(
+                            'Your BJP Vasai-Virar Local Membership Card is Ready!',
+                            'तुमचे भाजप वसई-विरार स्थानिक सदस्यत्व ओळखपत्र तयार आहे!',
+                            'आपका भाजपा वसई-विरार स्थानीय सदस्यता कार्ड तैयार है!'
+                          )}
+                        </h3>
+                        <p className="text-xs sm:text-sm text-emerald-900/80 mt-0.5">
+                          {tr(
+                            `Membership Number: ${issuedRecord.membershipCode} · Both Front & Back sides are unlocked for immediate CR80 600 DPI download.`,
+                            `सदस्य क्रमांक: ${issuedRecord.membershipCode} · पुढील व मागील दोन्ही बाजू त्वरित डाउनलोडसाठी उपलब्ध आहेत.`,
+                            `सदस्यता क्रमांक: ${issuedRecord.membershipCode} · आगे और पीछे दोनों भाग 600 DPI डाउनलोड के लिए अनलॉक हैं।`
+                          )}
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleResetForNewMember}
+                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 min-h-[42px] rounded-xl border border-emerald-300 bg-white hover:bg-emerald-50 text-[#075A39] text-xs font-bold cursor-pointer shrink-0"
+                    >
+                      <UserPlus className="w-4 h-4" />
+                      <span>
+                        {tr('Register Another Member', 'आणखी सदस्य नोंदवा', 'अन्य सदस्य पंजीकृत करें')}
+                      </span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                    <div className="lg:col-span-7 space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+                          <button
+                            type="button"
+                            onClick={() => setIssuedCardSide('front')}
+                            className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer transition-colors ${
+                              issuedCardSide === 'front'
+                                ? 'bg-[#FF6B00] text-white'
+                                : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                          >
+                            {tr('Front Side', 'पुढील बाजू', 'सामने का भाग')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setIssuedCardSide('back')}
+                            className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer transition-colors ${
+                              issuedCardSide === 'back'
+                                ? 'bg-[#075A39] text-white'
+                                : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                          >
+                            {tr('Back Side (Unlocked)', 'मागील बाजू (अनलॉक)', 'पीछे का भाग (अनलॉक)')}
+                          </button>
+                        </div>
+
+                        <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white p-1">
+                          {(['mr', 'en', 'hi'] as CardLanguage[]).map((lng) => (
+                            <button
+                              key={lng}
+                              type="button"
+                              onClick={() => setIssuedDisplayLang(lng)}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                                issuedDisplayLang === lng
+                                  ? 'bg-[#B44300] text-white'
+                                  : 'text-slate-600 hover:bg-orange-50'
+                              }`}
+                            >
+                              {lng === 'mr' ? 'मराठी' : lng === 'hi' ? 'हिन्दी' : 'English'}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <MembershipCardPreview
+                        model={issuedCardModel}
+                        activeSide={issuedCardSide}
+                        prefersReducedMotion={prefersReducedMotion}
+                      />
+                    </div>
+
+                    <div className="lg:col-span-5 space-y-4">
+                      <div className="rounded-2xl border border-[#F4D391] bg-[#FAF9F5] p-4 space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                            {tr('Issued Membership No.', 'जारी सदस्य क्रमांक', 'जारी सदस्यता क्रमांक')}
+                          </span>
+                          <span className="font-mono text-base font-extrabold text-[#B44300]">
+                            {issuedRecord.membershipCode}
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 gap-2">
+                          <button
+                            type="button"
+                            disabled={pinningBusy}
+                            onClick={() => void handleSaveToPinnedBox(issuedRecord)}
+                            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl bg-[#FF6B00] hover:bg-[#B44300] text-white text-xs font-extrabold cursor-pointer shadow-sm transition-colors"
+                          >
+                            {pinningBusy ? (
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <Pin className="w-4 h-4" />
+                            )}
+                            <span>
+                              {tr(
+                                'Save to My Saved Card (Offline)',
+                                'माझे जतन कार्डमध्ये सेव्ह करा',
+                                'माई सेव्ड कार्ड में सहेजें (ऑफ़लाइन)'
+                              )}
+                            </span>
+                          </button>
+
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleCopyCode(issuedRecord.membershipCode)}
+                              className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 min-h-[42px] rounded-xl border border-slate-300 bg-white hover:border-[#FF6B00] text-slate-800 text-xs font-bold cursor-pointer"
+                            >
+                              <Copy className="w-3.5 h-3.5 text-[#FF6B00]" />
+                              <span>{tr('Copy Number', 'क्रमांक कॉपी', 'नंबर कॉपी')}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => setEnlargedQrRecord(issuedRecord)}
+                              className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 min-h-[42px] rounded-xl border border-slate-300 bg-white hover:border-[#075A39] text-[#075A39] text-xs font-bold cursor-pointer"
+                            >
+                              <QrCode className="w-3.5 h-3.5" />
+                              <span>{tr('Enlarge QR', 'QR मोठा करा', 'QR बड़ा करें')}</span>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="rounded-2xl border border-slate-200 bg-white p-4">
+                        {renderExportButtons(issuedCardModel, true)}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                /* SPLIT-SCREEN REGISTRATION FORM + LIVE CARD PREVIEW */
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+                  {/* LEFT: 15-FIELD REGISTRATION FORM */}
+                  <form
+                    onSubmit={handleRegistrationSubmit}
+                    noValidate
+                    className="lg:col-span-7 space-y-6"
+                  >
+                    {submitError && (
+                      <div
+                        role="alert"
+                        className="rounded-2xl border border-red-200 bg-red-50 p-4 space-y-3"
+                      >
+                        <div className="flex items-start gap-2.5 text-sm font-semibold text-red-900">
+                          <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+                          <span>{submitError}</span>
+                        </div>
+                        {duplicateMobileConflict && (
+                          <button
+                            type="button"
+                            onClick={() => handleJumpToExistingCard(duplicateMobileConflict)}
+                            className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[42px] rounded-xl bg-[#B44300] hover:bg-[#8E3500] text-white text-xs font-extrabold cursor-pointer shadow-sm"
+                          >
+                            <Search className="w-4 h-4" />
+                            <span>
+                              {tr(
+                                'View My Existing Card',
+                                'माझे विद्यमान ओळखपत्र पहा',
+                                'मेरा मौजूदा कार्ड देखें'
+                              )}
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {/* 1. Member Photograph */}
+                    <div className="rounded-2xl border border-slate-200 bg-[#FAF9F5] p-4 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="text-xs sm:text-sm font-extrabold text-slate-900">
+                          {tr('1. Member Photograph *', '१. सदस्य छायाचित्र *', '1. सदस्य फ़ोटो *')}
+                        </label>
+                        <span className="text-[11px] font-medium text-slate-500">
+                          {tr(
+                            'JPEG / PNG / WebP · Max 8 MB · Shown on Front',
+                            'JPEG / PNG / WebP · कमाल ८ MB · समोर दिसेल',
+                            'JPEG / PNG / WebP · अधिकतम 8 MB · सामने दिखेगा'
+                          )}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-4">
+                        <div className="w-20 h-24 rounded-xl border-2 border-[#F4D391] bg-white overflow-hidden flex items-center justify-center shrink-0">
+                          {draft.photoDataUrl ? (
+                            <img
+                              src={draft.photoDataUrl}
+                              alt="Member portrait preview"
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <Camera className="w-6 h-6 text-slate-300" />
+                          )}
+                        </div>
+
+                        <div className="flex-1 min-w-[200px] space-y-2">
+                          <input
+                            ref={photoFileInputRef}
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            onChange={handlePhotoFileChange}
+                            className="hidden"
+                            id="bjp-member-photo-input"
+                          />
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              onClick={() => photoFileInputRef.current?.click()}
+                              className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[42px] rounded-xl bg-[#FF6B00] hover:bg-[#B44300] text-white text-xs font-extrabold cursor-pointer transition-colors"
+                            >
+                              <Upload className="w-4 h-4" />
+                              <span>
+                                {draft.photoDataUrl
+                                  ? tr('Change Photo', 'छायाचित्र बदला', 'फ़ोटो बदलें')
+                                  : tr('Upload Member Photo', 'छायाचित्र अपलोड करा', 'फ़ोटो अपलोड करें')}
+                              </span>
+                            </button>
+                            {sourcePhotoUrl && (
+                              <button
+                                type="button"
+                                onClick={() => setPhotoCrop(DEFAULT_PHOTO_CROP)}
+                                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold cursor-pointer"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5" />
+                                <span>{tr('Reset Crop', 'रिसेट', 'रीसेट')}</span>
+                              </button>
+                            )}
+                          </div>
+
+                          {sourcePhotoUrl && (
+                            <div className="grid grid-cols-3 gap-2 pt-1">
+                              <label className="text-[10px] font-bold text-slate-600">
+                                {tr('Zoom', 'झूम', 'ज़ूम')}
+                                <input
+                                  type="range"
+                                  min={1}
+                                  max={2.2}
+                                  step={0.05}
+                                  value={photoCrop.zoom}
+                                  onChange={(e) =>
+                                    setPhotoCrop((c) => ({ ...c, zoom: Number(e.target.value) }))
+                                  }
+                                  className="w-full accent-[#FF6B00]"
+                                />
+                              </label>
+                              <label className="text-[10px] font-bold text-slate-600">
+                                {tr('Horizontal', 'आडवे', 'क्षैतिज')}
+                                <input
+                                  type="range"
+                                  min={-50}
+                                  max={50}
+                                  step={2}
+                                  value={photoCrop.offsetX}
+                                  onChange={(e) =>
+                                    setPhotoCrop((c) => ({ ...c, offsetX: Number(e.target.value) }))
+                                  }
+                                  className="w-full accent-[#FF6B00]"
+                                />
+                              </label>
+                              <label className="text-[10px] font-bold text-slate-600">
+                                {tr('Vertical', 'उभे', 'ऊर्ध्वाधर')}
+                                <input
+                                  type="range"
+                                  min={-50}
+                                  max={50}
+                                  step={2}
+                                  value={photoCrop.offsetY}
+                                  onChange={(e) =>
+                                    setPhotoCrop((c) => ({ ...c, offsetY: Number(e.target.value) }))
+                                  }
+                                  className="w-full accent-[#FF6B00]"
+                                />
+                              </label>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {(photoError || formErrors.photoDataUrl) && (
+                        <p className="text-xs font-semibold text-red-600">
+                          {photoError || formErrors.photoDataUrl}
+                        </p>
+                      )}
+                    </div>
+
+                    {/* 2, 3, 4: Full Name, Mobile Number, Date of Birth */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="sm:col-span-2">
+                        <label
+                          htmlFor="bjp-full-name"
+                          className="block text-xs font-extrabold text-slate-800 mb-1.5"
+                        >
+                          {tr('2. Full Name *', '२. पूर्ण नाव *', '2. पूरा नाम *')}
+                        </label>
+                        <input
+                          id="bjp-full-name"
+                          type="text"
+                          maxLength={FIELD_LIMITS.fullNameMax}
+                          value={draft.fullName}
+                          onFocus={() => handleFieldFocus('fullName')}
+                          onChange={(e) => {
+                            setDraft((p) => ({ ...p, fullName: e.target.value }));
+                            setFormErrors((er) => ({ ...er, fullName: undefined }));
+                          }}
+                          placeholder={tr(
+                            'e.g. Rajeshwar Patil',
+                            'उदा. राजेश्वर पाटील',
+                            'उदा. राजेश्वर पाटिल'
+                          )}
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF6B00]/40 focus:border-[#FF6B00]"
+                        />
+                        {formErrors.fullName && (
+                          <p className="mt-1 text-xs font-semibold text-red-600">
+                            {formErrors.fullName}
+                          </p>
+                        )}
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="bjp-mobile-number"
+                          className="block text-xs font-extrabold text-slate-800 mb-1.5"
+                        >
+                          {tr(
+                            '3. 10-Digit Mobile Number *',
+                            '३. १०-अंकी मोबाईल क्रमांक *',
+                            '3. 10-अंकीय मोबाइल नंबर *'
+                          )}
+                        </label>
+                        <input
+                          id="bjp-mobile-number"
+                          type="tel"
+                          inputMode="numeric"
+                          maxLength={14}
+                          value={draft.mobileNumber}
+                          onChange={(e) => {
+                            setDraft((p) => ({ ...p, mobileNumber: e.target.value }));
+                            setFormErrors((er) => ({ ...er, mobileNumber: undefined }));
+                            setDuplicateMobileConflict('');
+                          }}
+                          placeholder="98XXXXXXXX"
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-mono font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF6B00]/40 focus:border-[#FF6B00]"
+                        />
+                        <p className="mt-1 text-[11px] text-slate-500">
+                          {tr(
+                            '1 mobile = 1 active card. Private — never printed on card or QR.',
+                            '१ मोबाईल = १ कार्ड. गोपनीय — कार्ड किंवा QR वर छापला जात नाही.',
+                            '1 मोबाइल = 1 सक्रिय कार्ड। निजी — कार्ड या QR पर नहीं छपता।'
+                          )}
+                        </p>
+                        {formErrors.mobileNumber && (
+                          <p className="mt-1 text-xs font-semibold text-red-600">
+                            {formErrors.mobileNumber}
+                          </p>
+                        )}
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="bjp-dob"
+                          className="block text-xs font-extrabold text-slate-800 mb-1.5"
+                        >
+                          {tr(
+                            '4. Date of Birth * (Back of Card)',
+                            '४. जन्मतारीख * (मागील बाजूस)',
+                            '4. जन्म तिथि * (कार्ड के पीछे)'
+                          )}
+                        </label>
+                        <input
+                          id="bjp-dob"
+                          type="date"
+                          value={draft.dateOfBirth}
+                          onFocus={() => handleFieldFocus('dateOfBirth')}
+                          onChange={(e) => {
+                            setDraft((p) => ({ ...p, dateOfBirth: e.target.value }));
+                            setFormErrors((er) => ({ ...er, dateOfBirth: undefined }));
+                          }}
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF6B00]/40 focus:border-[#FF6B00]"
+                        />
+                        {formErrors.dateOfBirth && (
+                          <p className="mt-1 text-xs font-semibold text-red-600">
+                            {formErrors.dateOfBirth}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* 5, 6, 7, 8, 9, 10: Jurisdiction, Station/Town, Locality, Address, PIN, Verified Municipal Ward */}
+                    <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-4">
+                      <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#075A39]">
+                        <MapPin className="w-4 h-4" />
+                        <span>
+                          {tr(
+                            'Residential Location & Verified VVCMC Ward',
+                            'निवासी ठिकाण व सत्यापित VVCMC प्रभाग',
+                            'निवास स्थान और सत्यापित VVCMC वार्ड'
+                          )}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        {/* 5. Municipal Jurisdiction */}
+                        <div>
+                          <label
+                            htmlFor="bjp-jurisdiction"
+                            className="block text-xs font-extrabold text-slate-800 mb-1.5"
+                          >
+                            {tr(
+                              '5. Municipal Jurisdiction *',
+                              '५. महानगरपालिका कार्यक्षेत्र *',
+                              '5. नगर निगम क्षेत्र *'
+                            )}
+                          </label>
+                          <select
+                            id="bjp-jurisdiction"
+                            value={draft.wardJurisdiction || 'VVCMC'}
+                            onChange={(e) =>
+                              setDraft((p) => ({
+                                ...p,
+                                wardJurisdiction: e.target.value,
+                                residentialWardId: '',
+                                residentialWardNumber: null
+                              }))
+                            }
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF6B00]/40 focus:border-[#FF6B00]"
+                          >
+                            {(locationBundle?.jurisdictions || [
+                              {
+                                jurisdictionId: 'VVCMC',
+                                nameEn: 'Vasai-Virar City Municipal Corporation (VVCMC)',
+                                nameMr: 'वसई-विरार शहर महानगरपालिका (VVCMC)',
+                                nameHi: 'वसई-विरार शहर महानगरपालिका (VVCMC)'
+                              }
+                            ]).map((j) => (
+                              <option key={j.jurisdictionId} value={j.jurisdictionId}>
+                                {currentLang === 'mr'
+                                  ? j.nameMr
+                                  : currentLang === 'hi'
+                                    ? j.nameHi
+                                    : j.nameEn}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        {/* 6. Station / Town */}
+                        <div>
+                          <label
+                            htmlFor="bjp-station-town"
+                            className="block text-xs font-extrabold text-slate-800 mb-1.5"
+                          >
+                            {tr(
+                              '6. Station / Town * (Front of Card)',
+                              '६. स्थानक / शहर * (समोर दिसेल)',
+                              '6. स्टेशन / शहर * (सामने दिखेगा)'
+                            )}
+                          </label>
+                          <select
+                            id="bjp-station-town"
+                            value={selectedTownId}
+                            onFocus={() => handleFieldFocus('stationTown')}
+                            onChange={(e) => {
+                              const nextTownId = e.target.value;
+                              setSelectedTownId(nextTownId);
+                              const townObj = locationBundle?.towns.find(
+                                (t) => t.townId === nextTownId
+                              );
+                              setDraft((p) => ({
+                                ...p,
+                                stationTown: townObj?.cardDisplayLabel || nextTownId,
+                                localityId: null,
+                                locality: ''
+                              }));
+                              setFormErrors((er) => ({ ...er, stationTown: undefined }));
+                            }}
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF6B00]/40 focus:border-[#FF6B00]"
+                          >
+                            <option value="">
+                              {tr(
+                                '-- Select Vasai / Virar / Nalasopara / Naigaon --',
+                                '-- वसई / विरार / नालासोपारा / नायगाव निवडा --',
+                                '-- वसई / विरार / नालासोपारा / नायगांव चुनें --'
+                              )}
+                            </option>
+                            {(locationBundle?.towns || [
+                              { townId: 'vasai', cardDisplayLabel: 'Vasai', nameEn: 'Vasai', nameMr: 'वसई', nameHi: 'वसई' },
+                              { townId: 'virar', cardDisplayLabel: 'Virar', nameEn: 'Virar', nameMr: 'विरार', nameHi: 'विरार' },
+                              { townId: 'nalasopara', cardDisplayLabel: 'Nalasopara', nameEn: 'Nalasopara', nameMr: 'नालासोपारा', nameHi: 'नालासोपारा' },
+                              { townId: 'naigaon', cardDisplayLabel: 'Naigaon', nameEn: 'Naigaon', nameMr: 'नायगाव', nameHi: 'नायगांव' }
+                            ]).map((t) => (
+                              <option key={t.townId} value={t.townId}>
+                                {currentLang === 'mr'
+                                  ? `${t.nameMr} (${t.cardDisplayLabel})`
+                                  : currentLang === 'hi'
+                                    ? `${t.nameHi} (${t.cardDisplayLabel})`
+                                    : t.cardDisplayLabel}
+                              </option>
+                            ))}
+                          </select>
+                          {formErrors.stationTown && (
+                            <p className="mt-1 text-xs font-semibold text-red-600">
+                              {formErrors.stationTown}
+                            </p>
+                          )}
+                        </div>
+
+                        {/* 7. Locality / Area with contextual suggestions */}
+                        <div className="relative">
+                          <label
+                            htmlFor="bjp-locality"
+                            className="block text-xs font-extrabold text-slate-800 mb-1.5"
+                          >
+                            {tr('7. Locality / Area *', '७. परिसर / विभाग *', '7. क्षेत्र / परिसर *')}
+                          </label>
+                          <input
+                            id="bjp-locality"
+                            type="text"
+                            maxLength={FIELD_LIMITS.localityMax}
+                            value={draft.locality}
+                            onFocus={() => {
+                              handleFieldFocus('locality');
+                              setLocalityDropdownOpen(true);
+                            }}
+                            onBlur={() => {
+                              window.setTimeout(() => setLocalityDropdownOpen(false), 180);
+                            }}
+                            onChange={(e) => {
+                              setDraft((p) => ({
+                                ...p,
+                                locality: e.target.value,
+                                localityId: null
+                              }));
+                              setFormErrors((er) => ({ ...er, locality: undefined }));
+                              setLocalityDropdownOpen(true);
+                            }}
+                            placeholder={tr(
+                              'e.g. Virar West, Evershine City, Achole',
+                              'उदा. विरार पश्चिम, एव्हरशाईन सिटी',
+                              'उदा. विरार पश्चिम, एवरशाइन सिटी'
+                            )}
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF6B00]/40 focus:border-[#FF6B00]"
+                          />
+
+                          {localityDropdownOpen && contextualLocalities.length > 0 && (
+                            <div className="absolute z-20 mt-1 w-full max-h-52 overflow-y-auto rounded-xl border border-[#F4D391] bg-white shadow-lg divide-y divide-slate-100">
+                              {contextualLocalities.map((loc) => (
+                                <button
+                                  key={loc.localityId}
+                                  type="button"
+                                  onMouseDown={(e) => e.preventDefault()}
+                                  onClick={() => {
+                                    const matchedTown = locationBundle?.towns.find(
+                                      (t) => t.townId === loc.townId
+                                    );
+                                    if (matchedTown && !selectedTownId) {
+                                      setSelectedTownId(matchedTown.townId);
+                                    }
+                                    setDraft((p) => ({
+                                      ...p,
+                                      localityId: loc.localityId,
+                                      locality: loc.nameEn,
+                                      stationTown:
+                                        p.stationTown || matchedTown?.cardDisplayLabel || p.stationTown,
+                                      pinCode: p.pinCode || loc.pinCodes[0] || ''
+                                    }));
+                                    setFormErrors((er) => ({
+                                      ...er,
+                                      locality: undefined,
+                                      stationTown: undefined
+                                    }));
+                                    setLocalityDropdownOpen(false);
+                                  }}
+                                  className="w-full text-left px-3.5 py-2 hover:bg-orange-50 text-xs flex items-center justify-between gap-2 cursor-pointer"
+                                >
+                                  <span className="font-bold text-slate-900">
+                                    {loc.nameEn}
+                                    {loc.nameMr && loc.nameMr !== loc.nameEn ? ` · ${loc.nameMr}` : ''}
+                                  </span>
+                                  {loc.pinCodes[0] && (
+                                    <span className="font-mono text-[10px] text-slate-500 shrink-0">
+                                      {loc.pinCodes[0]}
+                                    </span>
+                                  )}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+
+                          {formErrors.locality && (
+                            <p className="mt-1 text-xs font-semibold text-red-600">
+                              {formErrors.locality}
+                            </p>
+                          )}
+                        </div>
+
+                        {/* 9. PIN Code (Optional) */}
+                        <div>
+                          <label
+                            htmlFor="bjp-pincode"
+                            className="block text-xs font-extrabold text-slate-800 mb-1.5"
+                          >
+                            {tr(
+                              '9. PIN Code (Optional)',
+                              '९. पिन कोड (ऐच्छिक)',
+                              '9. पिन कोड (वैकल्पिक)'
+                            )}
+                          </label>
+                          <input
+                            id="bjp-pincode"
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={6}
+                            value={draft.pinCode || ''}
+                            onChange={(e) => {
+                              setDraft((p) => ({
+                                ...p,
+                                pinCode: normalizeIndianPinCode(e.target.value)
+                              }));
+                              setFormErrors((er) => ({ ...er, pinCode: undefined }));
+                            }}
+                            placeholder="401303"
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-mono font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF6B00]/40 focus:border-[#FF6B00]"
+                          />
+                          {formErrors.pinCode && (
+                            <p className="mt-1 text-xs font-semibold text-red-600">
+                              {formErrors.pinCode}
+                            </p>
+                          )}
+                        </div>
+
+                        {/* 8. Residential Address */}
+                        <div className="sm:col-span-2">
+                          <label
+                            htmlFor="bjp-address"
+                            className="block text-xs font-extrabold text-slate-800 mb-1.5"
+                          >
+                            {tr(
+                              '8. Full Residential Address * (Back of Card)',
+                              '८. संपूर्ण निवासी पत्ता * (मागील बाजूस)',
+                              '8. पूरा निवासी पता * (कार्ड के पीछे)'
+                            )}
+                          </label>
+                          <textarea
+                            id="bjp-address"
+                            rows={2}
+                            maxLength={FIELD_LIMITS.addressMax}
+                            value={draft.address}
+                            onFocus={() => handleFieldFocus('address')}
+                            onChange={(e) => {
+                              setDraft((p) => ({ ...p, address: e.target.value }));
+                              setFormErrors((er) => ({ ...er, address: undefined }));
+                            }}
+                            placeholder={tr(
+                              'Flat / House No., Building / Society, Road, Landmark',
+                              'फ्लॅट / घर क्र., इमारत / सोसायटी, रस्ता, जवळची खूण',
+                              'फ्लैट / मकान नं., बिल्डिंग / सोसायटी, मार्ग, लैंडमार्क'
+                            )}
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF6B00]/40 focus:border-[#FF6B00]"
+                          />
+                          {formErrors.address && (
+                            <p className="mt-1 text-xs font-semibold text-red-600">
+                              {formErrors.address}
+                            </p>
+                          )}
+                        </div>
+
+                        {/* 10. Verified Municipal Ward + Smart Suggestions */}
+                        <div className="sm:col-span-2 space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <label
+                              htmlFor="bjp-ward"
+                              className="text-xs font-extrabold text-slate-800"
+                            >
+                              {tr(
+                                '10. Municipal Ward (VVCMC) * (Back of Card)',
+                                '१०. महानगरपालिका प्रभाग (VVCMC) * (मागील बाजूस)',
+                                '10. महानगरपालिका वार्ड (VVCMC) * (कार्ड के पीछे)'
+                              )}
+                            </label>
+                            {wardSuggestBusy && (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#B44300]">
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                                {tr('Checking ward matches...', 'प्रभाग शोधत आहे...', 'वार्ड जांच रहा है...')}
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Smart Ward Suggestions */}
+                          {wardSuggestion && wardSuggestion.suggestions.length > 0 && (
+                            <div className="rounded-xl border border-[#F4D391] bg-[#FAF9F5] p-3 space-y-2">
+                              <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#B44300]">
+                                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                                <span>
+                                  {currentLang === 'mr'
+                                    ? wardSuggestion.advisoryMr
+                                    : currentLang === 'hi'
+                                      ? wardSuggestion.advisoryHi
+                                      : wardSuggestion.advisoryEn}
+                                </span>
+                              </div>
+                              <div className="flex flex-wrap gap-2">
+                                {wardSuggestion.suggestions.slice(0, 4).map((cand) => {
+                                  const isSelected = draft.residentialWardNumber === cand.wardNumber;
+                                  return (
+                                    <button
+                                      key={cand.wardId}
+                                      type="button"
+                                      onClick={() => handleSelectSuggestedWard(cand)}
+                                      className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                                        isSelected
+                                          ? 'bg-[#075A39] text-white border-[#075A39]'
+                                          : 'bg-white text-slate-800 border-slate-300 hover:border-[#FF6B00]'
+                                      }`}
+                                    >
+                                      {tr(
+                                        `Ward ${cand.wardNumber} — ${cand.wardNameEn}`,
+                                        `प्रभाग ${cand.wardNumber} — ${cand.wardNameMr}`,
+                                        `वार्ड ${cand.wardNumber} — ${cand.wardNameHi}`
+                                      )}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+
+                          <select
+                            id="bjp-ward"
+                            value={draft.residentialWardNumber ?? ''}
+                            onFocus={() => handleFieldFocus('ward')}
+                            onChange={(e) => {
+                              const num = Number(e.target.value);
+                              if (!num) {
+                                setDraft((p) => ({
+                                  ...p,
+                                  residentialWardId: '',
+                                  residentialWardNumber: null
+                                }));
+                                return;
+                              }
+                              const matched = jurisdictionWards.find((w) => w.wardNumber === num);
+                              setDraft((p) => ({
+                                ...p,
+                                residentialWardId: matched?.wardId || `VVCMC-W${String(num).padStart(3, '0')}`,
+                                residentialWardNumber: num
+                              }));
+                              setFormErrors((er) => ({ ...er, residentialWard: undefined }));
+                            }}
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF6B00]/40 focus:border-[#FF6B00]"
+                          >
+                            <option value="">
+                              {tr(
+                                '-- Confirm your verified VVCMC Municipal Ward --',
+                                '-- तुमचा सत्यापित VVCMC प्रभाग निवडा --',
+                                '-- अपना सत्यापित VVCMC वार्ड चुनें --'
+                              )}
+                            </option>
+                            {jurisdictionWards.map((w) => (
+                              <option key={w.wardId} value={w.wardNumber}>
+                                {tr(
+                                  `Ward ${w.wardNumber} — ${w.wardNameEn} (${w.assemblyConstituency})`,
+                                  `प्रभाग ${w.wardNumber} — ${w.wardNameMr}`,
+                                  `वार्ड ${w.wardNumber} — ${w.wardNameHi}`
+                                )}
+                              </option>
+                            ))}
+                          </select>
+                          <p className="text-[11px] text-slate-500">
+                            {tr(
+                              'Your residential ward is always based on your home address — independent of any referral code.',
+                              'तुमचा निवासी प्रभाग नेहमी तुमच्या पत्त्यानुसार असतो — संदर्भ कोडपासून स्वतंत्र.',
+                              'आपका निवासी वार्ड हमेशा आपके पते के अनुसार होता है — किसी भी संदर्भ कोड से स्वतंत्र।'
+                            )}
+                          </p>
+                          {formErrors.residentialWard && (
+                            <p className="text-xs font-semibold text-red-600">
+                              {formErrors.residentialWard}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* 11. Referral Code (Optional) */}
+                    <div className="rounded-2xl border border-slate-200 bg-[#FAF9F5] p-4 space-y-3">
+                      <label
+                        htmlFor="bjp-referral-code"
+                        className="block text-xs font-extrabold text-slate-800"
+                      >
+                        {tr(
+                          '11. Referral / Representative Code (Optional)',
+                          '११. संदर्भ / प्रतिनिधी कोड (ऐच्छिक)',
+                          '11. संदर्भ / प्रतिनिधि कोड (वैकल्पिक)'
+                        )}
+                      </label>
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          id="bjp-referral-code"
+                          type="text"
+                          value={draft.referralCode || ''}
+                          onChange={(e) => {
+                            setDraft((p) => ({
+                              ...p,
+                              referralCode: e.target.value,
+                              referralConfirmed: false
+                            }));
+                            setReferralResult(null);
+                            setFormErrors((er) => ({ ...er, referralCode: undefined }));
+                          }}
+                          placeholder="BJPVV-XXXXX"
+                          className="flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-mono uppercase font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF6B00]/40 focus:border-[#FF6B00]"
+                        />
+                        <button
+                          type="button"
+                          disabled={referralBusy || !(draft.referralCode || '').trim()}
+                          onClick={() => void handleValidateReferral()}
+                          className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[42px] rounded-xl border border-[#B44300] bg-white hover:bg-orange-50 disabled:opacity-50 text-[#B44300] text-xs font-extrabold cursor-pointer shrink-0"
+                        >
+                          {referralBusy ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <ShieldCheck className="w-4 h-4" />
+                          )}
+                          <span>{tr('Verify Code', 'कोड तपासा', 'कोड सत्यापित करें')}</span>
+                        </button>
+                      </div>
+
+                      {referralResult && (
+                        <div
+                          className={`rounded-xl p-3 text-xs font-semibold space-y-2 ${
+                            referralResult.valid
+                              ? 'bg-emerald-50 border border-emerald-200 text-[#075A39]'
+                              : 'bg-red-50 border border-red-200 text-red-700'
+                          }`}
+                        >
+                          <p>
+                            {currentLang === 'mr'
+                              ? referralResult.messageMr
+                              : currentLang === 'hi'
+                                ? referralResult.messageHi
+                                : referralResult.messageEn}
+                          </p>
+                          {referralResult.valid && (
+                            <label className="flex items-start gap-2 cursor-pointer text-slate-800">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(draft.referralConfirmed)}
+                                onChange={(e) =>
+                                  setDraft((p) => ({
+                                    ...p,
+                                    referralConfirmed: e.target.checked
+                                  }))
+                                }
+                                className="mt-0.5 rounded accent-[#075A39]"
+                              />
+                              <span>
+                                {tr(
+                                  `Confirm linking referral code ${referralResult.normalizedCode} to this enrolment.`,
+                                  `संदर्भ कोड ${referralResult.normalizedCode} या नोंदणीशी जोडण्यास संमती.`,
+                                  `इस नामांकन के साथ संदर्भ कोड ${referralResult.normalizedCode} जोड़ने की पुष्टि करें।`
+                                )}
+                              </span>
+                            </label>
+                          )}
+                        </div>
+                      )}
+
+                      {formErrors.referralCode && (
+                        <p className="text-xs font-semibold text-red-600">
+                          {formErrors.referralCode}
+                        </p>
+                      )}
+                    </div>
+
+                    {/* 12 & 13: Optional Private Profile Fields (Gender & Mother Tongue) */}
+                    <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-4">
+                      <div>
+                        <p className="text-xs font-extrabold text-slate-800">
+                          {tr(
+                            'Optional Community Profile (Private — Never Printed on Card or QR)',
+                            'ऐच्छिक समुदाय माहिती (गोपनीय — ओळखपत्रावर किंवा QR वर छापली जात नाही)',
+                            'वैकल्पिक सामुदायिक विवरण (निजी — कार्ड या QR पर कभी नहीं छपता)'
+                          )}
+                        </p>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        {/* 12. Gender */}
+                        <div className="space-y-2">
+                          <label
+                            htmlFor="bjp-gender"
+                            className="block text-xs font-bold text-slate-700"
+                          >
+                            {tr('12. Gender (Optional)', '१२. लिंग (ऐच्छिक)', '12. लिंग (वैकल्पिक)')}
+                          </label>
+                          <select
+                            id="bjp-gender"
+                            value={draft.gender || ''}
+                            onChange={(e) =>
+                              setDraft((p) => ({
+                                ...p,
+                                gender: e.target.value as GenderCode | '',
+                                genderSelfDescribe:
+                                  e.target.value === 'self_describe' ? p.genderSelfDescribe : ''
+                              }))
+                            }
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF6B00]/40 focus:border-[#FF6B00]"
+                          >
+                            <option value="">
+                              {tr('-- Select (Optional) --', '-- निवडा (ऐच्छिक) --', '-- चुनें (वैकल्पिक) --')}
+                            </option>
+                            {GENDER_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt[currentLang]}
+                              </option>
+                            ))}
+                          </select>
+
+                          {draft.gender === 'self_describe' && (
+                            <input
+                              type="text"
+                              maxLength={FIELD_LIMITS.selfDescribeMax}
+                              value={draft.genderSelfDescribe || ''}
+                              onChange={(e) =>
+                                setDraft((p) => ({ ...p, genderSelfDescribe: e.target.value }))
+                              }
+                              placeholder={tr(
+                                'Self-describe (max 60 chars)',
+                                'स्वतः नमूद करा (कमाल ६० अक्षरे)',
+                                'स्वयं बताएं (अधिकतम 60 अक्षर)'
+                              )}
+                              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-900"
+                            />
+                          )}
+                        </div>
+
+                        {/* 13. Mother Tongue */}
+                        <div className="space-y-2">
+                          <label
+                            htmlFor="bjp-mother-tongue"
+                            className="block text-xs font-bold text-slate-700"
+                          >
+                            {tr(
+                              '13. Mother Tongue (Optional)',
+                              '१३. मातृभाषा (ऐच्छिक)',
+                              '13. मातृभाषा (वैकल्पिक)'
+                            )}
+                          </label>
+                          <select
+                            id="bjp-mother-tongue"
+                            value={draft.motherTongue || ''}
+                            onChange={(e) =>
+                              setDraft((p) => ({
+                                ...p,
+                                motherTongue: e.target.value as MotherTongueCode | '',
+                                motherTongueOther:
+                                  e.target.value === 'other' ? p.motherTongueOther : ''
+                              }))
+                            }
+                            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF6B00]/40 focus:border-[#FF6B00]"
+                          >
+                            <option value="">
+                              {tr('-- Select (Optional) --', '-- निवडा (ऐच्छिक) --', '-- चुनें (वैकल्पिक) --')}
+                            </option>
+                            {MOTHER_TONGUE_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt[currentLang]}
+                              </option>
+                            ))}
+                          </select>
+
+                          {draft.motherTongue === 'other' && (
+                            <input
+                              type="text"
+                              maxLength={FIELD_LIMITS.motherTongueOtherMax}
+                              value={draft.motherTongueOther || ''}
+                              onChange={(e) =>
+                                setDraft((p) => ({ ...p, motherTongueOther: e.target.value }))
+                              }
+                              placeholder={tr(
+                                'Specify mother tongue (max 60 chars)',
+                                'मातृभाषा नमूद करा (कमाल ६० अक्षरे)',
+                                'मातृभाषा लिखें (अधिकतम 60 अक्षर)'
+                              )}
+                              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-900"
+                            />
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* 14. Card Language */}
+                    <div className="space-y-2">
+                      <span className="block text-xs font-extrabold text-slate-800">
+                        {tr('14. Card Language *', '१४. ओळखपत्राची भाषा *', '14. कार्ड की भाषा *')}
+                      </span>
+                      <div className="grid grid-cols-3 gap-2">
+                        {(
+                          [
+                            { code: 'mr', label: 'मराठी (Marathi)' },
+                            { code: 'en', label: 'English' },
+                            { code: 'hi', label: 'हिन्दी (Hindi)' }
+                          ] as const
+                        ).map((item) => (
+                          <button
+                            key={item.code}
+                            type="button"
+                            onClick={() =>
+                              setDraft((p) => ({ ...p, cardLanguage: item.code }))
+                            }
+                            className={`px-3 py-2.5 min-h-[42px] rounded-xl text-xs font-extrabold border transition-colors cursor-pointer ${
+                              draft.cardLanguage === item.code
+                                ? 'bg-[#B44300] text-white border-[#B44300]'
+                                : 'bg-white text-slate-700 border-slate-300 hover:border-[#FF6B00]'
+                            }`}
+                          >
+                            {item.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* 15. Two Required Consent Checkboxes */}
+                    <div className="rounded-2xl border border-[#F4D391] bg-[#FAF9F5] p-4 space-y-3">
+                      <span className="block text-xs font-extrabold text-slate-900">
+                        {tr(
+                          '15. Voluntary Membership & QR Verification Consent *',
+                          '१५. ऐच्छिक सदस्यत्व व QR पडताळणी संमती *',
+                          '15. स्वैच्छिक सदस्यता एवं QR सत्यापन सहमति *'
+                        )}
+                      </span>
+
+                      <label className="flex items-start gap-2.5 text-xs text-slate-700 cursor-pointer leading-relaxed">
+                        <input
+                          type="checkbox"
+                          checked={draft.consentVoluntary}
+                          onChange={(e) => {
+                            setDraft((p) => ({ ...p, consentVoluntary: e.target.checked }));
+                            setFormErrors((er) => ({ ...er, consentVoluntary: undefined }));
+                          }}
+                          className="mt-0.5 w-4 h-4 rounded accent-[#FF6B00] shrink-0"
+                        />
+                        <span>
+                          {tr(
+                            'I voluntarily join the BJP Vasai-Virar District local organisational membership structure (Palghar District) and confirm the details entered are accurate.',
+                            'मी स्वखुशीने भाजप वसई-विरार जिल्हा स्थानिक संघटनेचे सदस्यत्व स्वीकारत आहे आणि दिलेली माहिती अचूक आहे.',
+                            'मैं स्वेच्छा से भाजपा वसई-विरार जिला स्थानीय संगठन की सदस्यता ले रहा/रही हूँ और दर्ज विवरण सही हैं।'
+                          )}
+                        </span>
+                      </label>
+                      {formErrors.consentVoluntary && (
+                        <p className="text-xs font-semibold text-red-600 pl-6">
+                          {formErrors.consentVoluntary}
+                        </p>
+                      )}
+
+                      <label className="flex items-start gap-2.5 text-xs text-slate-700 cursor-pointer leading-relaxed">
+                        <input
+                          type="checkbox"
+                          checked={draft.consentPublicCard}
+                          onChange={(e) => {
+                            setDraft((p) => ({ ...p, consentPublicCard: e.target.checked }));
+                            setFormErrors((er) => ({ ...er, consentPublicCard: undefined }));
+                          }}
+                          className="mt-0.5 w-4 h-4 rounded accent-[#075A39] shrink-0"
+                        />
+                        <span>
+                          {tr(
+                            'I consent to displaying only my public front-of-card details (photo, name, station/town, membership number) when my card QR code is scanned. Mobile number, DOB, residential address, gender, and mother tongue remain protected.',
+                            'ओळखपत्राचा QR कोड स्कॅन केल्यास फक्त पुढील बाजूची सार्वजनिक माहिती (छायाचित्र, नाव, शहर, सदस्य क्रमांक) दाखवण्यास माझी संमती आहे. मोबाईल, जन्मतारीख, पत्ता व वैयक्तिक माहिती सुरक्षित राहील.',
+                            'मैं सहमत हूँ कि QR कोड स्कैन करने पर केवल सामने का सार्वजनिक विवरण (फ़ोटो, नाम, शहर, सदस्यता क्रमांक) दिखाई देगा। मोबाइल, जन्म तिथि, पता और निजी विवरण सुरक्षित रहेंगे।'
+                          )}
+                        </span>
+                      </label>
+                      {formErrors.consentPublicCard && (
+                        <p className="text-xs font-semibold text-red-600 pl-6">
+                          {formErrors.consentPublicCard}
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Submit CTA */}
+                    <button
+                      type="submit"
+                      disabled={submitBusy}
+                      className="w-full inline-flex items-center justify-center gap-2.5 px-6 py-3.5 min-h-[52px] rounded-2xl bg-gradient-to-r from-[#FF6B00] to-[#B44300] hover:from-[#F47216] hover:to-[#9A3800] disabled:opacity-60 text-white text-sm sm:text-base font-extrabold shadow-lg cursor-pointer transition-all"
+                    >
+                      {submitBusy ? (
+                        <>
+                          <Loader2 className="w-5 h-5 animate-spin" />
+                          <span>
+                            {tr(
+                              'Generating Membership Card...',
+                              'ओळखपत्र तयार होत आहे...',
+                              'सदस्यता कार्ड बन रहा है...'
+                            )}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <IdCard className="w-5 h-5" />
+                          <span>
+                            {tr(
+                              'Generate BJP Vasai-Virar Membership Card',
+                              'भाजप वसई-विरार सदस्यत्व ओळखपत्र तयार करा',
+                              'भाजपा वसई-विरार सदस्यता कार्ड बनाएं'
+                            )}
+                          </span>
+                        </>
+                      )}
+                    </button>
+                  </form>
+
+                  {/* RIGHT: STICKY LIVE FRONT & BACK CARD PREVIEW */}
+                  <div className="lg:col-span-5 lg:sticky lg:top-24 space-y-4">
+                    <div className="rounded-2xl border border-[#F4D391]/90 bg-[#FAF9F5] p-4 space-y-3.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <p className="text-xs font-extrabold uppercase tracking-wider text-[#B44300]">
+                            {tr('Live Card Preview', 'थेट ओळखपत्र प्रिव्ह्यू', 'लाइव कार्ड प्रीव्यू')}
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            {tr(
+                              'Draft stays strictly on your device until you submit.',
+                              'सबमिट करेपर्यंत मसुदा फक्त तुमच्या उपकरणावर राहतो.',
+                              'सबमिट करने तक ड्राफ्ट केवल आपके डिवाइस पर रहता है।'
+                            )}
+                          </p>
+                        </div>
+
+                        <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPreviewSide('front');
+                              setPreviewManualOverride(true);
+                            }}
+                            className={`px-3 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer ${
+                              previewSide === 'front'
+                                ? 'bg-[#FF6B00] text-white'
+                                : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                          >
+                            {tr('Front', 'पुढील', 'सामने')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPreviewSide('back');
+                              setPreviewManualOverride(true);
+                            }}
+                            className={`px-3 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer ${
+                              previewSide === 'back'
+                                ? 'bg-[#075A39] text-white'
+                                : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                          >
+                            {tr('Back', 'मागील', 'पीछे')}
+                          </button>
+                        </div>
+                      </div>
+
+                      <MembershipCardPreview
+                        model={livePreviewModel}
+                        activeSide={previewSide}
+                        prefersReducedMotion={prefersReducedMotion}
+                      />
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] font-semibold text-slate-600 border-t border-slate-200/80">
+                        <span>
+                          ISO CR80 · {CARD_WIDTH_MM.toFixed(2)} × {CARD_HEIGHT_MM.toFixed(2)} mm
+                        </span>
+                        <span className="text-[#075A39]">
+                          {tr('600 DPI Print Ready', '६०० DPI प्रिंट-रेडी', '600 DPI प्रिंट-रेडी')}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* =========================================================
+              PART C: TAB 2 — MY BJP VASAI-VIRAR CARD (LOOKUP, SCAN, UNLOCK & EXPORTS)
+             ========================================================= */}
+          {activeTab === 'lookup' && (
+            <div className="p-4 sm:p-6 lg:p-8 space-y-6">
+              {/* 3 Retrieval Methods Bar */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                <div className="lg:col-span-7 space-y-4">
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void executeLookup(lookupInput);
+                    }}
+                    className="rounded-2xl border border-slate-200 bg-[#FAF9F5] p-4 sm:p-5 space-y-3"
+                  >
+                    <label
+                      htmlFor="bjp-lookup-input"
+                      className="block text-xs sm:text-sm font-extrabold text-slate-900"
+                    >
+                      {tr(
+                        'Search by Membership Number or 10-Digit Mobile Number',
+                        'सदस्य क्रमांक किंवा १०-अंकी मोबाईल क्रमांकाने शोधा',
+                        'सदस्यता क्रमांक या 10-अंकीय मोबाइल नंबर से खोजें'
+                      )}
+                    </label>
+
+                    <div className="flex flex-col sm:flex-row gap-2.5">
+                      <div className="relative flex-1">
+                        <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          ref={lookupInputRef}
+                          id="bjp-lookup-input"
+                          type="text"
+                          value={lookupInput}
+                          onChange={(e) => setLookupInput(e.target.value)}
+                          placeholder={tr(
+                            'e.g. BJPVV-7K9M2 or 98XXXXXXXX',
+                            'उदा. BJPVV-7K9M2 किंवा 98XXXXXXXX',
+                            'उदा. BJPVV-7K9M2 या 98XXXXXXXX'
+                          )}
+                          className="w-full rounded-xl border border-slate-300 bg-white pl-10 pr-3.5 py-2.5 text-sm font-mono font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#075A39]/35 focus:border-[#075A39]"
+                        />
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={lookupBusy || !lookupInput.trim()}
+                        className="inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[44px] rounded-xl bg-[#075A39] hover:bg-[#05452B] disabled:opacity-50 text-white text-xs sm:text-sm font-extrabold cursor-pointer shrink-0 transition-colors"
+                      >
+                        {lookupBusy ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Search className="w-4 h-4" />
+                        )}
+                        <span>{tr('Find Card', 'ओळखपत्र शोधा', 'कार्ड खोजें')}</span>
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <span className="text-[11px] text-slate-500">
+                        {tr(
+                          'Public lookup shows Front only. Verify your mobile number below to unlock Back & 600 DPI downloads.',
+                          'सार्वजनिक शोधात फक्त पुढील बाजू दिसते. मागील बाजू व डाउनलोडसाठी मोबाईल पडताळणी करा.',
+                          'सार्वजनिक खोज में केवल सामने का भाग दिखता है। पीछे व डाउनलोड हेतु मोबाइल सत्यापित करें।'
+                        )}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowScanner((s) => !s)}
+                        className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#B44300] hover:text-[#FF6B00] cursor-pointer"
+                      >
+                        <ScanLine className="w-4 h-4" />
+                        <span>
+                          {showScanner
+                            ? tr('Hide QR Scanner', 'QR स्कॅनर लपवा', 'QR स्कैनर छिपाएं')
+                            : tr('Scan Card QR Code', 'कार्ड QR स्कॅन करा', 'कार्ड QR स्कैन करें')}
+                        </span>
+                      </button>
+                    </div>
+                  </form>
+
+                  {/* Lookup Error */}
+                  {lookupError && (
+                    <div
+                      role="alert"
+                      className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs sm:text-sm font-semibold text-red-800 flex items-start gap-2.5"
+                    >
+                      <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                      <span>{lookupError}</span>
+                    </div>
+                  )}
+
+                  {/* Multiple Matches Selector (legacy records) */}
+                  {lookupMatches.length > 1 && !lookupRecord && (
+                    <div className="rounded-2xl border border-[#F4D391] bg-white p-4 space-y-2.5">
+                      <p className="text-xs font-extrabold text-slate-800">
+                        {tr(
+                          'Select your membership card:',
+                          'तुमचे ओळखपत्र निवडा:',
+                          'अपना सदस्यता कार्ड चुनें:'
+                        )}
+                      </p>
+                      <div className="space-y-2">
+                        {lookupMatches.map((m) => (
+                          <button
+                            key={m.membershipCode}
+                            type="button"
+                            onClick={() => {
+                              setLookupRecord(m);
+                              setLookupDisplayLang(m.cardLanguage);
+                              setLookupCardSide('front');
+                            }}
+                            className="w-full text-left rounded-xl border border-slate-200 hover:border-[#FF6B00] px-3.5 py-2.5 flex items-center justify-between gap-3 cursor-pointer"
+                          >
+                            <div>
+                              <p className="text-sm font-bold text-slate-900">{m.fullName}</p>
+                              <p className="text-xs text-slate-500">
+                                {m.stationTown || m.locality}
+                              </p>
+                            </div>
+                            <span className="font-mono text-xs font-extrabold text-[#B44300]">
+                              {m.membershipCode}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Built-in Camera & Photo QR Scanner Panel */}
+                <div className="lg:col-span-5">
+                  {showScanner || !lookupRecord ? (
+                    <BvaQrScannerPanel
+                      currentLang={currentLang}
+                      isOnline={isOnline}
+                      prefersReducedMotion={prefersReducedMotion}
+                      lookupStatus={lookupStatus}
+                      onCodeDetected={(code) => {
+                        setLookupInput(code);
+                        void executeLookup(code);
+                      }}
+                      onFocusManualEntry={() => lookupInputRef.current?.focus()}
+                    />
+                  ) : (
+                    <div className="rounded-2xl border border-slate-200 bg-[#FAF9F5] p-4 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5">
+                        <ScanLine className="w-5 h-5 text-[#FF6B00]" />
+                        <span className="text-xs font-bold text-slate-700">
+                          {tr('Need to scan another card?', 'दुसरे कार्ड स्कॅन करायचे आहे का?', 'अन्य कार्ड स्कैन करना है?')}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowScanner(true)}
+                        className="px-3.5 py-2 rounded-xl bg-white border border-slate-300 hover:border-[#FF6B00] text-xs font-extrabold text-slate-800 cursor-pointer"
+                      >
+                        {tr('Open QR Scanner', 'स्कॅनर उघडा', 'स्कैनर खोलें')}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* RETRIEVED CARD DISPLAY + UNLOCK + 600 DPI EXPORTS */}
+              {lookupRecord && lookupCardModel && (
+                <div className="pt-4 border-t border-slate-200 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                  <div className="lg:col-span-7 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+                        <button
+                          type="button"
+                          onClick={() => setLookupCardSide('front')}
+                          className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer ${
+                            lookupCardSide === 'front'
+                              ? 'bg-[#FF6B00] text-white'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          {tr('Front (Public)', 'पुढील बाजू (सार्वजनिक)', 'सामने (सार्वजनिक)')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setLookupCardSide('back')}
+                          className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer ${
+                            lookupCardSide === 'back'
+                              ? 'bg-[#075A39] text-white'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          {isPersonalMembershipRecord(lookupRecord) ? (
+                            <Unlock className="w-3.5 h-3.5" />
+                          ) : (
+                            <Lock className="w-3.5 h-3.5" />
+                          )}
+                          <span>
+                            {isPersonalMembershipRecord(lookupRecord)
+                              ? tr('Back (Unlocked)', 'मागील बाजू (अनलॉक)', 'पीछे (अनलॉक)')
+                              : tr('Back (Locked)', 'मागील बाजू (लॉक)', 'पीछे (लॉक)')}
+                          </span>
+                        </button>
+                      </div>
+
+                      <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white p-1">
+                        {(['mr', 'en', 'hi'] as CardLanguage[]).map((lng) => (
+                          <button
+                            key={lng}
+                            type="button"
+                            onClick={() => setLookupDisplayLang(lng)}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                              lookupDisplayLang === lng
+                                ? 'bg-[#B44300] text-white'
+                                : 'text-slate-600 hover:bg-orange-50'
+                            }`}
+                          >
+                            {lng === 'mr' ? 'मराठी' : lng === 'hi' ? 'हिन्दी' : 'English'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <MembershipCardPreview
+                      model={lookupCardModel}
+                      activeSide={lookupCardSide}
+                      prefersReducedMotion={prefersReducedMotion}
+                    />
+                  </div>
+
+                  <div className="lg:col-span-5 space-y-4">
+                    {/* Quick Card Actions */}
+                    <div className="rounded-2xl border border-[#F4D391] bg-[#FAF9F5] p-4 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold text-slate-700">
+                          {lookupRecord.fullName}
+                        </span>
+                        <span className="font-mono text-xs font-extrabold text-[#B44300] bg-white px-2.5 py-1 rounded-lg border border-[#F4D391]">
+                          {lookupRecord.membershipCode}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-2">
+                        <button
+                          type="button"
+                          disabled={pinningBusy}
+                          onClick={() => void handleSaveToPinnedBox(lookupRecord)}
+                          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl bg-[#FF6B00] hover:bg-[#B44300] text-white text-xs font-extrabold cursor-pointer shadow-sm"
+                        >
+                          {pinningBusy ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <Pin className="w-4 h-4" />
+                          )}
+                          <span>
+                            {tr(
+                              'Save to My Saved Card (Works Offline)',
+                              'माझे जतन कार्डमध्ये सेव्ह करा (ऑफलाइन)',
+                              'माई सेव्ड कार्ड में सहेजें (ऑफ़लाइन)'
+                            )}
+                          </span>
+                        </button>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleCopyCode(lookupRecord.membershipCode)}
+                            className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 min-h-[42px] rounded-xl border border-slate-300 bg-white hover:border-[#FF6B00] text-slate-800 text-xs font-bold cursor-pointer"
+                          >
+                            <Copy className="w-3.5 h-3.5 text-[#FF6B00]" />
+                            <span>{tr('Copy Number', 'क्रमांक कॉपी', 'नंबर कॉपी')}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setEnlargedQrRecord(lookupRecord)}
+                            className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 min-h-[42px] rounded-xl border border-slate-300 bg-white hover:border-[#075A39] text-[#075A39] text-xs font-bold cursor-pointer"
+                          >
+                            <QrCode className="w-3.5 h-3.5" />
+                            <span>{tr('Enlarge QR', 'QR मोठा करा', 'QR बड़ा करें')}</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Protected Back Unlock Gate */}
+                    {!isPersonalMembershipRecord(lookupRecord) ? (
+                      <form
+                        onSubmit={handleUnlockCard}
+                        className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-3"
+                      >
+                        <div className="flex items-start gap-2.5">
+                          <Lock className="w-4 h-4 text-[#075A39] shrink-0 mt-0.5" />
+                          <div>
+                            <h4 className="text-xs font-extrabold text-[#075A39]">
+                              {tr(
+                                'Unlock Back Side & 600 DPI Downloads',
+                                'मागील बाजू व ६०० DPI डाउनलोड अनलॉक करा',
+                                'पीछे का भाग व 600 DPI डाउनलोड अनलॉक करें'
+                              )}
+                            </h4>
+                            <p className="text-[11px] text-emerald-900/80 mt-0.5 leading-relaxed">
+                              {tr(
+                                'Verify your registered 10-digit mobile number to view DOB, full residential address, and unlock Back PNG / Combined PNG / CR80 PDF. Access stays strictly in memory for 30 minutes.',
+                                'जन्मतारीख, संपूर्ण पत्ता व सर्व प्रिंट-रेडी डाउनलोडसाठी तुमचा नोंदणीकृत १०-अंकी मोबाईल क्रमांक तपासा.',
+                                'जन्म तिथि, पूरा पता व सभी प्रिंट-रेडी डाउनलोड अनलॉक करने हेतु पंजीकृत 10-अंकीय मोबाइल सत्यापित करें।'
+                              )}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex gap-2">
+                          <div className="relative flex-1">
+                            <Smartphone className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            <input
+                              type="tel"
+                              inputMode="numeric"
+                              maxLength={14}
+                              value={unlockMobileInput}
+                              onChange={(e) => {
+                                setUnlockMobileInput(e.target.value);
+                                setUnlockError('');
+                              }}
+                              placeholder={tr('10-digit mobile', '१०-अंकी मोबाईल', '10-अंकीय मोबाइल')}
+                              className="w-full rounded-xl border border-emerald-300 bg-white pl-9 pr-3 py-2 text-xs font-mono font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#075A39]/35"
+                            />
+                          </div>
+
+                          <button
+                            type="submit"
+                            disabled={unlockBusy || !unlockMobileInput.trim()}
+                            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 min-h-[40px] rounded-xl bg-[#075A39] hover:bg-[#05452B] disabled:opacity-50 text-white text-xs font-extrabold cursor-pointer shrink-0"
+                          >
+                            {unlockBusy ? (
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <Unlock className="w-3.5 h-3.5" />
+                            )}
+                            <span>{tr('Unlock', 'अनलॉक', 'अनलॉक')}</span>
+                          </button>
+                        </div>
+
+                        {unlockError && (
+                          <p className="text-xs font-semibold text-red-700">{unlockError}</p>
+                        )}
+                      </form>
+                    ) : (
+                      <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 flex items-center gap-2 text-xs font-bold text-[#075A39]">
+                        <Check className="w-4 h-4 shrink-0" />
+                        <span>
+                          {tr(
+                            'Verified session active (memory-only, 30 min). Back & full print exports unlocked.',
+                            'पडताळणी पूर्ण (३० मिनिटे). मागील बाजू व सर्व प्रिंट डाउनलोड अनलॉक.',
+                            'सत्यापित सत्र सक्रिय (30 मिनट)। पीछे का भाग व सभी प्रिंट डाउनलोड अनलॉक।'
+                          )}
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Print-Ready Exports */}
+                    <div className="rounded-2xl border border-slate-200 bg-white p-4">
+                      {renderExportButtons(
+                        lookupCardModel,
+                        isPersonalMembershipRecord(lookupRecord)
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* ENLARGED QR CODE MODAL */}
+      {enlargedQrRecord && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={tr('Enlarged Membership QR Code', 'मोठा सदस्यत्व QR कोड', 'बड़ा सदस्यता QR कोड')}
+          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setEnlargedQrRecord(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-3xl bg-white border-2 border-[#F4D391] shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-gradient-to-r from-[#FF6B00] to-[#B44300] px-5 py-4 flex items-center justify-between text-white">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-full bg-white flex items-center justify-center p-1">
+                  <img src="/bjp_logo.svg" alt="BJP Lotus" className="w-full h-full object-contain" />
+                </div>
+                <div>
+                  <p className="text-xs font-extrabold uppercase tracking-wider text-[#F4D391]">
+                    {tr('BJP Vasai-Virar QR', 'भाजप वसई-विरार QR', 'भाजपा वसई-विरार QR')}
+                  </p>
+                  <p className="text-sm font-extrabold leading-tight">
+                    {enlargedQrRecord.fullName}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEnlargedQrRecord(null)}
+                aria-label={tr('Close', 'बंद करा', 'बंद करें')}
+                className="p-1.5 rounded-full hover:bg-white/20 text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 flex flex-col items-center text-center space-y-4">
+              <div className="p-3 rounded-2xl border-2 border-[#F4D391] bg-white shadow-inner">
+                {enlargedQrDataUrl ? (
+                  <img
+                    src={enlargedQrDataUrl}
+                    alt={`QR for ${enlargedQrRecord.membershipCode}`}
+                    className="w-60 h-60 object-contain"
+                  />
+                ) : (
+                  <div className="w-60 h-60 flex items-center justify-center text-slate-400">
+                    <Loader2 className="w-8 h-8 animate-spin" />
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <p className="font-mono text-lg font-extrabold text-[#B44300]">
+                  {enlargedQrRecord.membershipCode}
+                </p>
+                <p className="text-xs font-semibold text-slate-500 mt-0.5">
+                  {enlargedQrRecord.stationTown || enlargedQrRecord.locality}
+                </p>
+              </div>
+
+              <div className="w-full flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleCopyCode(enlargedQrRecord.membershipCode)}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[42px] rounded-xl bg-[#075A39] hover:bg-[#05452B] text-white text-xs font-extrabold cursor-pointer"
+                >
+                  <Copy className="w-4 h-4" />
+                  <span>{tr('Copy Number', 'क्रमांक कॉपी', 'नंबर कॉपी')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEnlargedQrRecord(null)}
+                  className="px-4 py-2.5 min-h-[42px] rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold cursor-pointer"
+                >
+                  {tr('Close', 'बंद करा', 'बंद करें')}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+};
+
+// Backward-compatible export alias
+export const BjpSampleMembershipSection = BvaMembershipSection;
+export default BvaMembershipSection;

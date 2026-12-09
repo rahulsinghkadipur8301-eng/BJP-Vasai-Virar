@@ -1,0 +1,17 @@
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+node_modules
+dist
+dev-dist
+data
+.playwright-cli
+.vercel
+.aistudio
+*.log
+*.sqlite
+*.sqlite-*
+docs
+IMAGE_AUDIT.md

@@ -11,12 +11,13 @@ export interface HomeSectionAnchor {
  */
 export const HOME_SECTION_ANCHORS: HomeSectionAnchor[] = [
   { route: 'home', sectionId: 'home-hero' },
-  { route: 'about', sectionId: 'home-about' },
   { route: 'leadership', sectionId: 'home-leadership' },
-  { route: 'work', sectionId: 'home-work' },
   { route: 'development', sectionId: 'home-development' },
+  { route: 'work', sectionId: 'home-work' },
   { route: 'elections', sectionId: 'home-elections' },
-  { route: 'explore', sectionId: 'home-explore' }
+  { route: 'about', sectionId: 'home-about' },
+  { route: 'explore', sectionId: 'home-explore' },
+  { route: 'contact', sectionId: 'home-contact' }
 ];
 
 export function getHomeSectionIdForRoute(route: RouteId): string | null {

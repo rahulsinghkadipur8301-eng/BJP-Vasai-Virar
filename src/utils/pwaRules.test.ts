@@ -233,16 +233,17 @@ test('getOfflineSectionCopy provides clear Connect to internet messaging for mem
   assert.ok(hi.scanningTitle.includes('इंटरनेट'));
 });
 
-test('resolvePinnedCardActionGate strictly blocks Change and Remove offline and requires mobile verification online', () => {
+test('resolvePinnedCardActionGate blocks Change offline, allows local Remove offline, and verifies mobile online', () => {
   const offlineChange = resolvePinnedCardActionGate(false, 'change');
   assert.equal(offlineChange.allowed, false);
   assert.equal(offlineChange.blockedReason, 'offline');
   assert.equal(offlineChange.requiresMobileVerification, true);
 
   const offlineRemove = resolvePinnedCardActionGate(false, 'remove');
-  assert.equal(offlineRemove.allowed, false);
-  assert.equal(offlineRemove.blockedReason, 'offline');
-  assert.equal(offlineRemove.requiresMobileVerification, true);
+  assert.equal(offlineRemove.allowed, true);
+  assert.equal(offlineRemove.requiresMobileVerification, false);
+  assert.equal(offlineRemove.offlineLocalDelete, true);
+  assert.equal(offlineRemove.blockedReason, undefined);
 
   const onlineChange = resolvePinnedCardActionGate(true, 'change');
   assert.equal(onlineChange.allowed, true);

@@ -335,6 +335,17 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
   // Export busy state (shared for Issued & Lookup cards)
   const [exportBusy, setExportBusy] = useState<ExportFormat | null>(null);
   const [pinningBusy, setPinningBusy] = useState<boolean>(false);
+  const [isFormFocused, setIsFormFocused] = useState<boolean>(false);
+  const [showTermsModal, setShowTermsModal] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!showTermsModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowTermsModal(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showTermsModal]);
 
   // Cleanup object URLs and timers
   useEffect(() => {
@@ -970,13 +981,13 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
       />
 
       <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-        {/* Section Header */}
-        <div className="max-w-3xl">
-          <div className="inline-flex items-center gap-2.5 text-xs font-extrabold uppercase tracking-[0.14em] text-[#B44300] mb-3">
+        {/* Standardised Clean Centred Section Heading */}
+        <div className="max-w-3xl mx-auto text-center">
+          <div className="inline-flex items-center justify-center gap-2 text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.15em] text-[#B44300] mb-2">
             <img
               src="/bjp_logo.svg"
               alt="BJP Lotus"
-              className="w-6 h-6 object-contain"
+              className="w-5 h-5 object-contain"
             />
             <span>
               {tr(
@@ -989,7 +1000,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
 
           <h2
             id="bjp-vv-membership-heading"
-            className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900"
+            className="text-2xl sm:text-3xl lg:text-[2.15rem] font-extrabold tracking-tight text-[#1E293B] leading-[1.2] font-marathi"
           >
             {tr(
               'BJP Vasai-Virar Local Membership Card',
@@ -998,19 +1009,19 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
             )}
           </h2>
 
-          <p className="mt-3 text-sm sm:text-base text-slate-600 leading-relaxed">
+          <p className="mt-2.5 text-sm sm:text-[15.5px] text-[#64748B] leading-relaxed font-marathi">
             {tr(
-              'Digital and ISO CR80 print-ready organisational membership card for citizens across Vasai, Virar, Nalasopara, Naigaon, and verified VVCMC wards — with offline saved card access, QR verification, and Marathi / English / Hindi support.',
-              'वसई, विरार, नालासोपारा, नायगाव आणि सत्यापित VVCMC प्रभागांतील नागरिकांसाठी डिजिटल व ISO CR80 प्रिंट-रेडी स्थानिक सदस्यत्व ओळखपत्र — ऑफलाइन कार्ड सुविधा, QR पडताळणी आणि मराठी / इंग्रजी / हिंदी भाषेत उपलब्ध.',
-              'वसई, विरार, नालासोपारा, नायगांव और सत्यापित VVCMC वार्डों के नागरिकों के लिए डिजिटल व ISO CR80 प्रिंट-रेडी स्थानीय सदस्यता पहचान पत्र — ऑफ़लाइन सेव्ड कार्ड, QR सत्यापन और मराठी / अंग्रेजी / हिंदी में उपलब्ध।'
+              'Digital and ISO CR80 print-ready local membership card for Vasai, Virar, Nalasopara, Naigaon, and verified VVCMC wards — with offline saved card access, QR verification, and Marathi / English / Hindi support.',
+              'वसई, विरार, नालासोपारा, नायगाव आणि सत्यापित VVCMC प्रभागांतील नागरिकांसाठी डिजिटल व ISO CR80 प्रिंट-रेडी स्थानिक सदस्यत्व ओळखपत्र — ऑफलाइन कार्ड, QR पडताळणी आणि मराठी / इंग्रजी / हिंदी भाषेत उपलब्ध.',
+              'वसई, विरार, नालासोपारा, नायगांव और सत्यापित VVCMC वार्डों के नागरिकों के लिए डिजिटल व ISO CR80 प्रिंट-रेडी स्थानीय सदस्यता पहचान पत्र — ऑफ़लाइन कार्ड, QR सत्यापन और मराठी / अंग्रेजी / हिंदी में उपलब्ध।'
             )}
           </p>
 
           <p className="mt-2 text-xs text-slate-500 leading-relaxed">
             {tr(
-              'Scope Notice: This card is for the BJP Vasai-Virar local organisational structure (Palghar District, approved by MLA Rajan Balkrishna Naik — Nalasopara & MLA Adv. Sneha Dube Pandit — Vasai). It does not replace the national BJP membership system (bjp.org) and never collects Aadhaar, PAN, Voter ID, or banking data.',
-              'व्याप्ती सूचना: हे ओळखपत्र भाजप वसई-विरार स्थानिक संघटनेसाठी आहे (पालघर जिल्हा; आ. राजन बाळकृष्ण नाईक — नालासोपारा व आ. अ‍ॅड. स्नेहा दुबे पंडित — वसई यांच्या मान्यतेने). हे राष्ट्रीय भाजपा सदस्यत्वाचा (bjp.org) पर्याय नाही आणि आधार, पॅन किंवा बँक माहिती घेत नाही.',
-              'दायरा सूचना: यह कार्ड भाजपा वसई-विरार स्थानीय संगठन के लिए है (पालघर जिला; विधायक राजन बालकृष्ण नाइक — नालासोपारा एवं विधायक एड. स्नेहा दुबे पंडित — वसई की स्वीकृति से)। यह राष्ट्रीय भाजपा सदस्यता (bjp.org) का विकल्प नहीं है और आधार, पैन या बैंक विवरण नहीं लेता।'
+              'Local Organisational Scope (Approved by MLA Rajan Balkrishna Naik — Nalasopara & MLA Adv. Sneha Dube Pandit — Vasai). Does not replace national BJP membership (bjp.org). Never collects Aadhaar, PAN, Voter ID, or banking data.',
+              'स्थानिक संघटना व्याप्ती (आ. राजन बाळकृष्ण नाईक — नालासोपारा व आ. अ‍ॅड. स्नेहा दुबे पंडित — वसई यांच्या मान्यतेने). हे राष्ट्रीय भाजपा सदस्यत्वाचा (bjp.org) पर्याय नाही. आधार, पॅन किंवा बँक माहिती घेतली जात नाही.',
+              'स्थानीय संगठन दायरा (विधायक राजन बालकृष्ण नाइक — नालासोपारा व विधायक एड. स्नेहा दुबे पंडित — वसई की स्वीकृति से)। राष्ट्रीय भाजपा सदस्यता (bjp.org) का विकल्प नहीं है। आधार, पैन या बैंक विवरण नहीं लिया जाता।'
             )}{' '}
             <a
               href={OFFICIAL_BJP_MEMBERSHIP_URL}
@@ -1020,6 +1031,19 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
             >
               bjp.org
             </a>
+            {' · '}
+            <button
+              type="button"
+              data-testid="membership-terms-trigger"
+              onClick={() => setShowTermsModal(true)}
+              className="font-bold text-[#075A39] underline hover:text-[#111827] cursor-pointer"
+            >
+              {tr(
+                'Membership Terms & Privacy Policy',
+                'सदस्यत्व अटी व गोपनीयता धोरण',
+                'सदस्यता शर्तें एवं गोपनीयता नीति'
+              )}
+            </button>
           </p>
         </div>
 
@@ -1261,6 +1285,12 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                   {/* LEFT: 15-FIELD REGISTRATION FORM */}
                   <form
                     onSubmit={handleRegistrationSubmit}
+                    onFocusCapture={() => setIsFormFocused(true)}
+                    onBlurCapture={(e) => {
+                      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                        setIsFormFocused(false);
+                      }
+                    }}
                     noValidate
                     className="lg:col-span-7 space-y-6"
                   >
@@ -2290,6 +2320,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                       <MembershipCardPreview
                         model={livePreviewModel}
                         activeSide={previewSide}
+                        isFormFocused={isFormFocused || Boolean(exportBusy) || showScanner}
                         prefersReducedMotion={prefersReducedMotion}
                       />
 
@@ -2758,6 +2789,128 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                   {tr('Close', 'बंद करा', 'बंद करें')}
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* MEMBERSHIP TERMS & PRIVACY POLICY MODAL */}
+      {showTermsModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={tr(
+            'BJP Vasai-Virar Local Membership Terms & Privacy Policy',
+            'भाजप वसई-विरार स्थानिक सदस्यत्व अटी व गोपनीयता धोरण',
+            'भाजपा वसई-विरार स्थानीय सदस्यता शर्तें एवं गोपनीयता नीति'
+          )}
+          data-testid="membership-terms-modal"
+          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setShowTermsModal(false)}
+        >
+          <div
+            className="w-full max-w-xl max-h-[85vh] rounded-3xl bg-white border border-[#F4D391] shadow-2xl overflow-hidden flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-gradient-to-r from-[#FF6B00] to-[#B44300] px-5 py-4 flex items-center justify-between text-white shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <ShieldCheck className="w-5 h-5 text-[#F4D391] shrink-0" aria-hidden="true" />
+                <h3 className="text-sm sm:text-base font-extrabold leading-tight font-marathi truncate">
+                  {tr(
+                    'Local Membership Terms & Privacy Policy',
+                    'स्थानिक सदस्यत्व अटी व गोपनीयता धोरण',
+                    'स्थानीय सदस्यता शर्तें एवं गोपनीयता नीति'
+                  )}
+                </h3>
+              </div>
+              <button
+                type="button"
+                data-testid="membership-terms-close"
+                onClick={() => setShowTermsModal(false)}
+                aria-label={tr('Close', 'बंद करा', 'बंद करें')}
+                className="p-1.5 rounded-full hover:bg-white/20 text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 sm:p-6 overflow-y-auto space-y-4 text-xs sm:text-sm text-slate-700 leading-relaxed font-marathi">
+              <div>
+                <h4 className="font-extrabold text-[#1E293B]">
+                  {tr(
+                    '1. Local Organisational Scope & Approval',
+                    '१. स्थानिक संघटना व्याप्ती व मान्यता',
+                    '1. स्थानीय संगठन दायरा एवं स्वीकृति'
+                  )}
+                </h4>
+                <p className="mt-1">
+                  {tr(
+                    'This membership card serves the BJP Vasai-Virar local organisational and ward-level structure within Palghar district (Vasai, Virar, Nalasopara, Naigaon, and verified VVCMC municipal wards) under approval from MLA Rajan Balkrishna Naik (132-Nalasopara) and MLA Adv. Sneha Dube Pandit (133-Vasai). It is not a national BJP membership card and does not replace bjp.org.',
+                    'हे ओळखपत्र पालघर जिल्ह्यातील भाजप वसई-विरार स्थानिक संघटनेसाठी (वसई, विरार, नालासोपारा, नायगाव व सत्यापित VVCMC प्रभाग) आ. राजन बाळकृष्ण नाईक व आ. अ‍ॅड. स्नेहा दुबे पंडित यांच्या मान्यतेने तयार केले आहे. हे राष्ट्रीय भाजपा सदस्यत्वाचा (bjp.org) पर्याय नाही.',
+                    'यह पहचान पत्र पालघर जिले में भाजपा वसई-विरार स्थानीय संगठन (वसई, विरार, नालासोपारा, नायगांव एवं सत्यापित VVCMC वार्ड) के लिए विधायक राजन बालकृष्ण नाइक व विधायक एड. स्नेहा दुबे पंडित की स्वीकृति से है। यह राष्ट्रीय भाजपा सदस्यता (bjp.org) का विकल्प नहीं है।'
+                  )}
+                </p>
+              </div>
+
+              <div>
+                <h4 className="font-extrabold text-[#1E293B]">
+                  {tr(
+                    '2. Strict Data Minimisation (Zero Sensitive IDs)',
+                    '२. मर्यादित माहिती संकलन (कोणतेही संवेदनशील दस्तऐवज नाहीत)',
+                    '2. सीमित डेटा संग्रहण (कोई संवेदनशील दस्तावेज़ नहीं)'
+                  )}
+                </h4>
+                <p className="mt-1">
+                  {tr(
+                    'We strictly do NOT collect Aadhaar numbers, PAN cards, Voter ID / EPIC numbers, passport details, or bank/UPI information. Only voluntary contact, ward location, and portrait information needed to issue and verify your local card is processed.',
+                    'या पोर्टलवर आधार क्रमांक, पॅन कार्ड, मतदार ओळखपत्र (EPIC), पासपोर्ट किंवा बँक/UPI माहिती कधीही घेतली जात नाही. फक्त ओळखपत्र निर्मिती व प्रभाग पडताळणीसाठी आवश्यक ऐच्छिक माहिती वापरली जाते.',
+                    'इस पोर्टल पर आधार नंबर, पैन कार्ड, वोटर आईडी (EPIC), पासपोर्ट या बैंक/UPI विवरण कभी नहीं लिए जाते। केवल कार्ड जारी करने और वार्ड सत्यापन के लिए आवश्यक स्वैच्छिक विवरण ही लिए जाते हैं।'
+                  )}
+                </p>
+              </div>
+
+              <div>
+                <h4 className="font-extrabold text-[#1E293B]">
+                  {tr(
+                    '3. Public QR Front vs Protected Personal Back',
+                    '३. सार्वजनिक QR पुढील बाजू व संरक्षित वैयक्तिक मागील बाजू',
+                    '3. सार्वजनिक QR सामने का भाग एवं सुरक्षित निजी पिछला भाग'
+                  )}
+                </h4>
+                <p className="mt-1">
+                  {tr(
+                    'Scanning your card QR code displays only public front details (Name, Membership Code, Station/Town, Portrait, Issue Date, Active Status). Your Mobile Number, Date of Birth, Residential Address, PIN code, Gender, and Mother Tongue remain locked and require registered mobile verification to unlock (30-minute memory-only session).',
+                    'QR कोड स्कॅन केल्यावर फक्त पुढील बाजूची सार्वजनिक माहिती दिसते. मोबाईल क्रमांक, जन्मतारीख, पत्ता, पिनकोड आणि वैयक्तिक माहिती संरक्षित राहते व नोंदणीकृत मोबाईल पडताळणीनंतरच ३० मिनिटांसाठी तात्पुरती उघडते.',
+                    'QR कोड स्कैन करने पर केवल सामने का सार्वजनिक विवरण दिखता है। मोबाइल नंबर, जन्म तिथि, पता, पिनकोड व निजी जानकारी सुरक्षित रहती है और पंजीकृत मोबाइल सत्यापन के बाद ही 30 मिनट के लिए खुलती है।'
+                  )}
+                </p>
+              </div>
+
+              <div>
+                <h4 className="font-extrabold text-[#1E293B]">
+                  {tr(
+                    '4. Local Device Storage, Correction & Deletion Rights',
+                    '४. डिव्हाइस साठवणूक, दुरुस्ती व हटविण्याचे अधिकार',
+                    '4. डिवाइस स्टोरेज, सुधार एवं हटाने के अधिकार'
+                  )}
+                </h4>
+                <p className="mt-1">
+                  {tr(
+                    'When you pin your card to "My Saved Card", only the public front face and offline-safe portrait are stored locally on your device — you can delete it locally even while offline. For official database corrections, revocations, or deletion requests, contact your local BJP Vasai-Virar Jansampark Office.',
+                    '‘माझे जतन ओळखपत्र’ मध्ये फक्त पुढील बाजूची सार्वजनिक माहिती जतन होते व तुम्ही ती ऑफलाइन असतानाही डिव्हाइसवरून हटवू शकता. मुख्य नोंदणीतील दुरुस्ती किंवा काढण्यासाठी स्थानिक भाजप वसई-विरार जनसंपर्क कार्यालयाशी संपर्क साधा.',
+                    '“मेरा सहेजा गया कार्ड” में केवल सामने का सार्वजनिक विवरण स्थानीय डिवाइस पर रहता है जिसे आप ऑफ़लाइन भी हटा सकते हैं। मुख्य रिकॉर्ड में सुधार या हटाने के लिए स्थानीय भाजपा वसई-विरार जनसंपर्क कार्यालय से संपर्क करें।'
+                  )}
+                </p>
+              </div>
+            </div>
+
+            <div className="px-5 py-3.5 bg-[#FAF9F5] border-t border-slate-200 flex justify-end shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowTermsModal(false)}
+                className="px-5 py-2.5 min-h-[42px] rounded-xl bg-[#FF6B00] hover:bg-[#B44300] text-white text-xs font-extrabold cursor-pointer"
+              >
+                {tr('Understood', 'समजले', 'समझ गया')}
+              </button>
             </div>
           </div>
         </div>

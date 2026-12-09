@@ -443,6 +443,7 @@ export interface MembershipCardModel {
   issueDateFormatted: string;
   dateOfBirthFormatted: string;
   address: string;
+  pinCode?: string | null;
   photoDataUrl: string;
   qrUrl: string;
 }
@@ -1165,6 +1166,7 @@ export function buildMembershipCardModel(params: {
         ? formatCardDate(savedRecord.dateOfBirth, displayLanguage)
         : '',
       address: personal ? savedRecord.address : '',
+      pinCode: personal ? sanitizeCardText(savedRecord.pinCode || '') : '',
       photoDataUrl: savedRecord.photoDataUrl,
       qrUrl: savedRecord.qrUrl
     };
@@ -1193,6 +1195,7 @@ export function buildMembershipCardModel(params: {
     issueDateFormatted: '',
     dateOfBirthFormatted: formatCardDate(draft?.dateOfBirth || '', displayLanguage),
     address: sanitizeCardText(draft?.address || ''),
+    pinCode: sanitizeCardText(draft?.pinCode || ''),
     photoDataUrl: draft?.photoDataUrl || '',
     qrUrl: ''
   };

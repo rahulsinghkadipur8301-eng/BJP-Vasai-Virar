@@ -87,10 +87,23 @@ export const PinnedMembershipCardBox: React.FC<PinnedMembershipCardBoxProps> = (
     }
   }, [pinnedCard?.membershipCode, pinnedCard?.cardLanguage]);
 
-  // In Offline Mode, immediately cancel any active Change/Remove verification or editing state
+  const [confirmOfflineDelete, setConfirmOfflineDelete] = useState<boolean>(false);
+
+  const formattedSyncTime = useMemo(() => {
+    const iso = pinnedCard?.pinnedAt || pinnedCard?.cachedAt;
+    if (!iso) return '';
+    const dt = new Date(iso);
+    if (Number.isNaN(dt.getTime())) return '';
+    return dt.toLocaleString(
+      currentLang === 'mr' ? 'mr-IN' : currentLang === 'hi' ? 'hi-IN' : 'en-IN',
+      { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }
+    );
+  }, [pinnedCard?.pinnedAt, pinnedCard?.cachedAt, currentLang]);
+
+  // In Offline Mode, cancel online-only Change/verify prompts while permitting local deletion
   useEffect(() => {
     if (!isOnline) {
-      if (pendingAction) {
+      if (pendingAction === 'change') {
         setPendingAction(null);
         setVerifyMobileInput('');
         setVerifyError('');
@@ -100,6 +113,8 @@ export const PinnedMembershipCardBox: React.FC<PinnedMembershipCardBoxProps> = (
         setMatches([]);
         setErrorMsg('');
       }
+    } else {
+      setConfirmOfflineDelete(false);
     }
   }, [isOnline, pinnedCard, editing, pendingAction]);
 
@@ -436,6 +451,14 @@ export const PinnedMembershipCardBox: React.FC<PinnedMembershipCardBoxProps> = (
                   </>
                 )}
               </p>
+              {formattedSyncTime && (
+                <p
+                  data-testid="fixed-card-last-sync"
+                  className="text-[11px] font-medium text-slate-500 font-marathi"
+                >
+                  {tr('Last synced:', 'शेवटचे सिंक:', 'अंतिम सिंक:')} {formattedSyncTime}
+                </p>
+              )}
             </div>
 
             {/* Instant Offline Card Language Switcher */}
@@ -489,16 +512,69 @@ export const PinnedMembershipCardBox: React.FC<PinnedMembershipCardBoxProps> = (
               </button>
             </div>
 
-            {/* Secondary Card Management Controls (Strictly disabled & hidden in Offline Mode; Mobile-Verified when Online) */}
+            {/* Secondary Card Management Controls (Local Delete always allowed offline; Change requires online verification) */}
             <div className="pt-2 border-t border-slate-100 space-y-3">
               {!isOnline ? (
-                <p
-                  data-testid="fixed-card-offline-manage-lock"
-                  className="inline-flex items-start gap-2 text-xs font-semibold text-amber-800 font-marathi leading-snug"
-                >
-                  <Lock className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>{offlineCopy.pinnedChangeOfflineHint}</span>
-                </p>
+                <div className="space-y-2.5">
+                  <p
+                    data-testid="fixed-card-offline-manage-lock"
+                    className="inline-flex items-start gap-2 text-xs font-semibold text-amber-800 font-marathi leading-snug"
+                  >
+                    <Lock className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>{offlineCopy.pinnedChangeOfflineHint}</span>
+                  </p>
+
+                  {!confirmOfflineDelete ? (
+                    <button
+                      type="button"
+                      data-testid="fixed-card-offline-remove-btn"
+                      onClick={() => setConfirmOfflineDelete(true)}
+                      className="inline-flex items-center gap-1.5 min-h-[40px] text-xs font-bold text-rose-700 hover:text-rose-900 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>
+                        {tr(
+                          'Remove from This Device (Offline)',
+                          'या डिव्हाइसवरून काढा (ऑफलाइन)',
+                          'इस डिवाइस से हटाएं (ऑफ़लाइन)'
+                        )}
+                      </span>
+                    </button>
+                  ) : (
+                    <div
+                      data-testid="fixed-card-offline-remove-confirm"
+                      className="rounded-xl border border-rose-200 bg-rose-50 p-3 space-y-2"
+                    >
+                      <p className="text-xs font-bold text-rose-900 font-marathi">
+                        {tr(
+                          'Delete this saved card from your device storage now?',
+                          'हे जतन केलेले कार्ड तुमच्या डिव्हाइसवरून आता काढायचे का?',
+                          'क्या यह सहेजा गया कार्ड अभी आपके डिवाइस से हटाया जाए?'
+                        )}
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          data-testid="fixed-card-offline-remove-yes"
+                          onClick={() => {
+                            setConfirmOfflineDelete(false);
+                            onClearPinnedCard();
+                          }}
+                          className="px-3.5 py-2 min-h-[38px] rounded-lg bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold cursor-pointer"
+                        >
+                          {tr('Confirm Remove', 'काढण्याची पुष्टी करा', 'हटाने की पुष्टि करें')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmOfflineDelete(false)}
+                          className="px-3.5 py-2 min-h-[38px] rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-bold cursor-pointer"
+                        >
+                          {tr('Cancel', 'रद्द करा', 'रद्द करें')}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               ) : (
                 <>
                   <div className="flex flex-wrap items-center gap-3 text-xs">

@@ -144,7 +144,7 @@ export function useCinematicRouteAndScroll(
         });
 
         ScrollTrigger.batch(revealTargets, {
-          start: 'top 89%',
+          start: 'top 90%',
           once: false,
           onEnter: (batch) => {
             gsap.to(batch, {
@@ -163,11 +163,21 @@ export function useCinematicRouteAndScroll(
               opacity: 1,
               y: 0,
               scale: 1,
-              duration: prefs.cardDuration * 0.78,
-              stagger: prefs.cardStagger * 0.6,
+              duration: prefs.cardDuration * 0.72,
+              stagger: prefs.cardStagger * 0.5,
               ease: 'power2.out',
               overwrite: true,
               clearProps: 'transform,willChange'
+            });
+          },
+          onLeaveBack: (batch) => {
+            gsap.to(batch, {
+              opacity: 0.18,
+              y: Math.round(prefs.cardY * 0.75),
+              scale: 0.985,
+              duration: 0.32,
+              ease: 'power2.inOut',
+              overwrite: true
             });
           }
         });

@@ -1,191 +1,227 @@
-import { type Lang, type LocalizedText } from '../data/dossier/types';
+import type { Lang, LocalizedText, RouteId } from '../data/dossier/types';
 
 export interface HeroLeaderTile {
   id: string;
-  tier: 'national-state' | 'regional';
   image: string;
-  eyebrow: LocalizedText;
   name: LocalizedText;
   role: LocalizedText;
-  constituencyOrScope: LocalizedText;
+  tier: LocalizedText;
+  description: LocalizedText;
+  sourceAttribution: string;
+  routeTarget: RouteId;
+  imageFit: 'portrait' | 'cover';
 }
 
-export interface HeroCopyBundle {
-  regionEyebrow: LocalizedText;
+export interface HeroCopySpec {
+  eyebrow: LocalizedText;
   headline: LocalizedText;
   proposedIdentityLine: LocalizedText;
   subtitle: LocalizedText;
+  primaryCta: LocalizedText;
+  secondaryCta: LocalizedText;
+  membershipCta: LocalizedText;
   disclosureShort: LocalizedText;
   leaders: HeroLeaderTile[];
-  ctaLeadership: LocalizedText;
-  ctaDiscover: LocalizedText;
-  ctaElections: LocalizedText;
+  slides: HeroLeaderTile[];
 }
 
-export const HERO_COPY: HeroCopyBundle = {
-  regionEyebrow: {
-    en: 'VASAI · VIRAR · NALASOPARA · PALGHAR DISTRICT',
-    mr: 'वसई · विरार · नालासोपारा · पालघर जिल्हा',
-    hi: 'वसई · विरार · नालासोपारा · पालघर जिला'
+export const HERO_COPY: HeroCopySpec = {
+  eyebrow: {
+    mr: 'वसई · विरार · नालासोपारा · नायगाव · पालघर',
+    en: 'VASAI · VIRAR · NALASOPARA · NAIGAON · PALGHAR',
+    hi: 'वसई · विरार · नालासोपारा · नायगांव · पालघर'
   },
   headline: {
-    en: 'Bharatiya Janata Party — Vasai Virar Palghar',
     mr: 'भारतीय जनता पक्ष — वसई विरार पालघर',
+    en: 'Bharatiya Janata Party — Vasai Virar Palghar',
     hi: 'भारतीय जनता पार्टी — वसई विरार पालघर'
   },
   proposedIdentityLine: {
-    en: 'Leadership • Organisation • Public Information',
     mr: 'नेतृत्व • संघटना • जनमाहिती',
+    en: 'Leadership • Organisation • Public Information',
     hi: 'नेतृत्व • संगठन • जनसूचना'
   },
   subtitle: {
-    en: 'Verified public records of elected representatives, dual-district organisational directories (Vasai–Virar & Palghar), 2024–2026 election results, regional infrastructure, and central & state government schemes.',
-    mr: 'लोकप्रतिनिधींची प्रमाणित माहिती, वसई–विरार व पालघर स्वतंत्र जिल्हा संघटनात्मक संरचना, २०२४–२०२६ निवडणूक निकाल, प्रादेशिक पायाभूत सुविधा आणि केंद्र व राज्य शासकीय योजनांचे स्वतंत्र, स्रोताधारित जनमाहिती पोर्टल.',
-    hi: 'निर्वाचित जनप्रतिनिधियों के सत्यापित अभिलेख, वसई–विरार एवं पालघर पृथक जिला संगठनात्मक विवरण, 2024–2026 चुनाव परिणाम, क्षेत्रीय अवसंरचना तथा केंद्र व राज्य सरकारी योजनाओं की जनसूचना।'
+    mr: 'वसई, विरार, नालासोपारा, नायगाव आणि पालघरसाठी स्थानिक सदस्यत्व ओळखपत्र, भाजप नेतृत्व, ४३ महापालिका नगरसेवक, पायाभूत प्रकल्प आणि शासकीय योजनांचे विश्वसनीय व्यासपीठ.',
+    en: 'Local membership card services, BJP leadership, 43 VVCMC municipal corporators, regional infrastructure progress, and public scheme directories across Vasai, Virar, Nalasopara, Naigaon, and Palghar.',
+    hi: 'वसई, विरार, नालासोपारा, नायगांव और पालघर के लिए स्थानीय सदस्यता कार्ड, भाजपा नेतृत्व, 43 नगर निगम पार्षद, क्षेत्रीय बुनियादी ढाँचा और सरकारी योजनाओं का विश्वसनीय मंच।'
+  },
+  primaryCta: {
+    mr: 'स्थानिक सदस्यत्व ओळखपत्र',
+    en: 'Local Membership Card',
+    hi: 'स्थानीय सदस्यता कार्ड'
+  },
+  secondaryCta: {
+    mr: 'नेतृत्व व ४३ नगरसेवक',
+    en: 'Leadership & 43 Wards',
+    hi: 'नेतृत्व एवं 43 वार्ड'
+  },
+  membershipCta: {
+    mr: 'विकास प्रकल्प पहा',
+    en: 'Explore Projects',
+    hi: 'विकास परियोजनाएँ देखें'
   },
   disclosureShort: {
-    en: 'Independent Regional Public-Information Portal · Source-Verified Records',
-    mr: 'स्वतंत्र प्रादेशिक जनमाहिती पोर्टल · स्रोताधारित प्रमाणित नोंदी',
-    hi: 'स्वतंत्र क्षेत्रीय जनसूचना पोर्टल · स्रोत-सत्यापित अभिलेख'
+    mr: 'स्थानिक भाजप वसई-विरार संघटना पोर्टल (आ. राजन नाईक व आ. अ‍ॅड. स्नेहा दुबे पंडित यांच्या मान्यतेने) · राष्ट्रीय भाजप सदस्यत्वासाठी bjp.org पहा.',
+    en: 'BJP Vasai-Virar local organisational portal (approved by MLA Rajan Naik & MLA Adv. Sneha Dube Pandit) · National BJP enrolment remains on bjp.org.',
+    hi: 'भाजपा वसई-विरार स्थानीय संगठन पोर्टल (विधायक राजन नाइक व विधायक एड. स्नेहा दुबे पंडित की स्वीकृति से) · राष्ट्रीय भाजपा सदस्यता bjp.org पर।'
   },
   leaders: [
     {
       id: 'modi-shah',
-      tier: 'national-state',
       image: '/images/leaders/modi_shah_cutout.png',
-      eyebrow: {
-        en: 'NATIONAL LEADERSHIP',
-        mr: 'राष्ट्रीय नेतृत्व',
-        hi: 'राष्ट्रीय नेतृत्व'
+      tier: {
+        mr: 'राष्ट्रीय नेतृत्व · भारत सरकार',
+        en: 'National Leadership · Government of India',
+        hi: 'राष्ट्रीय नेतृत्व · भारत सरकार'
       },
       name: {
-        en: 'Narendra Modi & Amit Shah',
-        mr: 'नरेंद्र मोदी व अमित शाह',
-        hi: 'नरेंद्र मोदी एवं अमित शाह'
+        mr: 'मा. श्री नरेंद्र मोदी व श्री अमित शाह',
+        en: 'Hon. Shri Narendra Modi & Shri Amit Shah',
+        hi: 'माननीय श्री नरेंद्र मोदी एवं श्री अमित शाह'
       },
       role: {
-        en: 'Prime Minister of India · Union Home Minister',
-        mr: 'भारताचे पंतप्रधान · केंद्रीय गृहमंत्री',
-        hi: 'भारत के प्रधानमंत्री · केंद्रीय गृह मंत्री'
+        mr: 'पंतप्रधान व केंद्रीय गृहमंत्री — विकसित भारत २०४७ आणि राष्ट्रीय पायाभूत सुविधा',
+        en: 'Prime Minister & Union Home Minister — National Infrastructure & Public Welfare',
+        hi: 'प्रधानमंत्री एवं केंद्रीय गृह मंत्री — राष्ट्रीय अवसंरचना एवं जनकल्याण'
       },
-      constituencyOrScope: {
-        en: 'Government of India · Senior BJP Leadership',
-        mr: 'भारत सरकार · वरिष्ठ भाजपा नेतृत्व',
-        hi: 'भारत सरकार · वरिष्ठ भाजपा नेतृत्व'
-      }
+      description: {
+        mr: 'राष्ट्रीय महामार्ग, बुलेट ट्रेन, वाढवण बंदर आणि थेट लाभार्थी जनकल्याण योजनांद्वारे पालघर व वसई-विरारच्या सर्वांगीण विकासाला वेग.',
+        en: 'Driving regional connectivity and direct citizen welfare across Palghar and Vasai-Virar through national rail, port, and housing initiatives.',
+        hi: 'राष्ट्रीय रेल, बंदरगाह, राजमार्ग और प्रत्यक्ष जनकल्याण योजनाओं से पालघर व वसई-विरार के विकास को नई गति।'
+      },
+      sourceAttribution: 'Supplied National Leadership Portrait · BJP Vasai-Virar Portal',
+      routeTarget: 'leadership',
+      imageFit: 'portrait'
     },
     {
       id: 'devendra-fadnavis',
-      tier: 'national-state',
       image: '/images/leaders/devendra_fadnavis.png',
-      eyebrow: {
-        en: 'MAHARASHTRA LEADERSHIP',
+      tier: {
         mr: 'महाराष्ट्र राज्य नेतृत्व',
+        en: 'Maharashtra State Leadership',
         hi: 'महाराष्ट्र राज्य नेतृत्व'
       },
       name: {
-        en: 'Devendra Fadnavis',
-        mr: 'देवेंद्र फडणवीस',
-        hi: 'देवेंद्र फडणवीस'
+        mr: 'मा. श्री देवेंद्र फडणवीस',
+        en: 'Hon. Shri Devendra Fadnavis',
+        hi: 'माननीय श्री देवेंद्र फडणवीस'
       },
       role: {
-        en: 'Chief Minister of Maharashtra',
-        mr: 'महाराष्ट्राचे मुख्यमंत्री',
-        hi: 'महाराष्ट्र के मुख्यमंत्री'
+        mr: 'मुख्यमंत्री, महाराष्ट्र राज्य — मुंबई महानगर व कोकण पायाभूत विकास',
+        en: 'Chief Minister of Maharashtra — MMR Infrastructure & Urban Transformation',
+        hi: 'मुख्यमंत्री, महाराष्ट्र राज्य — एमएमआर अवसंरचना एवं शहरी विकास'
       },
-      constituencyOrScope: {
-        en: 'Government of Maharashtra · Elected 2024',
-        mr: 'महाराष्ट्र शासन · २०२४ निवड',
-        hi: 'महाराष्ट्र सरकार · 2024 निर्वाचित'
-      }
+      description: {
+        mr: 'सूर्या ४०३ एमएलडी प्रादेशिक पाणीपुरवठा, विरार-अलिबाग मल्टीमॉडल कॉरिडॉर आणि उपनगरी रेल्वे विस्तार प्रकल्पांना महाराष्ट्र शासनाचे प्राधान्य.',
+        en: 'Advancing MMRDA 403 MLD Surya bulk water supply, Virar-Alibaug Multimodal Corridor, and suburban transit upgrades for Vasai-Virar.',
+        hi: 'एमएमआरडीए 403 एमएलडी सूर्या जलापूर्ति, विरार-अलिबाग कॉरिडोर और उपनगरीय रेल विस्तार को महाराष्ट्र सरकार की प्राथमिकता।'
+      },
+      sourceAttribution: 'Supplied State Leadership Portrait · BJP Maharashtra',
+      routeTarget: 'development',
+      imageFit: 'portrait'
     },
     {
       id: 'sneha-dube-pandit',
-      tier: 'regional',
       image: '/images/leaders/sneha_dube_pandit.png',
-      eyebrow: {
-        en: '133-VASAI ASSEMBLY',
-        mr: '१३३-वसई विधानसभा',
-        hi: '133-वसई विधानसभा'
+      tier: {
+        mr: '१३३-वसई विधानसभा मतदारसंघ',
+        en: '133-Vasai Assembly Constituency',
+        hi: '133-वसई विधानसभा क्षेत्र'
       },
       name: {
-        en: 'Adv. Sneha Dube Pandit',
-        mr: 'अॅड. स्नेहा दुबे पंडित',
-        hi: 'एडवोकेट स्नेहा दुबे पंडित'
+        mr: 'आमदार अ‍ॅड. स्नेहा दुबे पंडित',
+        en: 'MLA Adv. Sneha Dube Pandit',
+        hi: 'विधायक एड. स्नेहा दुबे पंडित'
       },
       role: {
-        en: 'Member of Legislative Assembly (MLA)',
-        mr: 'आमदार · वसई विधानसभा मतदारसंघ',
-        hi: 'विधायक · वसई विधानसभा क्षेत्र'
+        mr: 'विधानसभा सदस्य, १३३-वसई (नोव्हेंबर २०२४ निवडून आलेल्या)',
+        en: 'Member of Legislative Assembly, 133-Vasai (Elected November 2024)',
+        hi: 'विधानसभा सदस्य, 133-वसई (नवंबर 2024 निर्वाचित)'
       },
-      constituencyOrScope: {
-        en: 'BJP · 2024 Winner (77,553 votes · +3,153 margin)',
-        mr: 'भाजपा · २०२४ विजयी (७७,५५३ मते · +३,१५३ मताधिक्य)',
-        hi: 'भाजपा · 2024 विजयी (77,553 मत · +3,153 बढ़त)'
-      }
+      description: {
+        mr: 'वसई पूर्व व पश्चिमेतील पाणीपुरवठा, नागरी आरोग्य, ऐतिहासिक वारसा संवर्धन आणि स्थानिक भाजप संघटन बळकटीकरणासाठी सक्रिय नेतृत्व.',
+        en: 'Representing Vasai East and West on clean water access, civic amenities, heritage protection, and ward-level BJP organisational outreach.',
+        hi: 'वसई पूर्व व पश्चिम में स्वच्छ जल, नागरिक सुविधाओं, ऐतिहासिक धरोहर संरक्षण और वार्ड स्तर पर जनसंपर्क का नेतृत्व।'
+      },
+      sourceAttribution: 'Approved Portrait · MLA Adv. Sneha Dube Pandit (133-Vasai)',
+      routeTarget: 'leadership',
+      imageFit: 'portrait'
     },
     {
       id: 'rajan-naik',
-      tier: 'regional',
       image: '/images/leaders/rajan_naik.png',
-      eyebrow: {
-        en: '132-NALASOPARA ASSEMBLY',
-        mr: '१३२-नालासोपारा विधानसभा',
-        hi: '132-नालासोपारा विधानसभा'
+      tier: {
+        mr: '१३२-नालासोपारा विधानसभा मतदारसंघ',
+        en: '132-Nalasopara Assembly Constituency',
+        hi: '132-नालासोपारा विधानसभा क्षेत्र'
       },
       name: {
-        en: 'Rajan Balkrishna Naik',
-        mr: 'राजन बाळकृष्ण नाईक',
-        hi: 'राजन बालकृष्ण नाईक'
+        mr: 'आमदार श्री राजन बाळकृष्ण नाईक',
+        en: 'MLA Shri Rajan Balkrishna Naik',
+        hi: 'विधायक श्री राजन बालकृष्ण नाइक'
       },
       role: {
-        en: 'Member of Legislative Assembly (MLA)',
-        mr: 'आमदार · नालासोपारा विधानसभा मतदारसंघ',
-        hi: 'विधायक · नालासोपारा विधानसभा क्षेत्र'
+        mr: 'विधानसभा सदस्य, १३२-नालासोपारा (नोव्हेंबर २०२४ निवडून आलेले)',
+        en: 'Member of Legislative Assembly, 132-Nalasopara (Elected November 2024)',
+        hi: 'विधानसभा सदस्य, 132-नालासोपारा (नवंबर 2024 निर्वाचित)'
       },
-      constituencyOrScope: {
-        en: 'BJP · 2024 Winner (1,65,113 votes · +36,875 margin)',
-        mr: 'भाजपा · २०२४ विजयी (१,६५,११३ मते · +३६,८७५ मताधिक्य)',
-        hi: 'भाजपा · 2024 विजयी (1,65,113 मत · +36,875 बढ़त)'
-      }
+      description: {
+        mr: 'नालासोपारा पूर्व व पश्चिमेतील वाहतूक सुधारणा, पावसाळी निचरा, नागरी सेवा आणि भाजप वसई-विरार स्थानिक सदस्यत्व अभियानाचे नेतृत्व.',
+        en: 'Representing Nalasopara East and West with focus on commuter infrastructure, monsoon drainage, public services, and local ward coordination.',
+        hi: 'नालासोपारा पूर्व व पश्चिम में यात्री सुविधाओं, जल निकासी, नागरिक सेवाओं और स्थानीय वार्ड समन्वय पर केंद्रित नेतृत्व।'
+      },
+      sourceAttribution: 'Approved Portrait · MLA Rajan Balkrishna Naik (132-Nalasopara)',
+      routeTarget: 'leadership',
+      imageFit: 'portrait'
     }
   ],
-  ctaLeadership: {
-    en: 'Leadership & 43 Corporators',
-    mr: 'नेतृत्व व ४३ नगरसेवक',
-    hi: 'नेतृत्व एवं 43 नगरसेवक'
-  },
-  ctaDiscover: {
-    en: 'Explore Vasai–Virar–Palghar',
-    mr: 'वसई–विरार–पालघर जाणून घ्या',
-    hi: 'वसई–विरार–पालघर जानें'
-  },
-  ctaElections: {
-    en: '2024–2026 Election Records',
-    mr: '२०२४–२०२६ निवडणूक नोंदी',
-    hi: '2024–2026 चुनाव अभिलेख'
-  }
+  slides: []
 };
 
-export interface HeroEntrancePhase {
-  delay: number;
-  duration: number;
-}
+HERO_COPY.slides = [
+  ...HERO_COPY.leaders,
+  {
+    id: 'surya-water-infra',
+    image: '/images/verified/surya_regional_water_supply_project.png',
+    tier: {
+      mr: 'वसई-विरार प्रादेशिक पायाभूत सुविधा · MMRDA',
+      en: 'Vasai-Virar Regional Infrastructure · MMRDA',
+      hi: 'वसई-विरार क्षेत्रीय अवसंरचना · MMRDA'
+    },
+    name: {
+      mr: 'सूर्या ४०३ एमएलडी पाणीपुरवठा व प्रादेशिक विकास',
+      en: '403 MLD Surya Water Supply & Regional Infrastructure',
+      hi: '403 एमएलडी सूर्या जलापूर्ति एवं क्षेत्रीय अवसंरचना'
+    },
+    role: {
+      mr: 'वसई, विरार, नालासोपारा, नायगाव व पालघरसाठी प्रमुख प्रकल्प अभिलेख',
+      en: 'Documented MMRDA, MRVC & NHSRCL regional civic infrastructure milestones',
+      hi: 'एमएमआरडीए, एमआरवीसी एवं एनएचएसआरसीएल क्षेत्रीय परियोजना अभिलेख'
+    },
+    description: {
+      mr: 'एमएमआरडीएचा ४०३ एमएलडी सूर्या पाणीपुरवठा, वसई रोड रेल्वे जंक्शन विस्तार आणि विरार-अलिबाग कॉरिडॉरची अद्ययावत माहिती एकाच ठिकाणी.',
+      en: 'Explore documented regional milestones including MMRDA Surya bulk water supply, suburban rail corridors, and highway connectivity across Palghar.',
+      hi: 'एमएमआरडीए सूर्या जलापूर्ति, उपनगरीय रेल नेटवर्क विस्तार और क्षेत्रीय राजमार्ग संपर्क की प्रामाणिक जानकारी एक ही स्थान पर।'
+    },
+    sourceAttribution: 'MMRDA Surya Regional Water Supply Documentation (403 MLD)',
+    routeTarget: 'development',
+    imageFit: 'cover'
+  }
+];
 
 export const HERO_ENTRANCE_TIMELINE = {
-  background: { delay: 0, duration: 0.2 },
-  eyebrow: { delay: 0.1, duration: 0.3 },
-  accentLine: { delay: 0.16, duration: 0.32 },
-  heading: { delay: 0.2, duration: 0.48 },
-  portrait: { delay: 0.25, duration: 0.52 },
-  caption: { delay: 0.55, duration: 0.4 },
-  cta: { delay: 0.65, duration: 0.45 }
-} as const satisfies Record<string, HeroEntrancePhase>;
+  background: { delay: 0, duration: 0.45 },
+  eyebrow: { delay: 0.08, duration: 0.4 },
+  heading: { delay: 0.16, duration: 0.45 },
+  portrait: { delay: 0.24, duration: 0.55 },
+  caption: { delay: 0.36, duration: 0.4 },
+  cta: { delay: 0.44, duration: 0.5 }
+} as const;
 
 export function getHeroEntranceTotalSeconds(): number {
-  return Math.max(
-    ...Object.values(HERO_ENTRANCE_TIMELINE).map((phase) => Number((phase.delay + phase.duration).toFixed(2)))
-  );
+  const entries = Object.values(HERO_ENTRANCE_TIMELINE);
+  return Math.max(...entries.map((item) => item.delay + item.duration));
 }
 
 export function getLocalizedHeroText(text: LocalizedText, lang: Lang): string {

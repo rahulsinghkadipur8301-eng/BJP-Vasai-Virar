@@ -292,7 +292,7 @@ export function getOfflineSectionCopy(lang: CardLanguage): OfflineSectionCopy {
       pinnedEmptyOfflineHint:
         'तुमचे कार्ड या डिव्हाइसवर कायमचे जतन करण्यासाठी एकदा इंटरनेटशी जोडून सदस्य क्रमांक किंवा मोबाईल क्रमांक टाका.',
       pinnedChangeOfflineHint:
-        'ऑफलाइन मोड · जतन केलेले कार्ड बदलण्यासाठी किंवा काढण्यासाठी इंटरनेटशी जोडा व मोबाईल पडताळणी करा.'
+        'ऑफलाइन मोड · नवीन कार्ड जोडण्यासाठी इंटरनेट आवश्यक आहे. तुम्ही हे कार्ड डिव्हाइसवरून ऑफलाइन काढू शकता.'
     };
   }
   if (lang === 'hi') {
@@ -308,7 +308,7 @@ export function getOfflineSectionCopy(lang: CardLanguage): OfflineSectionCopy {
       pinnedEmptyOfflineHint:
         'अपने कार्ड को इस डिवाइस पर स्थायी रूप से सहेजने के लिए एक बार इंटरनेट से जुड़कर सदस्य क्रमांक या मोबाइल नंबर दर्ज करें।',
       pinnedChangeOfflineHint:
-        'ऑफ़लाइन मोड · सहेजा गया कार्ड बदलने या हटाने के लिए इंटरनेट से जुड़ें और मोबाइल सत्यापित करें।'
+        'ऑफ़लाइन मोड · दूसरा कार्ड बदलने के लिए इंटरनेट आवश्यक है। आप इस कार्ड को डिवाइस से ऑफ़लाइन हटा सकते हैं।'
     };
   }
   return {
@@ -323,7 +323,7 @@ export function getOfflineSectionCopy(lang: CardLanguage): OfflineSectionCopy {
     pinnedEmptyOfflineHint:
       'Connect to the internet once and enter your Membership Number or 10-digit Mobile Number to keep your card pinned offline here.',
     pinnedChangeOfflineHint:
-      'Offline Mode · Connect to internet and verify your registered mobile number to change or remove your saved card.'
+      'Offline Mode · Switching to another card requires internet, but you can remove this locally saved card from your device anytime.'
   };
 }
 
@@ -331,14 +331,27 @@ export type PinnedCardManageAction = 'change' | 'remove';
 
 /**
  * Pure policy gate for managing the fixed "My Saved Card" slot:
- * - Offline: BOTH Change and Remove are strictly blocked.
- * - Online: BOTH Change and Remove require server-side mobile number verification first.
+ * - Offline: `change` is blocked (requires fetching another card online), while
+ *   `remove` is explicitly allowed locally so citizens always control their own device storage.
+ * - Online: BOTH Change and Remove use server-side mobile number verification first.
  */
 export function resolvePinnedCardActionGate(
   isOnline: boolean,
-  _action: PinnedCardManageAction
-): { allowed: boolean; requiresMobileVerification: boolean; blockedReason?: 'offline' } {
+  action: PinnedCardManageAction
+): {
+  allowed: boolean;
+  requiresMobileVerification: boolean;
+  offlineLocalDelete?: boolean;
+  blockedReason?: 'offline';
+} {
   if (!isOnline) {
+    if (action === 'remove') {
+      return {
+        allowed: true,
+        requiresMobileVerification: false,
+        offlineLocalDelete: true
+      };
+    }
     return {
       allowed: false,
       requiresMobileVerification: true,

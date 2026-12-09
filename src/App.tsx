@@ -1,9 +1,7 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import Lenis from 'lenis';
-import 'lenis/dist/lenis.css';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, ArrowUp } from 'lucide-react';
 
 gsap.registerPlugin(ScrollTrigger);
 import { ScrollProgress } from './components/ScrollProgress';
@@ -117,12 +115,21 @@ export default function App() {
 
   const [routeHistory, setRouteHistory] = useState<NavigationHistoryEntry[]>([]);
   const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
+  const [showBackToTop, setShowBackToTop] = useState(false);
 
-  const lenisRef = useRef<Lenis | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
   const routeTransitionKey = buildRouteTransitionKey(navState.route, navState.subTab);
 
   useCinematicRouteAndScroll(mainRef, routeTransitionKey);
+
+  useEffect(() => {
+    const onScrollTopCheck = () => {
+      setShowBackToTop(window.scrollY > 520);
+    };
+    window.addEventListener('scroll', onScrollTopCheck, { passive: true });
+    onScrollTopCheck();
+    return () => window.removeEventListener('scroll', onScrollTopCheck);
+  }, []);
 
   useEffect(() => {
     const onQuotaExceeded = () => setMapsQuotaExceeded(true);
@@ -152,92 +159,37 @@ export default function App() {
     }
   }, []);
 
-  useEffect(() => {
-    if (navState.route === 'event' || navState.route === 'ops') return;
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const isCoarsePointer =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(pointer: coarse)').matches;
-    if (prefersReduced || isCoarsePointer) return;
-
-    const lenis = new Lenis({
-      duration: 1.0,
-      easing: (x) => Math.min(1, 1.001 - Math.pow(2, -10 * x)),
-      orientation: 'vertical',
-      gestureOrientation: 'vertical',
-      smoothWheel: true,
-      wheelMultiplier: 1.0
-    });
-    lenisRef.current = lenis;
-    lenis.on('scroll', ScrollTrigger.update);
-
-    const onTick = (time: number) => {
-      lenis.raf(time * 1000);
-    };
-    gsap.ticker.add(onTick);
-    gsap.ticker.lagSmoothing(0);
-
-    return () => {
-      gsap.ticker.remove(onTick);
-      lenis.off('scroll', ScrollTrigger.update);
-      lenis.destroy();
-      lenisRef.current = null;
-    };
-  }, [navState.route]);
-
   const scrollTopImmediate = useCallback(() => {
-    if (lenisRef.current) {
-      lenisRef.current.scrollTo(0, { immediate: true });
-    } else {
-      window.scrollTo({ top: 0, behavior: 'auto' });
-    }
+    window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
   const scrollToElementById = useCallback((sectionId: string, immediate = false) => {
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const behavior: ScrollBehavior = immediate || prefersReduced ? 'auto' : 'smooth';
+
     if (sectionId === 'home-hero') {
-      if (lenisRef.current) {
-        lenisRef.current.scrollTo(0, { immediate, duration: immediate ? 0 : 0.85 });
-      } else {
-        window.scrollTo({ top: 0, behavior: immediate ? 'auto' : 'smooth' });
-      }
+      window.scrollTo({ top: 0, behavior });
       return;
     }
     const target = document.getElementById(sectionId);
     if (!target) return;
     const headerOffset = window.innerWidth < 640 ? 72 : 82;
-    if (lenisRef.current) {
-      const lenis = lenisRef.current;
-      lenis.scrollTo(target, {
-        offset: -headerOffset,
-        immediate,
-        duration: immediate ? 0 : 0.75,
-        onComplete: () => {
-          const el = document.getElementById(sectionId);
-          if (!el) return;
-          const drift = Math.abs(el.getBoundingClientRect().top - headerOffset);
-          if (drift > 24) {
-            lenis.scrollTo(el, { offset: -headerOffset, immediate: true });
-          }
-        }
-      });
-    } else {
-      const align = (behavior: ScrollBehavior) => {
+    const align = (mode: ScrollBehavior) => {
+      const el = document.getElementById(sectionId);
+      if (!el) return;
+      const top = Math.max(0, el.getBoundingClientRect().top + window.scrollY - headerOffset);
+      window.scrollTo({ top, behavior: mode });
+    };
+    align(behavior);
+    if (behavior === 'smooth') {
+      window.setTimeout(() => {
         const el = document.getElementById(sectionId);
-        if (!el) return;
-        const top = Math.max(0, el.getBoundingClientRect().top + window.scrollY - headerOffset);
-        window.scrollTo({ top, behavior });
-      };
-      align(immediate ? 'auto' : 'smooth');
-      if (!immediate) {
-        window.setTimeout(() => {
-          const el = document.getElementById(sectionId);
-          if (el && Math.abs(el.getBoundingClientRect().top - headerOffset) > 24) {
-            align('auto');
-          }
-        }, 520);
-      }
+        if (el && Math.abs(el.getBoundingClientRect().top - headerOffset) > 24) {
+          align('auto');
+        }
+      }, 520);
     }
   }, []);
 
@@ -330,11 +282,7 @@ export default function App() {
           if (targetSection && document.getElementById(targetSection)) {
             scrollToElementById(targetSection, false);
           } else if (typeof targetScrollY === 'number') {
-            if (lenisRef.current) {
-              lenisRef.current.scrollTo(targetScrollY, { immediate: true });
-            } else {
-              window.scrollTo({ top: targetScrollY, behavior: 'auto' });
-            }
+            window.scrollTo({ top: targetScrollY, behavior: 'auto' });
           }
         }, 90);
         return () => window.clearTimeout(timer);
@@ -715,8 +663,30 @@ export default function App() {
               scrollToElementById('bva-membership');
             }
           }}
+          onJumpWards={handleJumpToNagarsevakRoster}
           onNavigate={handleNavigate}
         />
+
+        {showBackToTop && (
+          <button
+            type="button"
+            data-testid="floating-back-to-top"
+            onClick={() => {
+              const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+              window.scrollTo({ top: 0, behavior: prefersReduced ? 'auto' : 'smooth' });
+            }}
+            aria-label={
+              currentLang === 'mr'
+                ? 'पृष्ठाच्या शीर्षस्थानी जा'
+                : currentLang === 'hi'
+                ? 'पृष्ठ के शीर्ष पर जाएँ'
+                : 'Back to top'
+            }
+            className="fixed right-3.5 bottom-[76px] md:right-6 md:bottom-6 z-30 w-11 h-11 rounded-full bg-[#1E293B] hover:bg-[#FF6B00] text-white shadow-lg border border-white/20 flex items-center justify-center transition-colors cursor-pointer"
+          >
+            <ArrowUp className="w-5 h-5" aria-hidden="true" />
+          </button>
+        )}
 
         <OfflineIndicator
           currentLang={currentLang}

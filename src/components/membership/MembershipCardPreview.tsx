@@ -995,7 +995,13 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
                     wordBreak: 'break-word'
                   }}
                 >
-                  {model.address || '—'}
+                  {model.address
+                    ? model.pinCode && !model.address.includes(model.pinCode)
+                      ? `${model.address} — PIN: ${model.pinCode}`
+                      : model.address
+                    : model.pinCode
+                    ? `PIN: ${model.pinCode}`
+                    : '—'}
                 </div>
               </div>
 

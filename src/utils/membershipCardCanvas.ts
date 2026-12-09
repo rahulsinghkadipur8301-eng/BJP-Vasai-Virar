@@ -617,14 +617,21 @@ export async function renderMembershipCardSideToCanvas(
       ctx.fillStyle = 'rgba(244, 211, 145, 0.9)';
       ctx.fillRect(leftX, 286, fullMaxW, 1.5);
 
-      // Address
+      // Address + PIN Code
       ctx.fillStyle = '#9A3412';
       ctx.font = labelFont;
       ctx.fillText(model.labels.address.toUpperCase(), leftX, 304);
 
       ctx.fillStyle = '#111827';
       ctx.font = `600 22px ${devFont}`;
-      const addrLines = wrapTextLines(ctx, model.address || '—', fullMaxW, 4);
+      const formattedAddress = model.address
+        ? model.pinCode && !model.address.includes(model.pinCode)
+          ? `${model.address} — PIN: ${model.pinCode}`
+          : model.address
+        : model.pinCode
+        ? `PIN: ${model.pinCode}`
+        : '—';
+      const addrLines = wrapTextLines(ctx, formattedAddress, fullMaxW, 4);
       let y = 332;
       for (const line of addrLines) {
         ctx.fillText(line, leftX, y);

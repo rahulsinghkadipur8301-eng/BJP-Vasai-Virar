@@ -1,96 +1,105 @@
 import React from 'react';
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
+import { Lang, LocalizedText, t } from '../../data/dossier/types';
 
-const EASE_OUT_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
+type HeaderCopy = string | LocalizedText;
 
 interface SectionHeaderProps {
-  eyebrow: string;
-  title: string;
-  summary?: string;
-  as?: 'h1' | 'h2';
-  children?: React.ReactNode;
+  eyebrow?: HeaderCopy;
+  title: HeaderCopy;
+  subtitle?: HeaderCopy;
+  summary?: HeaderCopy;
+  currentLang?: Lang;
+  align?: 'center' | 'left';
+  theme?: 'light' | 'dark';
+  as?: 'h1' | 'h2' | 'h3';
   className?: string;
+  titleId?: string;
+  children?: React.ReactNode;
 }
 
+const resolveHeaderCopy = (copy: HeaderCopy, lang: Lang): string =>
+  typeof copy === 'string' ? copy : t(copy, lang);
+
 /**
- * Unified, Centered & Animated Section Header used across Homepage Sections and Sub-Pages.
- * Saffron (#FF6B00), Heritage Gold (#D4A000), and Lotus Green (#138808) editorial rule.
+ * Standardised clean centred section heading system:
+ * - Renders directly against the main page canvas (no box wrappers, no borders, no decorative bars).
+ * - Balanced spacing, clear typographic hierarchy, and smooth bidirectional scroll reveal.
  */
 export const SectionHeader: React.FC<SectionHeaderProps> = ({
   eyebrow,
   title,
+  subtitle,
   summary,
+  currentLang = 'mr',
+  align = 'center',
+  theme = 'light',
   as = 'h2',
-  children,
-  className = ''
+  className = '',
+  titleId,
+  children
 }) => {
+  const prefersReduced = useReducedMotion();
+  const isCenter = align === 'center';
+  const isDark = theme === 'dark';
+  const descriptionCopy = subtitle ?? summary;
   const HeadingTag = as;
 
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 18 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: false, amount: 0.2 }}
-      transition={{ duration: 0.52, ease: EASE_OUT_EXPO }}
-      className={`w-full max-w-4xl mx-auto text-center flex flex-col items-center space-y-3 px-4 sm:px-6 pt-3.5 pb-6 sm:pb-7 rounded-2xl bg-white/80 backdrop-blur-[6px] ${className}`}
+  const content = (
+    <div
+      className={`mb-8 sm:mb-10 ${
+        isCenter ? 'text-center mx-auto max-w-3xl' : 'text-left max-w-3xl'
+      } ${className}`}
     >
-      <div className="inline-flex items-center justify-center gap-3">
-        <span
-          aria-hidden="true"
-          className="hidden sm:block w-8 h-[1.5px] bg-gradient-to-r from-transparent to-[#FF6B00]"
-        />
-        <p className="bva-section-eyebrow font-marathi">{eyebrow}</p>
-        <span
-          aria-hidden="true"
-          className="hidden sm:block w-8 h-[1.5px] bg-gradient-to-l from-transparent to-[#138808]"
-        />
-      </div>
-
-      <motion.div
-        initial={{ opacity: 0, y: 12, scale: 0.985 }}
-        whileInView={{ opacity: 1, y: 0, scale: 1 }}
-        viewport={{ once: false, amount: 0.25 }}
-        transition={{ duration: 0.56, delay: 0.05, ease: EASE_OUT_EXPO }}
-      >
-        <HeadingTag
-          data-bva-section-title="true"
-          className="bva-section-title font-marathi"
+      {eyebrow && (
+        <p
+          className={`text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.16em] font-display mb-2 ${
+            isDark ? 'text-[#F4D391]' : 'text-[#B44300]'
+          }`}
         >
-          {title}
-        </HeadingTag>
-      </motion.div>
+          {resolveHeaderCopy(eyebrow, currentLang)}
+        </p>
+      )}
 
-      <motion.div
-        aria-hidden="true"
-        initial={{ scaleX: 0, opacity: 0 }}
-        whileInView={{ scaleX: 1, opacity: 1 }}
-        viewport={{ once: false, amount: 0.25 }}
-        transition={{ duration: 0.65, delay: 0.12, ease: EASE_OUT_EXPO }}
-        className="flex items-center justify-center gap-1.5 pt-0.5"
+      <HeadingTag
+        id={titleId}
+        className={`text-2xl sm:text-3xl lg:text-[2.15rem] font-extrabold tracking-tight leading-[1.2] font-marathi ${
+          isDark ? 'text-white' : 'text-[#1E293B]'
+        }`}
       >
-        <span className="w-10 h-[2.5px] rounded-full bg-[#FF6B00]" />
-        <span className="w-5 h-[3px] rounded-full bg-[#D4A000]" />
-        <span className="w-10 h-[2.5px] rounded-full bg-[#138808]" />
-      </motion.div>
+        {resolveHeaderCopy(title, currentLang)}
+      </HeadingTag>
 
-      {summary && (
-        <motion.p
-          data-bva-section-summary="true"
-          initial={{ opacity: 0, y: 8 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: false, amount: 0.2 }}
-          transition={{ duration: 0.5, delay: 0.14, ease: EASE_OUT_EXPO }}
-          className="bva-section-summary font-marathi"
+      {descriptionCopy && (
+        <p
+          className={`mt-2.5 text-sm sm:text-[15.5px] leading-relaxed font-marathi ${
+            isCenter ? 'mx-auto max-w-2xl' : 'max-w-2xl'
+          } ${isDark ? 'text-white/80' : 'text-[#64748B]'}`}
         >
-          {summary}
-        </motion.p>
+          {resolveHeaderCopy(descriptionCopy, currentLang)}
+        </p>
       )}
 
       {children && (
-        <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+        <div className={`mt-4 flex flex-wrap gap-2 ${isCenter ? 'justify-center' : 'justify-start'}`}>
           {children}
         </div>
       )}
+    </div>
+  );
+
+  if (prefersReduced) {
+    return content;
+  }
+
+  return (
+    <motion.div
+      initial={{ opacity: 0.2, y: 18 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: false, amount: 0.25 }}
+      transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
+    >
+      {content}
     </motion.div>
   );
 };

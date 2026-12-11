@@ -12,11 +12,13 @@ import {
   ShieldAlert,
   Wrench
 } from 'lucide-react';
+import { BLOOD_GROUP_OPTIONS } from '../../utils/membershipRules';
 import { OpsLang, StaffProfile, formatIsoDateTime, opsFetch } from './opsApi';
 
 interface LookedUpMember {
   membershipCode: string;
   fullName: string;
+  bloodGroup?: string | null;
   stationTown?: string;
   locality: string;
   pinCode?: string;
@@ -113,6 +115,7 @@ export const OpsMembersPanel: React.FC<OpsMembersPanelProps> = ({
 
   // Detail correction state
   const [editFullName, setEditFullName] = useState('');
+  const [editBloodGroup, setEditBloodGroup] = useState('');
   const [editLocality, setEditLocality] = useState('');
   const [editLang, setEditLang] = useState('mr');
   const [editReason, setEditReason] = useState('');
@@ -166,6 +169,7 @@ export const OpsMembersPanel: React.FC<OpsMembersPanelProps> = ({
 
     setLookupData(res.data);
     setEditFullName(res.data.record.fullName);
+    setEditBloodGroup(res.data.record.bloodGroup || '');
     setEditLocality(res.data.record.locality);
     setEditLang(res.data.record.cardLanguage);
     setSelectedWardId(res.data.record.residentialWardId || '');
@@ -213,6 +217,7 @@ export const OpsMembersPanel: React.FC<OpsMembersPanelProps> = ({
         token,
         body: {
           fullName: editFullName,
+          bloodGroup: editBloodGroup || null,
           locality: editLocality,
           cardLanguage: editLang,
           reason: editReason
@@ -403,6 +408,9 @@ export const OpsMembersPanel: React.FC<OpsMembersPanelProps> = ({
                       }`}
                     >
                       {rec.recordStatus}
+                    </span>
+                    <span className="px-2 py-0.5 rounded text-[11px] font-extrabold bg-red-50 text-red-700 border border-red-200">
+                      {tr('Blood Group', 'रक्तगट')}: {rec.bloodGroup || '—'}
                     </span>
                   </div>
                   <p className="font-mono text-xs font-bold text-[#073997] select-all">
@@ -677,7 +685,7 @@ export const OpsMembersPanel: React.FC<OpsMembersPanelProps> = ({
                   placeholder="Full Name"
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
                 />
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <input
                     type="text"
                     value={editLocality}
@@ -685,6 +693,18 @@ export const OpsMembersPanel: React.FC<OpsMembersPanelProps> = ({
                     placeholder="Locality"
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
                   />
+                  <select
+                    value={editBloodGroup}
+                    onChange={(e) => setEditBloodGroup(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white font-semibold"
+                  >
+                    <option value="">{tr('Blood Group (None)', 'रक्तगट (नाही)')}</option>
+                    {BLOOD_GROUP_OPTIONS.map((b) => (
+                      <option key={b.value} value={b.value}>
+                        {b.en}
+                      </option>
+                    ))}
+                  </select>
                   <select
                     value={editLang}
                     onChange={(e) => setEditLang(e.target.value)}

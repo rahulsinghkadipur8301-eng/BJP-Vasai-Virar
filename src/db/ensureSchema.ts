@@ -234,6 +234,7 @@ export const POSTGRES_SCHEMA_COMPAT_STATEMENTS: readonly string[] = [
     mobile_last4 TEXT NOT NULL,
     mobile_number_encrypted TEXT,
     date_of_birth TEXT NOT NULL,
+    blood_group TEXT,
     station_town TEXT NOT NULL DEFAULT '',
     locality_id TEXT,
     locality TEXT NOT NULL,
@@ -298,6 +299,7 @@ export const POSTGRES_SCHEMA_COMPAT_STATEMENTS: readonly string[] = [
     ADD COLUMN IF NOT EXISTS gender_self_describe TEXT,
     ADD COLUMN IF NOT EXISTS mother_tongue TEXT,
     ADD COLUMN IF NOT EXISTS mother_tongue_other TEXT,
+    ADD COLUMN IF NOT EXISTS blood_group TEXT,
     ADD COLUMN IF NOT EXISTS card_version INTEGER NOT NULL DEFAULT 1,
     ADD COLUMN IF NOT EXISTS card_status TEXT NOT NULL DEFAULT 'issued',
     ADD COLUMN IF NOT EXISTS card_generated_at TIMESTAMPTZ,
@@ -319,6 +321,7 @@ export const POSTGRES_SCHEMA_COMPAT_STATEMENTS: readonly string[] = [
   END $$`,
 
   `CREATE INDEX IF NOT EXISTS idx_bva_memberships_mobile_last4_status ON bva_memberships (mobile_last4, record_status, issued_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_bva_memberships_blood_group ON bva_memberships (blood_group)`,
 
   // Operational & audit tables
   `CREATE TABLE IF NOT EXISTS bva_ward_corrections (

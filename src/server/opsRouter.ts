@@ -30,6 +30,7 @@ import {
   isValidIndianMobileFormat,
   isValidMembershipCode,
   isValidReferralCodeFormat,
+  normalizeBloodGroupCode,
   normalizeMembershipCode,
   normalizeMobileDigits,
   normalizeReferralCode,
@@ -999,6 +1000,7 @@ export function createOpsApiRouter() {
         record: {
           membershipCode: member.membershipCode,
           fullName: member.fullName,
+          bloodGroup: normalizeBloodGroupCode(member.bloodGroup),
           stationTown: member.stationTown || member.locality,
           locality: member.locality,
           pinCode: member.pinCode || '',
@@ -1138,6 +1140,20 @@ export function createOpsApiRouter() {
       if (body.cardLanguage === 'mr' || body.cardLanguage === 'en' || body.cardLanguage === 'hi') {
         updates.cardLanguage = body.cardLanguage;
         changedFields.push('cardLanguage');
+      }
+      if (body.bloodGroup !== undefined) {
+        const nextBg =
+          body.bloodGroup === '' || body.bloodGroup === null
+            ? null
+            : normalizeBloodGroupCode(body.bloodGroup);
+        if (body.bloodGroup !== '' && body.bloodGroup !== null && !nextBg) {
+          return res.status(400).json({
+            code: 'INVALID_BLOOD_GROUP',
+            message: 'Invalid blood group. Select A+, A-, B+, B-, AB+, AB-, O+, or O-.'
+          });
+        }
+        updates.bloodGroup = nextBg;
+        changedFields.push('bloodGroup');
       }
 
       if (changedFields.length === 0) {

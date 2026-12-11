@@ -28,6 +28,7 @@ interface MemberTableRow {
   mobileMasked: string;
   dateOfBirth: string;
   age: number | null;
+  bloodGroup?: string | null;
   gender: string;
   motherTongue: string;
   address: string;
@@ -64,6 +65,7 @@ const ALL_TABLE_COLUMNS: Array<{ key: string; label: string; sortKey?: string; d
   { key: 'photo', label: 'Photo', defaultOn: true },
   { key: 'membershipCode', label: 'Membership ID', sortKey: 'membershipCode', defaultOn: true },
   { key: 'fullName', label: 'Full Name', sortKey: 'fullName', defaultOn: true },
+  { key: 'bloodGroup', label: 'Blood Group', sortKey: 'bloodGroup', defaultOn: true },
   { key: 'mobileMasked', label: 'Mobile Number', defaultOn: true },
   { key: 'ward', label: 'Ward', sortKey: 'wardNumber', defaultOn: true },
   { key: 'locality', label: 'Locality', sortKey: 'locality', defaultOn: true },
@@ -184,6 +186,7 @@ export const OpsMasterMembersPanel: React.FC<OpsMasterMembersPanelProps> = ({
     const exportCols = [
       'membershipCode',
       'fullName',
+      'bloodGroup',
       canSeePii ? 'mobileNumber' : 'mobileMasked',
       'wardNumber',
       'wardName',
@@ -498,6 +501,11 @@ export const OpsMasterMembersPanel: React.FC<OpsMasterMembersPanelProps> = ({
                     <span className="font-mono font-extrabold text-[#073997]">
                       {row.membershipCode}
                     </span>
+                    {row.bloodGroup && (
+                      <span className="px-1.5 py-0.5 rounded bg-red-50 border border-red-200 text-[10px] font-extrabold text-red-700">
+                        {row.bloodGroup}
+                      </span>
+                    )}
                     <span className="font-bold text-slate-600 tabular-nums">
                       {row.wardNumber !== null ? `Ward ${String(row.wardNumber).padStart(2, '0')}` : 'Ward —'}
                     </span>
@@ -577,6 +585,17 @@ export const OpsMasterMembersPanel: React.FC<OpsMasterMembersPanelProps> = ({
                     {visibleColumns.includes('fullName') && (
                       <td className="px-3 py-2 font-bold text-[#15243A] max-w-[200px] truncate">
                         {row.fullName}
+                      </td>
+                    )}
+                    {visibleColumns.includes('bloodGroup') && (
+                      <td className="px-3 py-2 whitespace-nowrap">
+                        {row.bloodGroup ? (
+                          <span className="inline-block px-2 py-0.5 rounded bg-red-50 text-red-700 border border-red-200 text-[11px] font-extrabold">
+                            {row.bloodGroup}
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
                       </td>
                     )}
                     {visibleColumns.includes('mobileMasked') && (

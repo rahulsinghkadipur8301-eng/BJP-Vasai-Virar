@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  type BloodGroupCode,
   type CardLanguage,
   type MembershipDraftInput,
   type PersonalMembershipCardRecord,
@@ -10,6 +11,7 @@ import {
   buildPublicMembershipQrUrl,
   isValidIndianMobileFormat,
   isValidMembershipCode,
+  normalizeBloodGroupCode,
   normalizeMembershipCode,
   normalizeMobileDigits,
   sanitizeCardText,
@@ -49,6 +51,7 @@ interface StoredMemberEntry {
   mobileNumberHash: string;
   mobileLast4: string;
   dateOfBirth: string;
+  bloodGroup?: BloodGroupCode | null;
   stationTown: string;
   locality: string;
   pinCode: string;
@@ -81,6 +84,7 @@ function toPublicRecord(
   return {
     membershipCode: row.membershipCode,
     fullName: row.fullName,
+    bloodGroup: normalizeBloodGroupCode(row.bloodGroup),
     stationTown: row.stationTown || row.locality,
     locality: row.locality,
     wardJurisdiction: row.wardJurisdiction || 'VVCMC',
@@ -105,6 +109,7 @@ function toPersonalRecord(
   return {
     membershipCode: row.membershipCode,
     fullName: row.fullName,
+    bloodGroup: normalizeBloodGroupCode(row.bloodGroup),
     stationTown: row.stationTown || row.locality,
     locality: row.locality,
     pinCode: row.pinCode || '',
@@ -282,6 +287,7 @@ export class EphemeralMembershipStore implements MembershipRepository {
 
     const mobileHash = await hashMobileNumberAsync(cleanMobile);
     const cleanDob = params.input.dateOfBirth.trim();
+    const cleanBloodGroup = normalizeBloodGroupCode(params.input.bloodGroup);
     const cleanStationTown = sanitizeCardText(params.input.stationTown || '').toUpperCase();
     const cleanLocality = sanitizeCardText(params.input.locality);
     const cleanPinCode = sanitizeCardText(params.input.pinCode || '').slice(0, 6);
@@ -343,6 +349,7 @@ export class EphemeralMembershipStore implements MembershipRepository {
       mobileNumberHash: mobileHash,
       mobileLast4,
       dateOfBirth: cleanDob,
+      bloodGroup: cleanBloodGroup,
       stationTown: cleanStationTown || cleanLocality,
       locality: cleanLocality,
       pinCode: cleanPinCode,

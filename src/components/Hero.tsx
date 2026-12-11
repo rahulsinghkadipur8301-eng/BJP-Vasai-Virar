@@ -1,8 +1,13 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
 import { ArrowDown, ArrowRight, IdCard, MapPin, Users } from 'lucide-react';
 import { Lang, RouteId } from '../data/dossier/types';
-import { HERO_COPY, getLocalizedHeroText } from '../utils/heroConfig';
+import {
+  HERO_COPY,
+  HERO_TRIO_ROTATION_MS,
+  getLocalizedHeroText,
+  getNextHeroTrioIndex
+} from '../utils/heroConfig';
 
 interface HeroProps {
   currentLang: Lang;
@@ -11,10 +16,10 @@ interface HeroProps {
 }
 
 const HERO_BACKGROUND_VIDEOS = [
-  { id: 'hero-vid-1', src: '/videos/bjp_hero_bg_4.mp4', poster: '/videos/bjp_hero_bg_4_poster.webp' },
-  { id: 'hero-vid-2', src: '/videos/bjp_hero_bg_3.mp4', poster: '/videos/bjp_hero_bg_3_poster.webp' },
-  { id: 'hero-vid-3', src: '/videos/bjp_hero_bg_1.mp4', poster: '/videos/bjp_hero_bg_1_poster.webp' },
-  { id: 'hero-vid-4', src: '/videos/bjp_hero_bg_2.mp4', poster: '/videos/bjp_hero_bg_2_poster.webp' }
+  { id: 'hero-vid-1', src: '/videos/bjp_hero_bg_4.mp4?v=hd2', poster: '/videos/bjp_hero_bg_4_poster.webp?v=hd2' },
+  { id: 'hero-vid-2', src: '/videos/bjp_hero_bg_3.mp4?v=hd2', poster: '/videos/bjp_hero_bg_3_poster.webp?v=hd2' },
+  { id: 'hero-vid-3', src: '/videos/bjp_hero_bg_1.mp4?v=hd2', poster: '/videos/bjp_hero_bg_1_poster.webp?v=hd2' },
+  { id: 'hero-vid-4', src: '/videos/bjp_hero_bg_2.mp4?v=hd2', poster: '/videos/bjp_hero_bg_2_poster.webp?v=hd2' }
 ] as const;
 
 /**
@@ -32,6 +37,25 @@ export const Hero: React.FC<HeroProps> = ({
   const prefersReduced = Boolean(useReducedMotion());
   const sectionRef = useRef<HTMLElement | null>(null);
   const videoRefs = useRef<Array<HTMLVideoElement | null>>([]);
+  const [activeTrioIndex, setActiveTrioIndex] = useState(0);
+  const activeTrioSlide =
+    HERO_COPY.heroTrioSlides[activeTrioIndex] || HERO_COPY.heroTrioSlides[0];
+
+  // Automatically rotate through all 3 hero leadership trio photos every 2.5 seconds
+  useEffect(() => {
+    const totalSlides = HERO_COPY.heroTrioSlides.length;
+    if (totalSlides <= 1) return;
+
+    const timer = window.setInterval(() => {
+      if (!document.hidden) {
+        setActiveTrioIndex((prev) => getNextHeroTrioIndex(prev, totalSlides));
+      }
+    }, HERO_TRIO_ROTATION_MS);
+
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, []);
 
   // Pause hero videos automatically when scrolled out of viewport or when tab is hidden
   useEffect(() => {
@@ -99,14 +123,17 @@ export const Hero: React.FC<HeroProps> = ({
       aria-label={getLocalizedHeroText(HERO_COPY.headline, currentLang)}
       className="relative overflow-hidden flex-1 min-h-0 flex flex-col md:block md:border-b border-[#E6DFD3]/85"
     >
-      {/* Homepage-Only Full-Bleed 4-Video Muted Autoplay Background Mosaic on BOTH Mobile & Desktop (85% opacity) */}
+      {/* Homepage-Only Full-Bleed 4-Video HD Fast-Decode Muted Autoplay Background Mosaic (85% opacity) */}
       <div
         aria-hidden="true"
         data-testid="hero-bg-video-quad"
-        className="pointer-events-none grid absolute inset-0 z-0 grid-cols-2 grid-rows-2 gap-0 overflow-hidden"
+        className="pointer-events-none grid absolute inset-0 z-0 grid-cols-2 grid-rows-2 gap-0 overflow-hidden [contain:strict]"
       >
         {HERO_BACKGROUND_VIDEOS.map((vid, idx) => (
-          <div key={vid.id} className="relative w-full h-full overflow-hidden bg-[#EAE2D4]">
+          <div
+            key={vid.id}
+            className="relative w-full h-full overflow-hidden bg-[#EAE2D4] [contain:strict]"
+          >
             <video
               ref={(el) => {
                 videoRefs.current[idx] = el;
@@ -120,8 +147,13 @@ export const Hero: React.FC<HeroProps> = ({
               disablePictureInPicture
               disableRemotePlayback
               preload="auto"
+              onLoadedData={(e) => {
+                if (!prefersReduced && e.currentTarget.paused && !document.hidden) {
+                  void e.currentTarget.play().catch(() => {});
+                }
+              }}
               data-testid={vid.id}
-              className="w-full h-full object-cover scale-[1.03] saturate-[1.02] contrast-[1.02] opacity-85 transform-gpu"
+              className="w-full h-full object-cover scale-[1.02] saturate-[1.04] contrast-[1.03] opacity-85 transform-gpu will-change-transform backface-hidden"
             />
           </div>
         ))}
@@ -158,64 +190,84 @@ export const Hero: React.FC<HeroProps> = ({
           </p>
         </div>
 
-        {/* Cleanly Framed Trio Portrait — flexes smoothly so lower cards & buttons never clip on any phone */}
-        <div className="relative w-full max-w-[348px] mx-auto flex-1 min-h-0 flex flex-col items-center justify-center overflow-hidden">
-          <div className="flex-1 min-h-0 w-full flex items-end justify-center overflow-hidden">
-            <picture className="h-full w-full flex items-end justify-center">
-              <source srcSet="/images/artwork/homepage_hero_trio.webp" type="image/webp" />
-              <img
-                src={HERO_COPY.heroTrioImage}
-                alt={getLocalizedHeroText(HERO_COPY.heroTrioAlt, currentLang)}
-                data-testid="hero-trio-image-mobile"
-                loading="eager"
-                decoding="async"
-                fetchPriority="high"
-                className="relative z-10 max-h-full w-auto max-w-full object-contain mx-auto drop-shadow-[0_12px_20px_rgba(21,25,29,0.22)]"
-                style={{
-                  maskImage:
-                    'linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,1) 86%, rgba(0,0,0,0) 100%)',
-                  WebkitMaskImage:
-                    'linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,1) 86%, rgba(0,0,0,0) 100%)'
-                }}
-              />
-            </picture>
+        {/* Cleanly Framed Auto-Rotating 3-Photo Trio Portrait (every 2.5s) */}
+        <div
+          data-testid="hero-trio-stage-mobile"
+          data-active-trio-slide={activeTrioIndex}
+          className="relative w-full max-w-[356px] mx-auto flex-1 min-h-0 flex flex-col items-center justify-end overflow-hidden"
+        >
+          <div className="relative flex-1 min-h-0 w-full h-full overflow-hidden">
+            {HERO_COPY.heroTrioSlides.map((slide, idx) => {
+              const isActive = idx === activeTrioIndex;
+              return (
+                <picture
+                  key={slide.id}
+                  aria-hidden={!isActive}
+                  className={`absolute inset-0 w-full h-full flex items-end justify-center transition-opacity ${
+                    prefersReduced ? 'duration-0' : 'duration-500 ease-in-out'
+                  } ${isActive ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'}`}
+                >
+                  <source srcSet={slide.webp} type="image/webp" />
+                  <img
+                    src={slide.fallback}
+                    alt={getLocalizedHeroText(slide.alt, currentLang)}
+                    data-testid={idx === 0 ? 'hero-trio-image-mobile' : `hero-trio-image-mobile-${idx}`}
+                    loading="eager"
+                    decoding="async"
+                    fetchPriority={idx === 0 ? 'high' : 'auto'}
+                    className="w-full h-full object-contain object-bottom mx-auto drop-shadow-[0_12px_20px_rgba(21,25,29,0.22)] transform-gpu"
+                    style={{
+                      maskImage:
+                        'linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,1) 86%, rgba(0,0,0,0) 100%)',
+                      WebkitMaskImage:
+                        'linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,1) 86%, rgba(0,0,0,0) 100%)'
+                    }}
+                  />
+                </picture>
+              );
+            })}
           </div>
-          <div className="relative z-20 -mt-2 mx-auto w-full px-2.5 py-1.5 rounded-xl bg-[#FFFDF8]/94 border border-[#E6DFD3] shadow-sm text-center shrink-0">
-            <p className="text-[10px] min-[390px]:text-[10.5px] font-extrabold text-[#15191D] leading-snug">
-              {currentLang === 'mr'
-                ? 'खा. डॉ. हेमंत सावरा · आ. राजन बाळकृष्ण नाईक · आ. स्नेहा दुबे पंडित'
-                : currentLang === 'hi'
-                ? 'सांसद डॉ. हेमंत सावरा · वि. राजन बालकृष्ण नाईक · वि. स्नेहा दुबे पंडित'
-                : 'MP Dr. Hemant Savara · MLA Rajan Balkrishna Naik · MLA Sneha Dube Pandit'}
+          <div className="relative z-20 -mt-2 mx-auto w-full px-2.5 py-1.5 rounded-xl bg-[#FFFDF8]/92 border border-[#E6DFD3] shadow-sm text-center shrink-0">
+            <p
+              data-testid="hero-trio-caption-mobile"
+              className="text-[10px] min-[390px]:text-[10.5px] font-extrabold text-[#15191D] leading-snug transition-opacity duration-300"
+            >
+              {getLocalizedHeroText(activeTrioSlide.captionMobile, currentLang)}
             </p>
           </div>
         </div>
 
-        {/* Lower Pillars + Action Buttons — guaranteed cleanly above MobileBottomNav */}
+        {/* Lower Pillars (40% Transparent Frosted Glass) + Action Buttons — guaranteed cleanly above MobileBottomNav */}
         <div className="shrink-0 space-y-2 pb-1">
           <div className="grid grid-cols-2 gap-2">
-            <div className="rounded-2xl bg-[#FFFDF8]/90 border border-[#E6DFD3] p-2.5 shadow-xs">
-              <p className="text-[8.5px] font-extrabold uppercase tracking-[0.11em] text-[#126B45] leading-tight">
+            <div
+              data-testid="mobile-hero-card-sabka-saath"
+              className="rounded-2xl bg-[#FFFDF8]/60 backdrop-blur-md border border-white/65 p-2.5 shadow-[0_10px_24px_-14px_rgba(21,25,29,0.22)]"
+            >
+              <p className="text-[8.5px] font-extrabold uppercase tracking-[0.11em] text-[#0D5938] leading-tight">
                 {getLocalizedHeroText(HERO_COPY.sabkaSaath.eyebrow, currentLang)}
               </p>
               <h2 className="mt-0.5 font-display text-[14.5px] font-extrabold text-[#15191D] leading-tight">
                 {getLocalizedHeroText(HERO_COPY.sabkaSaath.headline, currentLang)}
               </h2>
               <div className="mt-1 h-[2px] w-8 rounded-full bg-gradient-to-r from-[#FF9933] to-[#126B45]" />
-              <p className="mt-1 text-[10px] leading-snug text-[#3F4952] line-clamp-2 min-[390px]:line-clamp-3">
+              <p className="mt-1 text-[10px] font-medium leading-snug text-[#1E252B] line-clamp-2 min-[390px]:line-clamp-3">
                 {getLocalizedHeroText(HERO_COPY.sabkaSaath.body, currentLang)}
               </p>
             </div>
 
-            <div className="rounded-2xl bg-[#FFFDF8]/90 border border-[#E6DFD3] p-2.5 shadow-xs">
-              <p className="text-[8.5px] font-extrabold uppercase tracking-[0.11em] text-[#B8520A] leading-tight">
+            <div
+              data-testid="mobile-hero-card-sabka-vikas"
+              className="rounded-2xl bg-[#FFFDF8]/60 backdrop-blur-md border border-white/65 p-2.5 shadow-[0_10px_24px_-14px_rgba(21,25,29,0.22)]"
+            >
+              <p className="text-[8.5px] font-extrabold uppercase tracking-[0.11em] text-[#9E4206] leading-tight">
                 {getLocalizedHeroText(HERO_COPY.sabkaVikas.eyebrow, currentLang)}
               </p>
               <h2 className="mt-0.5 font-display text-[14.5px] font-extrabold text-[#15191D] leading-tight">
                 {getLocalizedHeroText(HERO_COPY.sabkaVikas.headline, currentLang)}
               </h2>
               <div className="mt-1 h-[2px] w-8 rounded-full bg-gradient-to-r from-[#126B45] to-[#FF9933]" />
-              <p className="mt-1 text-[10px] leading-snug text-[#3F4952] line-clamp-2 min-[390px]:line-clamp-3">
+              <p className="mt-1 text-[10px] font-medium leading-snug text-[#1E252B] line-clamp-2 min-[390px]:line-clamp-3">
                 {getLocalizedHeroText(HERO_COPY.sabkaVikas.body, currentLang)}
               </p>
             </div>
@@ -278,15 +330,18 @@ export const Hero: React.FC<HeroProps> = ({
 
         {/* Main 3-Zone Editorial Hero Stage */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-center my-auto">
-          {/* LEFT COLUMN (Desktop col 1-3): SABKA SAATH */}
+          {/* LEFT COLUMN (Desktop col 1-3): SABKA SAATH (40% transparent frosted glass) */}
           <motion.div
             initial={prefersReduced ? false : { opacity: 0, x: -20 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.55, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
             className="order-2 lg:order-1 lg:col-span-3 text-left flex flex-col justify-center"
           >
-            <div className="bjp-glass-card rounded-3xl p-5 xl:p-6">
-              <p className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#126B45]">
+            <div
+              data-testid="hero-card-sabka-saath"
+              className="bg-[#FFFDF8]/60 backdrop-blur-md border border-white/65 shadow-[0_20px_44px_-24px_rgba(21,25,29,0.22)] rounded-3xl p-5 xl:p-6"
+            >
+              <p className="text-[11px] font-extrabold uppercase tracking-[0.15em] text-[#0D5938]">
                 {getLocalizedHeroText(HERO_COPY.sabkaSaath.eyebrow, currentLang)}
               </p>
               <h2
@@ -299,7 +354,7 @@ export const Hero: React.FC<HeroProps> = ({
                 aria-hidden="true"
                 className="mt-3 h-[3px] w-14 rounded-full bg-gradient-to-r from-[#FF9933] via-[#E87722] to-[#126B45]"
               />
-              <p className="mt-3 text-[13.5px] leading-[1.62] text-[#3F4952]">
+              <p className="mt-3 text-[13.5px] font-medium leading-[1.62] text-[#1E252B]">
                 {getLocalizedHeroText(HERO_COPY.sabkaSaath.body, currentLang)}
               </p>
 
@@ -317,7 +372,7 @@ export const Hero: React.FC<HeroProps> = ({
             </div>
           </motion.div>
 
-          {/* CENTER STAGE (Desktop col 4-9): UPLOADED TRIO VISUAL */}
+          {/* CENTER STAGE (Desktop col 4-9): AUTO-ROTATING 3-PHOTO TRIO VISUAL (every 2.5s) */}
           <motion.div
             initial={prefersReduced ? false : { opacity: 0, y: 16, scale: 0.985 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -334,47 +389,66 @@ export const Hero: React.FC<HeroProps> = ({
               }}
             />
 
-            <div className="relative w-full max-w-[700px] mx-auto">
-              <picture>
-                <source srcSet="/images/artwork/homepage_hero_trio.webp" type="image/webp" />
-                <img
-                  src={HERO_COPY.heroTrioImage}
-                  alt={getLocalizedHeroText(HERO_COPY.heroTrioAlt, currentLang)}
-                  data-testid="hero-trio-image"
-                  loading="eager"
-                  decoding="async"
-                  fetchPriority="high"
-                  className="relative z-10 w-full h-auto max-h-[420px] lg:max-h-[500px] object-contain mx-auto drop-shadow-[0_18px_28px_rgba(21,25,29,0.16)]"
-                  style={{
-                    maskImage:
-                      'linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,1) 86%, rgba(0,0,0,0) 100%)',
-                    WebkitMaskImage:
-                      'linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,1) 86%, rgba(0,0,0,0) 100%)'
-                  }}
-                />
-              </picture>
+            <div
+              data-testid="hero-trio-stage-desktop"
+              data-active-trio-slide={activeTrioIndex}
+              className="relative w-full max-w-[700px] mx-auto"
+            >
+              <div className="relative w-full aspect-[3/2] max-h-[420px] lg:max-h-[500px] mx-auto">
+                {HERO_COPY.heroTrioSlides.map((slide, idx) => {
+                  const isActive = idx === activeTrioIndex;
+                  return (
+                    <picture
+                      key={slide.id}
+                      aria-hidden={!isActive}
+                      className={`absolute inset-0 w-full h-full flex items-end justify-center transition-opacity ${
+                        prefersReduced ? 'duration-0' : 'duration-500 ease-in-out'
+                      } ${isActive ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'}`}
+                    >
+                      <source srcSet={slide.webp} type="image/webp" />
+                      <img
+                        src={slide.fallback}
+                        alt={getLocalizedHeroText(slide.alt, currentLang)}
+                        data-testid={idx === 0 ? 'hero-trio-image' : `hero-trio-image-${idx}`}
+                        loading="eager"
+                        decoding="async"
+                        fetchPriority={idx === 0 ? 'high' : 'auto'}
+                        className="w-full h-full object-contain object-bottom mx-auto drop-shadow-[0_18px_28px_rgba(21,25,29,0.16)] transform-gpu"
+                        style={{
+                          maskImage:
+                            'linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,1) 86%, rgba(0,0,0,0) 100%)',
+                          WebkitMaskImage:
+                            'linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,1) 86%, rgba(0,0,0,0) 100%)'
+                        }}
+                      />
+                    </picture>
+                  );
+                })}
+              </div>
 
               <div className="relative z-20 -mt-5 mx-auto max-w-xl px-4 py-2 rounded-2xl bjp-glass-card text-center">
-                <p className="text-xs font-bold tracking-[0.02em] text-[#15191D]">
-                  {currentLang === 'mr'
-                    ? 'खा. डॉ. हेमंत विष्णू सावरा (पालघर) · आ. राजन बाळकृष्ण नाईक (नालासोपारा) · आ. स्नेहा दुबे पंडित (वसई)'
-                    : currentLang === 'hi'
-                    ? 'सांसद डॉ. हेमंत विष्णु सावरा (पालघर) · वि. राजन बालकृष्ण नाईक (नालासोपारा) · वि. स्नेहा दुबे पंडित (वसई)'
-                    : 'MP Dr. Hemant Savara (Palghar) · MLA Rajan Balkrishna Naik (Nalasopara) · MLA Sneha Dube Pandit (Vasai)'}
+                <p
+                  data-testid="hero-trio-caption-desktop"
+                  className="text-xs font-bold tracking-[0.02em] text-[#15191D] transition-opacity duration-300"
+                >
+                  {getLocalizedHeroText(activeTrioSlide.captionDesktop, currentLang)}
                 </p>
               </div>
             </div>
           </motion.div>
 
-          {/* RIGHT COLUMN (Desktop col 10-12): SABKA VIKAS */}
+          {/* RIGHT COLUMN (Desktop col 10-12): SABKA VIKAS (40% transparent frosted glass) */}
           <motion.div
             initial={prefersReduced ? false : { opacity: 0, x: 20 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.55, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
             className="order-3 lg:order-3 lg:col-span-3 text-left lg:text-right flex flex-col justify-center"
           >
-            <div className="bjp-glass-card rounded-3xl p-5 xl:p-6">
-              <p className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#B8520A]">
+            <div
+              data-testid="hero-card-sabka-vikas"
+              className="bg-[#FFFDF8]/60 backdrop-blur-md border border-white/65 shadow-[0_20px_44px_-24px_rgba(21,25,29,0.22)] rounded-3xl p-5 xl:p-6"
+            >
+              <p className="text-[11px] font-extrabold uppercase tracking-[0.15em] text-[#9E4206]">
                 {getLocalizedHeroText(HERO_COPY.sabkaVikas.eyebrow, currentLang)}
               </p>
               <h2
@@ -387,7 +461,7 @@ export const Hero: React.FC<HeroProps> = ({
                 aria-hidden="true"
                 className="mt-3 h-[3px] w-14 rounded-full bg-gradient-to-r from-[#126B45] via-[#E87722] to-[#FF9933] lg:ml-auto"
               />
-              <p className="mt-3 text-[13.5px] leading-[1.62] text-[#3F4952]">
+              <p className="mt-3 text-[13.5px] font-medium leading-[1.62] text-[#1E252B]">
                 {getLocalizedHeroText(HERO_COPY.sabkaVikas.body, currentLang)}
               </p>
 

@@ -3,6 +3,7 @@ export type CardSide = 'front' | 'back';
 export type CardFocusField =
   | 'photo'
   | 'fullName'
+  | 'bloodGroup'
   | 'stationTown'
   | 'locality'
   | 'ward'
@@ -252,6 +253,36 @@ export function formatGenderLabel(
   return opt[lang];
 }
 
+export type BloodGroupCode = 'A+' | 'A-' | 'B+' | 'B-' | 'AB+' | 'AB-' | 'O+' | 'O-';
+
+export const BLOOD_GROUP_OPTIONS = [
+  { value: 'A+', en: 'A+', mr: 'A+', hi: 'A+' },
+  { value: 'A-', en: 'A-', mr: 'A-', hi: 'A-' },
+  { value: 'B+', en: 'B+', mr: 'B+', hi: 'B+' },
+  { value: 'B-', en: 'B-', mr: 'B-', hi: 'B-' },
+  { value: 'AB+', en: 'AB+', mr: 'AB+', hi: 'AB+' },
+  { value: 'AB-', en: 'AB-', mr: 'AB-', hi: 'AB-' },
+  { value: 'O+', en: 'O+', mr: 'O+', hi: 'O+' },
+  { value: 'O-', en: 'O-', mr: 'O-', hi: 'O-' }
+] as const;
+
+const VALID_BLOOD_GROUP_SET = new Set<string>(BLOOD_GROUP_OPTIONS.map((o) => o.value));
+
+export function normalizeBloodGroupCode(raw: unknown): BloodGroupCode | null {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.trim().toUpperCase().replace(/\s+/g, '');
+  return VALID_BLOOD_GROUP_SET.has(cleaned) ? (cleaned as BloodGroupCode) : null;
+}
+
+export function formatBloodGroupLabel(
+  code: string | null | undefined,
+  lang: CardLanguage = 'en'
+): string {
+  const normalized = normalizeBloodGroupCode(code);
+  if (!normalized) return lang === 'mr' ? 'नमूद नाही' : lang === 'hi' ? 'उपलब्ध नहीं' : 'Not provided';
+  return normalized;
+}
+
 export function formatMotherTongueLabel(
   code: string | null | undefined,
   otherText?: string | null,
@@ -339,6 +370,7 @@ export interface MembershipDraftInput {
   fullName: string;
   mobileNumber: string;
   dateOfBirth: string;
+  bloodGroup?: BloodGroupCode | '' | null;
   stationTown?: string;
   localityId?: string | null;
   locality: string;
@@ -353,7 +385,7 @@ export interface MembershipDraftInput {
   residentialWardNumber?: number | null;
   referralCode?: string;
   referralConfirmed?: boolean;
-  // BVA 7.0 Optional Profile Fields (NEVER printed on card or public QR page)
+  // BVA 7.0 Profile Fields (NEVER printed on card or public QR page)
   gender?: GenderCode | '' | null;
   genderSelfDescribe?: string;
   motherTongue?: MotherTongueCode | '' | null;
@@ -369,6 +401,7 @@ export type MembershipRecordStatus = 'active' | 'cancelled' | 'revoked';
 export interface PublicMembershipCardRecord {
   membershipCode: string;
   fullName: string;
+  bloodGroup?: BloodGroupCode | null;
   stationTown: string;
   locality: string;
   cardLanguage: CardLanguage;
@@ -418,6 +451,7 @@ export interface MembershipCardLabels {
   stationTown: string;
   locality: string;
   wardNumber: string;
+  bloodGroup: string;
   issueDate: string;
   dateOfBirth: string;
   address: string;
@@ -436,6 +470,7 @@ export interface MembershipCardModel {
   labels: MembershipCardLabels;
   fullName: string;
   membershipCode: string;
+  bloodGroup: string;
   stationTown: string;
   locality: string;
   wardNumberDisplay: string;
@@ -453,6 +488,7 @@ export type ValidationFieldKey =
   | 'fullName'
   | 'mobileNumber'
   | 'dateOfBirth'
+  | 'bloodGroup'
   | 'stationTown'
   | 'locality'
   | 'pinCode'
@@ -481,6 +517,7 @@ export function getCardLabels(lang: CardLanguage): MembershipCardLabels {
       stationTown: 'Station / Town',
       locality: 'Locality',
       wardNumber: 'VVCMC Ward',
+      bloodGroup: 'Blood Group',
       issueDate: 'Issue Date',
       dateOfBirth: 'Date of Birth',
       address: 'Residential Address',
@@ -503,6 +540,7 @@ export function getCardLabels(lang: CardLanguage): MembershipCardLabels {
       stationTown: 'स्टेशन / शहर',
       locality: 'परिसर',
       wardNumber: 'VVCMC वार्ड',
+      bloodGroup: 'रक्त समूह',
       issueDate: 'जारी तिथि',
       dateOfBirth: 'जन्म तिथि',
       address: 'निवासी पता',
@@ -524,6 +562,7 @@ export function getCardLabels(lang: CardLanguage): MembershipCardLabels {
     stationTown: 'स्थानक / शहर',
     locality: 'परिसर',
     wardNumber: 'VVCMC प्रभाग',
+    bloodGroup: 'रक्तगट',
     issueDate: 'नोंदणी दिनांक',
     dateOfBirth: 'जन्मतारीख',
     address: 'निवासी पत्ता',
@@ -979,6 +1018,21 @@ export function validateMembershipDraft(
     }
   }
 
+  const rawBloodGroup = (input.bloodGroup || '').trim();
+  if (!rawBloodGroup) {
+    errors.bloodGroup = msg(
+      'Please select your blood group (Required — shown on card).',
+      'कृपया तुमचा रक्तगट निवडा (आवश्यक — ओळखपत्रावर दिसेल).',
+      'कृपया अपना रक्त समूह चुनें (आवश्यक — कार्ड पर दिखेगा)।'
+    );
+  } else if (!normalizeBloodGroupCode(rawBloodGroup)) {
+    errors.bloodGroup = msg(
+      'Please select a valid blood group (A+, A-, B+, B-, AB+, AB-, O+, O-).',
+      'कृपया वैध रक्तगट निवडा (A+, A-, B+, B-, AB+, AB-, O+, O-).',
+      'कृपया मान्य रक्त समूह चुनें (A+, A-, B+, B-, AB+, AB-, O+, O-)।'
+    );
+  }
+
   if (stationTown.length < FIELD_LIMITS.stationTownMin) {
     errors.stationTown = msg(
       'Select your Station / Town (shown on the front of your membership card).',
@@ -1062,17 +1116,30 @@ export function validateMembershipDraft(
     );
   }
 
-  if (input.gender && input.gender.trim()) {
-    const gCode = normalizeGenderCode(input.gender);
+  const rawGender = (input.gender || '').trim();
+  if (!rawGender) {
+    errors.gender = msg(
+      'Please select your gender (Required).',
+      'कृपया आपले लिंग निवडा (आवश्यक).',
+      'कृपया अपना लिंग चुनें (आवश्यक)।'
+    );
+  } else {
+    const gCode = normalizeGenderCode(rawGender);
     if (!gCode) {
       errors.gender = msg(
-        'Please select a valid gender option or leave blank.',
-        'कृपया वैध लिंग पर्याय निवडा किंवा रिकामा ठेवा.',
-        'कृपया मान्य लिंग विकल्प चुनें या खाली छोड़ें।'
+        'Please select a valid gender option.',
+        'कृपया वैध लिंग पर्याय निवडा.',
+        'कृपया मान्य लिंग विकल्प चुनें।'
       );
-    } else if (gCode === 'self_describe' && input.genderSelfDescribe) {
-      const cleanDesc = sanitizeCardText(input.genderSelfDescribe);
-      if (cleanDesc.length > FIELD_LIMITS.selfDescribeMax) {
+    } else if (gCode === 'self_describe') {
+      const cleanDesc = sanitizeCardText(input.genderSelfDescribe || '');
+      if (!cleanDesc) {
+        errors.genderSelfDescribe = msg(
+          'Please specify your self-description.',
+          'कृपया स्वतःचे वर्णन नमूद करा.',
+          'कृपया अपना विवरण लिखें।'
+        );
+      } else if (cleanDesc.length > FIELD_LIMITS.selfDescribeMax) {
         errors.genderSelfDescribe = msg(
           `Self-description must be within ${FIELD_LIMITS.selfDescribeMax} characters.`,
           `ओळख वर्णन जास्तीत जास्त ${FIELD_LIMITS.selfDescribeMax} अक्षरांत असावे.`,
@@ -1082,17 +1149,30 @@ export function validateMembershipDraft(
     }
   }
 
-  if (input.motherTongue && input.motherTongue.trim()) {
-    const mtCode = normalizeMotherTongueCode(input.motherTongue);
+  const rawMotherTongue = (input.motherTongue || '').trim();
+  if (!rawMotherTongue) {
+    errors.motherTongue = msg(
+      'Please select your mother tongue (Required).',
+      'कृपया आपली मातृभाषा निवडा (आवश्यक).',
+      'कृपया अपनी मातृभाषा चुनें (आवश्यक)।'
+    );
+  } else {
+    const mtCode = normalizeMotherTongueCode(rawMotherTongue);
     if (!mtCode) {
       errors.motherTongue = msg(
-        'Please select a valid mother tongue option or leave blank.',
-        'कृपया वैध मातृभाषा पर्याय निवडा किंवा रिकामा ठेवा.',
-        'कृपया मान्य मातृभाषा विकल्प चुनें या खाली छोड़ें।'
+        'Please select a valid mother tongue option.',
+        'कृपया वैध मातृभाषा पर्याय निवडा.',
+        'कृपया मान्य मातृभाषा विकल्प चुनें।'
       );
-    } else if (mtCode === 'other' && input.motherTongueOther) {
-      const cleanOther = sanitizeCardText(input.motherTongueOther);
-      if (cleanOther.length > FIELD_LIMITS.motherTongueOtherMax) {
+    } else if (mtCode === 'other') {
+      const cleanOther = sanitizeCardText(input.motherTongueOther || '');
+      if (!cleanOther) {
+        errors.motherTongueOther = msg(
+          'Please specify your mother tongue.',
+          'कृपया आपली मातृभाषा नमूद करा.',
+          'कृपया अपनी मातृभाषा लिखें।'
+        );
+      } else if (cleanOther.length > FIELD_LIMITS.motherTongueOtherMax) {
         errors.motherTongueOther = msg(
           `Mother tongue specification must be within ${FIELD_LIMITS.motherTongueOtherMax} characters.`,
           `मातृभाषा तपशील जास्तीत जास्त ${FIELD_LIMITS.motherTongueOtherMax} अक्षरांत असावा.`,
@@ -1151,6 +1231,7 @@ export function buildMembershipCardModel(params: {
       labels,
       fullName: savedRecord.fullName,
       membershipCode: savedRecord.membershipCode,
+      bloodGroup: normalizeBloodGroupCode(savedRecord.bloodGroup) || '',
       stationTown: stationOrLocality,
       locality: savedRecord.locality,
       wardNumberDisplay: formatWardCardDisplay(
@@ -1184,6 +1265,7 @@ export function buildMembershipCardModel(params: {
     labels,
     fullName: sanitizeCardText(draft?.fullName || ''),
     membershipCode: '',
+    bloodGroup: normalizeBloodGroupCode(draft?.bloodGroup) || '',
     stationTown: draftStation || draftLocality,
     locality: draftLocality,
     wardNumberDisplay: formatWardCardDisplay(

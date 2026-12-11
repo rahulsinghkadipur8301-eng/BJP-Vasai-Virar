@@ -9,6 +9,7 @@ import {
   ChevronUp,
   Copy,
   Download,
+  Droplets,
   FileText,
   IdCard,
   Image as ImageIcon,
@@ -34,6 +35,8 @@ import {
 import { Lang } from '../../data/dossier/types';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import {
+  BLOOD_GROUP_OPTIONS,
+  BloodGroupCode,
   CARD_EXPORT_DPI,
   CARD_EXPORT_PNG_HEIGHT,
   CARD_EXPORT_PNG_WIDTH,
@@ -121,6 +124,7 @@ const INITIAL_DRAFT: MembershipDraftInput = {
   fullName: '',
   mobileNumber: '',
   dateOfBirth: '',
+  bloodGroup: '',
   stationTown: '',
   localityId: null,
   locality: '',
@@ -1718,6 +1722,79 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                       </div>
                     </div>
 
+                    {/* Blood Group Section (Compulsory — Printed on Front of Card) */}
+                    <div
+                      data-testid="membership-blood-group-section"
+                      className="rounded-2xl border border-red-200/80 bg-gradient-to-br from-red-50/55 via-white to-orange-50/35 p-4 space-y-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="flex items-center gap-2 text-xs font-extrabold text-slate-900">
+                          <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-red-100 text-red-700">
+                            <Droplets className="w-3.5 h-3.5" />
+                          </span>
+                          <span>
+                            {tr(
+                              'Blood Group * (Front of Card)',
+                              'रक्तगट * (ओळखपत्राच्या पुढील बाजूस)',
+                              'रक्त समूह * (कार्ड के सामने)'
+                            )}
+                          </span>
+                        </label>
+                        <span className="text-[11px] font-semibold text-red-800/80">
+                          {tr(
+                            'Printed on card · Emergency readiness',
+                            'ओळखपत्रावर छापले जाते · आपत्कालीन मदतीसाठी',
+                            'कार्ड पर छपता है · आपातकालीन सहायता हेतु'
+                          )}
+                        </span>
+                      </div>
+
+                      <div
+                        role="radiogroup"
+                        aria-label={tr('Blood Group', 'रक्तगट', 'रक्त समूह')}
+                        data-testid="membership-blood-group-grid"
+                        className="grid grid-cols-4 sm:grid-cols-8 gap-2"
+                      >
+                        {BLOOD_GROUP_OPTIONS.map((opt) => {
+                          const selected = draft.bloodGroup === opt.value;
+                          return (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              role="radio"
+                              aria-checked={selected}
+                              data-testid={`blood-group-btn-${opt.value}`}
+                              onFocus={() => handleFieldFocus('bloodGroup')}
+                              onClick={() => {
+                                handleFieldFocus('bloodGroup');
+                                setDraft((p) => ({
+                                  ...p,
+                                  bloodGroup: opt.value as BloodGroupCode
+                                }));
+                                setFormErrors((er) => ({ ...er, bloodGroup: undefined }));
+                              }}
+                              className={`cursor-pointer rounded-xl border py-2.5 px-2 text-sm font-extrabold tracking-wide transition-all ${
+                                selected
+                                  ? 'border-red-600 bg-red-600 text-white shadow-sm ring-2 ring-red-500/25'
+                                  : 'border-slate-300 bg-white text-slate-800 hover:border-red-400 hover:bg-red-50/70'
+                              }`}
+                            >
+                              {opt.value}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {formErrors.bloodGroup && (
+                        <p
+                          data-testid="membership-blood-group-error"
+                          className="text-xs font-semibold text-red-600"
+                        >
+                          {formErrors.bloodGroup}
+                        </p>
+                      )}
+                    </div>
+
                     {/* 5, 6, 7, 8, 9, 10: Jurisdiction, Station/Town, Locality, Address, PIN, Verified Municipal Ward */}
                     <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-4">
                       <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#075A39]">
@@ -2205,42 +2282,56 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                       )}
                     </div>
 
-                    {/* 12 & 13: Optional Private Profile Fields (Gender & Mother Tongue) */}
+                    {/* 12 & 13: Required Private Profile Fields (Gender & Mother Tongue) */}
                     <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-4">
                       <div>
                         <p className="text-xs font-extrabold text-slate-800">
                           {tr(
-                            'Optional Community Profile (Private — Never Printed on Card or QR)',
-                            'ऐच्छिक समुदाय माहिती (गोपनीय — ओळखपत्रावर किंवा QR वर छापली जात नाही)',
-                            'वैकल्पिक सामुदायिक विवरण (निजी — कार्ड या QR पर कभी नहीं छपता)'
+                            'Community Profile * (Required · Private — Never Printed on Card or QR)',
+                            'समुदाय माहिती * (आवश्यक · गोपनीय — ओळखपत्रावर किंवा QR वर छापली जात नाही)',
+                            'सामुदायिक विवरण * (आवश्यक · निजी — कार्ड या QR पर कभी नहीं छपता)'
                           )}
                         </p>
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        {/* 12. Gender */}
+                        {/* 12. Gender (Required) */}
                         <div className="space-y-2">
                           <label
                             htmlFor="bjp-gender"
-                            className="block text-xs font-bold text-slate-700"
+                            className="block text-xs font-bold text-slate-800"
                           >
-                            {tr('12. Gender (Optional)', '१२. लिंग (ऐच्छिक)', '12. लिंग (वैकल्पिक)')}
+                            {tr('12. Gender *', '१२. लिंग *', '12. लिंग *')}
                           </label>
                           <select
                             id="bjp-gender"
+                            data-testid="membership-gender-select"
+                            required
+                            aria-required="true"
+                            aria-invalid={Boolean(formErrors.gender)}
                             value={draft.gender || ''}
-                            onChange={(e) =>
+                            onChange={(e) => {
+                              const nextVal = e.target.value as GenderCode | '';
                               setDraft((p) => ({
                                 ...p,
-                                gender: e.target.value as GenderCode | '',
+                                gender: nextVal,
                                 genderSelfDescribe:
-                                  e.target.value === 'self_describe' ? p.genderSelfDescribe : ''
-                              }))
-                            }
-                            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF6B00]/40 focus:border-[#FF6B00]"
+                                  nextVal === 'self_describe' ? p.genderSelfDescribe : ''
+                              }));
+                              if (formErrors.gender || formErrors.genderSelfDescribe) {
+                                setFormErrors((prev) => ({
+                                  ...prev,
+                                  gender: undefined,
+                                  genderSelfDescribe: undefined
+                                }));
+                              }
+                            }}
+                            className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF6B00]/40 focus:border-[#FF6B00] ${
+                              formErrors.gender ? 'border-red-500 ring-1 ring-red-400/40' : 'border-slate-300'
+                            }`}
                           >
                             <option value="">
-                              {tr('-- Select (Optional) --', '-- निवडा (ऐच्छिक) --', '-- चुनें (वैकल्पिक) --')}
+                              {tr('-- Select Gender --', '-- लिंग निवडा --', '-- लिंग चुनें --')}
                             </option>
                             {GENDER_OPTIONS.map((opt) => (
                               <option key={opt.value} value={opt.value}>
@@ -2249,51 +2340,93 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                             ))}
                           </select>
 
+                          {formErrors.gender && (
+                            <p
+                              data-testid="membership-gender-error"
+                              className="text-xs font-semibold text-red-600"
+                            >
+                              {formErrors.gender}
+                            </p>
+                          )}
+
                           {draft.gender === 'self_describe' && (
-                            <input
-                              type="text"
-                              maxLength={FIELD_LIMITS.selfDescribeMax}
-                              value={draft.genderSelfDescribe || ''}
-                              onChange={(e) =>
-                                setDraft((p) => ({ ...p, genderSelfDescribe: e.target.value }))
-                              }
-                              placeholder={tr(
-                                'Self-describe (max 60 chars)',
-                                'स्वतः नमूद करा (कमाल ६० अक्षरे)',
-                                'स्वयं बताएं (अधिकतम 60 अक्षर)'
+                            <div className="space-y-1">
+                              <input
+                                type="text"
+                                required
+                                aria-required="true"
+                                maxLength={FIELD_LIMITS.selfDescribeMax}
+                                value={draft.genderSelfDescribe || ''}
+                                onChange={(e) => {
+                                  setDraft((p) => ({ ...p, genderSelfDescribe: e.target.value }));
+                                  if (formErrors.genderSelfDescribe) {
+                                    setFormErrors((prev) => ({
+                                      ...prev,
+                                      genderSelfDescribe: undefined
+                                    }));
+                                  }
+                                }}
+                                placeholder={tr(
+                                  'Self-describe * (max 60 chars)',
+                                  'स्वतः नमूद करा * (कमाल ६० अक्षरे)',
+                                  'स्वयं बताएं * (अधिकतम 60 अक्षर)'
+                                )}
+                                className={`w-full rounded-xl border bg-white px-3 py-2 text-xs font-medium text-slate-900 ${
+                                  formErrors.genderSelfDescribe ? 'border-red-500' : 'border-slate-300'
+                                }`}
+                              />
+                              {formErrors.genderSelfDescribe && (
+                                <p className="text-xs font-semibold text-red-600">
+                                  {formErrors.genderSelfDescribe}
+                                </p>
                               )}
-                              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-900"
-                            />
+                            </div>
                           )}
                         </div>
 
-                        {/* 13. Mother Tongue */}
+                        {/* 13. Mother Tongue (Required) */}
                         <div className="space-y-2">
                           <label
                             htmlFor="bjp-mother-tongue"
-                            className="block text-xs font-bold text-slate-700"
+                            className="block text-xs font-bold text-slate-800"
                           >
-                            {tr(
-                              '13. Mother Tongue (Optional)',
-                              '१३. मातृभाषा (ऐच्छिक)',
-                              '13. मातृभाषा (वैकल्पिक)'
-                            )}
+                            {tr('13. Mother Tongue *', '१३. मातृभाषा *', '13. मातृभाषा *')}
                           </label>
                           <select
                             id="bjp-mother-tongue"
+                            data-testid="membership-mother-tongue-select"
+                            required
+                            aria-required="true"
+                            aria-invalid={Boolean(formErrors.motherTongue)}
                             value={draft.motherTongue || ''}
-                            onChange={(e) =>
+                            onChange={(e) => {
+                              const nextVal = e.target.value as MotherTongueCode | '';
                               setDraft((p) => ({
                                 ...p,
-                                motherTongue: e.target.value as MotherTongueCode | '',
+                                motherTongue: nextVal,
                                 motherTongueOther:
-                                  e.target.value === 'other' ? p.motherTongueOther : ''
-                              }))
-                            }
-                            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF6B00]/40 focus:border-[#FF6B00]"
+                                  nextVal === 'other' ? p.motherTongueOther : ''
+                              }));
+                              if (formErrors.motherTongue || formErrors.motherTongueOther) {
+                                setFormErrors((prev) => ({
+                                  ...prev,
+                                  motherTongue: undefined,
+                                  motherTongueOther: undefined
+                                }));
+                              }
+                            }}
+                            className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF6B00]/40 focus:border-[#FF6B00] ${
+                              formErrors.motherTongue
+                                ? 'border-red-500 ring-1 ring-red-400/40'
+                                : 'border-slate-300'
+                            }`}
                           >
                             <option value="">
-                              {tr('-- Select (Optional) --', '-- निवडा (ऐच्छिक) --', '-- चुनें (वैकल्पिक) --')}
+                              {tr(
+                                '-- Select Mother Tongue --',
+                                '-- मातृभाषा निवडा --',
+                                '-- मातृभाषा चुनें --'
+                              )}
                             </option>
                             {MOTHER_TONGUE_OPTIONS.map((opt) => (
                               <option key={opt.value} value={opt.value}>
@@ -2302,21 +2435,47 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                             ))}
                           </select>
 
+                          {formErrors.motherTongue && (
+                            <p
+                              data-testid="membership-mother-tongue-error"
+                              className="text-xs font-semibold text-red-600"
+                            >
+                              {formErrors.motherTongue}
+                            </p>
+                          )}
+
                           {draft.motherTongue === 'other' && (
-                            <input
-                              type="text"
-                              maxLength={FIELD_LIMITS.motherTongueOtherMax}
-                              value={draft.motherTongueOther || ''}
-                              onChange={(e) =>
-                                setDraft((p) => ({ ...p, motherTongueOther: e.target.value }))
-                              }
-                              placeholder={tr(
-                                'Specify mother tongue (max 60 chars)',
-                                'मातृभाषा नमूद करा (कमाल ६० अक्षरे)',
-                                'मातृभाषा लिखें (अधिकतम 60 अक्षर)'
+                            <div className="space-y-1">
+                              <input
+                                type="text"
+                                required
+                                aria-required="true"
+                                maxLength={FIELD_LIMITS.motherTongueOtherMax}
+                                value={draft.motherTongueOther || ''}
+                                onChange={(e) => {
+                                  setDraft((p) => ({ ...p, motherTongueOther: e.target.value }));
+                                  if (formErrors.motherTongueOther) {
+                                    setFormErrors((prev) => ({
+                                      ...prev,
+                                      motherTongueOther: undefined
+                                    }));
+                                  }
+                                }}
+                                placeholder={tr(
+                                  'Specify mother tongue * (max 60 chars)',
+                                  'मातृभाषा नमूद करा * (कमाल ६० अक्षरे)',
+                                  'मातृभाषा लिखें * (अधिकतम 60 अक्षर)'
+                                )}
+                                className={`w-full rounded-xl border bg-white px-3 py-2 text-xs font-medium text-slate-900 ${
+                                  formErrors.motherTongueOther ? 'border-red-500' : 'border-slate-300'
+                                }`}
+                              />
+                              {formErrors.motherTongueOther && (
+                                <p className="text-xs font-semibold text-red-600">
+                                  {formErrors.motherTongueOther}
+                                </p>
                               )}
-                              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-900"
-                            />
+                            </div>
                           )}
                         </div>
                       </div>

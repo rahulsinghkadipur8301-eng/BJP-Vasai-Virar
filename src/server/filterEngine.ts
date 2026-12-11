@@ -37,6 +37,7 @@ export type OperationalFieldKey =
   | 'primaryEnrollmentSource'
   | 'membershipCode'
   | 'fullName'
+  | 'bloodGroup'
   | 'issuedDate'
   | 'hasReferral'
   | 'eventAttendedId';
@@ -79,6 +80,7 @@ export const OPERATIONAL_FIELDS: ReadonlySet<string> = new Set<OperationalFieldK
   'primaryEnrollmentSource',
   'membershipCode',
   'fullName',
+  'bloodGroup',
   'issuedDate',
   'hasReferral',
   'eventAttendedId'
@@ -491,6 +493,24 @@ function compileOperationalCondition(cond: FilterCondition): SQL | undefined {
       if (op === 'neq') return not(ilike(bvaMemberships.fullName, escapeLikePattern(s)));
       return ilike(bvaMemberships.fullName, `%${escapeLikePattern(s)}%`);
     }
+    case 'bloodGroup': {
+      if (op === 'is_empty') return or(isNull(bvaMemberships.bloodGroup), eq(bvaMemberships.bloodGroup, ''));
+      if (op === 'is_not_empty') return and(isNotNull(bvaMemberships.bloodGroup), ne(bvaMemberships.bloodGroup, ''));
+      if (op === 'in' && Array.isArray(val)) {
+        return inArray(bvaMemberships.bloodGroup, val.map((v) => String(v).trim().toUpperCase()));
+      }
+      if (op === 'not_in' && Array.isArray(val)) {
+        return or(
+          isNull(bvaMemberships.bloodGroup),
+          notInArray(bvaMemberships.bloodGroup, val.map((v) => String(v).trim().toUpperCase()))
+        );
+      }
+      const s = String(val || '').trim().toUpperCase();
+      if (op === 'neq') {
+        return or(isNull(bvaMemberships.bloodGroup), ne(bvaMemberships.bloodGroup, s));
+      }
+      return eq(bvaMemberships.bloodGroup, s);
+    }
     case 'issuedDate': {
       if (op === 'between' && Array.isArray(val) && val.length === 2) {
         return and(
@@ -563,6 +583,7 @@ export interface FilterableMemberSnapshot {
   primaryEnrollmentSource: string;
   issuedAt: Date | string;
   dateOfBirth: string | null;
+  bloodGroup?: string | null;
   gender: string | null;
   motherTongue: string | null;
   attendedEventIds?: ReadonlySet<string>;
@@ -656,7 +677,8 @@ function evaluateConditionOnSnapshot(
     cardLanguage: rec.cardLanguage,
     primaryEnrollmentSource: rec.primaryEnrollmentSource,
     membershipCode: rec.membershipCode,
-    fullName: rec.fullName
+    fullName: rec.fullName,
+    bloodGroup: rec.bloodGroup ?? null
   };
 
   const actual = rawFieldMap[cond.field];

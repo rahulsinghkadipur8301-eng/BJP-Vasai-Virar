@@ -28,8 +28,10 @@ import {
   formatWardCardDisplay,
   isAcceptablePublicOrigin,
   isValidIndianMobileFormat,
+  BLOOD_GROUP_OPTIONS,
   isValidMembershipCode,
   isValidReferralCodeFormat,
+  normalizeBloodGroupCode,
   normalizeMembershipCode,
   normalizeReferralCode,
   parseIsoCalendarDate,
@@ -177,6 +179,7 @@ test('saved card model exposes Station/Town on Front and Confirmed Ward on Back,
       locality: 'Global City, Virar West',
       wardJurisdiction: 'VVCMC',
       residentialWardNumber: 3,
+      bloodGroup: 'AB+',
       cardLanguage: 'mr',
       photoDataUrl: '/api/memberships/photos/00000000-0000-4000-8000-000000000001',
       issuedAt: '2026-04-10T10:00:00.000Z',
@@ -190,6 +193,9 @@ test('saved card model exposes Station/Town on Front and Confirmed Ward on Back,
   assert.equal(publicModel.isIssued, true);
   assert.equal(publicModel.hasPersonalAccess, false);
   assert.equal(publicModel.stationTown, 'VIRAR');
+  assert.equal(publicModel.bloodGroup, 'AB+');
+  assert.equal(publicModel.labels.bloodGroup, 'Blood Group');
+  assert.ok(publicModel.issueDateFormatted.includes('2026'));
   assert.equal(publicModel.wardNumberDisplay, 'Ward No. 3 · VVCMC');
   assert.equal(publicModel.dateOfBirthFormatted, '');
   assert.equal(publicModel.address, '');
@@ -204,6 +210,7 @@ test('saved card model exposes Station/Town on Front and Confirmed Ward on Back,
       locality: 'Global City, Virar West',
       wardJurisdiction: 'VVCMC',
       residentialWardNumber: 3,
+      bloodGroup: 'AB+',
       dateOfBirth: '1989-11-04',
       address: 'B-204, Global City, Virar West',
       cardLanguage: 'mr',
@@ -219,6 +226,8 @@ test('saved card model exposes Station/Town on Front and Confirmed Ward on Back,
   assert.equal(personalModel.isIssued, true);
   assert.equal(personalModel.hasPersonalAccess, true);
   assert.equal(personalModel.stationTown, 'VIRAR');
+  assert.equal(personalModel.bloodGroup, 'AB+');
+  assert.ok(personalModel.issueDateFormatted.includes('2026'));
   assert.equal(personalModel.wardNumberDisplay, 'Ward No. 3 · VVCMC');
   assert.ok(personalModel.dateOfBirthFormatted.includes('1989'));
   assert.equal(personalModel.address, 'B-204, Global City, Virar West');
@@ -247,6 +256,9 @@ test('validation enforces compulsory Station/Town, compulsory Municipal Ward, co
   assert.equal(missingLocationRes.valid, false);
   assert.ok(missingLocationRes.errors.stationTown);
   assert.ok(missingLocationRes.errors.residentialWard);
+  assert.ok(missingLocationRes.errors.bloodGroup);
+  assert.ok(missingLocationRes.errors.gender);
+  assert.ok(missingLocationRes.errors.motherTongue);
   assert.ok(missingLocationRes.errors.consentPublicCard);
 
   const validRes = validateMembershipDraft(
@@ -258,16 +270,45 @@ test('validation enforces compulsory Station/Town, compulsory Municipal Ward, co
       locality: 'Global City',
       pinCode: '401303',
       residentialWardNumber: 3,
+      bloodGroup: 'O+',
       address: 'फ्लॅट क्र. ३०२, बोळींज रोड, विरार पश्चिम, पालघर ४०१३०३',
       cardLanguage: 'mr',
       photoDataUrl: 'data:image/jpeg;base64,AAAA',
       referralCode: 'BVA-7K4M',
+      gender: 'male',
+      motherTongue: 'marathi',
       consentVoluntary: true,
       consentPublicCard: true
     },
     'mr'
   );
   assert.equal(validRes.valid, true);
+});
+
+test('blood group normalization enforces strict 8-group allowlist and localized card labels', () => {
+  assert.equal(BLOOD_GROUP_OPTIONS.length, 8);
+  for (const bg of BLOOD_GROUP_OPTIONS) {
+    assert.equal(normalizeBloodGroupCode(`  ${bg.value.toLowerCase()}  `), bg.value);
+  }
+  assert.equal(normalizeBloodGroupCode('X+'), null);
+  assert.equal(normalizeBloodGroupCode('O positive'), null);
+  assert.equal(normalizeBloodGroupCode(''), null);
+
+  const mrCard = buildMembershipCardModel({
+    draft: { bloodGroup: 'B-' },
+    savedRecord: null,
+    displayLanguage: 'mr'
+  });
+  assert.equal(mrCard.bloodGroup, 'B-');
+  assert.equal(mrCard.labels.bloodGroup, 'रक्तगट');
+
+  const hiCard = buildMembershipCardModel({
+    draft: { bloodGroup: 'AB-' },
+    savedRecord: null,
+    displayLanguage: 'hi'
+  });
+  assert.equal(hiCard.bloodGroup, 'AB-');
+  assert.equal(hiCard.labels.bloodGroup, 'रक्त समूह');
 });
 
 test('public QR URL builder and referral URL parser round-trip both 5-char and legacy codes', () => {

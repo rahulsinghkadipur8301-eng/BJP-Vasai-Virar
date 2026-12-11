@@ -38,7 +38,7 @@ test('BVA 7.0 RBAC enforces least-privilege permissions across all 7 staff roles
   assert.equal(hasPermission('ward_coordinator', 'staff:manage'), false);
 });
 
-test('Registration validation accepts optional Gender & Mother Tongue while NEVER leaking them onto the Membership Card model', () => {
+test('Registration validation requires Gender & Mother Tongue while NEVER leaking them onto the Membership Card model', () => {
   const validDraft = validateMembershipDraft({
     fullName: 'Ramesh Patil',
     stationTown: 'Virar West',
@@ -51,6 +51,7 @@ test('Registration validation accepts optional Gender & Mother Tongue while NEVE
     photoDataUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRg==',
     consentVoluntary: true,
     consentPublicCard: true,
+    bloodGroup: 'B+',
     gender: 'male',
     motherTongue: 'marathi'
   });
@@ -58,7 +59,7 @@ test('Registration validation accepts optional Gender & Mother Tongue while NEVE
   assert.equal(normalizeGenderCode('male'), 'male');
   assert.equal(normalizeMotherTongueCode('marathi'), 'marathi');
 
-  // Self-describe with overly long text or invalid gender validation
+  // Invalid gender and missing mother tongue / blood group MUST fail validation
   const invalidGender = validateMembershipDraft({
     fullName: 'Ramesh Patil',
     stationTown: 'Virar West',
@@ -74,9 +75,11 @@ test('Registration validation accepts optional Gender & Mother Tongue while NEVE
     gender: 'invalid_code_xyz' as unknown as 'male'
   });
   assert.equal(invalidGender.valid, false);
+  assert.ok(invalidGender.errors.bloodGroup);
   assert.ok(invalidGender.errors.gender);
+  assert.ok(invalidGender.errors.motherTongue);
 
-  // Card model strict privacy invariant: gender & motherTongue MUST NEVER exist on MembershipCardModel
+  // Card model strict privacy invariant: bloodGroup is public on card, while gender & motherTongue MUST NEVER exist on MembershipCardModel
   const cardModel = buildMembershipCardModel({
     displayLanguage: 'mr',
     savedRecord: {
@@ -87,6 +90,7 @@ test('Registration validation accepts optional Gender & Mother Tongue while NEVE
       locality: 'Virar West',
       residentialWardNumber: 1,
       wardJurisdiction: 'VVCMC',
+      bloodGroup: 'B+',
       cardLanguage: 'mr',
       photoDataUrl: '/api/memberships/photo/test',
       issuedAt: '2026-05-18T10:00:00.000Z',
@@ -94,6 +98,7 @@ test('Registration validation accepts optional Gender & Mother Tongue while NEVE
       recordStatus: 'active'
     }
   });
+  assert.equal(cardModel.bloodGroup, 'B+');
   const cardJson = JSON.stringify(cardModel);
   assert.equal(cardJson.includes('motherTongue'), false);
   assert.equal(cardJson.includes('gender'), false);

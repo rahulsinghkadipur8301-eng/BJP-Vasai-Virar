@@ -503,16 +503,16 @@ export async function renderMembershipCardSideToCanvas(
     ctx.fillText(locLines[0] || '—', colX, cursorY);
     drawDivider(cursorY + 32);
 
-    // 4. Issue Date
+    // 4. Blood Group (Issue Date remains stored in DB & Admin Panel)
     cursorY += 42;
     ctx.fillStyle = '#9A3412';
     ctx.font = labelFont;
-    ctx.fillText(model.labels.issueDate.toUpperCase(), colX, cursorY);
+    ctx.fillText(model.labels.bloodGroup.toUpperCase(), colX, cursorY);
     cursorY += 20;
 
-    ctx.fillStyle = '#075A39';
-    ctx.font = `800 20px ${devFont}`;
-    ctx.fillText(model.issueDateFormatted || '—', colX, cursorY);
+    ctx.fillStyle = model.bloodGroup ? '#B91C1C' : '#6B7280';
+    ctx.font = `800 22px ${latinFont}`;
+    ctx.fillText(model.bloodGroup || '—', colX, cursorY);
 
     // Right Scannable QR Box
     const qrBoxX = 770;

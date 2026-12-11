@@ -140,6 +140,9 @@ test('MembershipStore enforces atomic idempotency, collision retry, strict BVA-X
       address: 'बी-२०४, ग्लोबल सिटी, विरार पश्चिम, पालघर ४०१३०३',
       cardLanguage: 'mr' as const,
       photoDataUrl: samplePhoto,
+      bloodGroup: 'A+' as const,
+      gender: 'male' as const,
+      motherTongue: 'marathi' as const,
       consentVoluntary: true,
       consentPublicCard: true
     };
@@ -172,6 +175,8 @@ test('MembershipStore enforces atomic idempotency, collision retry, strict BVA-X
     assert.equal(first.record.accessLevel, 'personal');
     assert.equal(first.record.stationTown, 'VIRAR');
     assert.equal(first.record.residentialWardNumber, 3);
+    assert.equal(first.record.bloodGroup, 'A+');
+    assert.ok(first.record.issuedAt);
     assert.equal(first.record.dateOfBirth, '1989-11-04');
     assert.equal(first.record.address, baseInput.address);
     assert.equal(first.record.hasLinkedGoogleAccount, true);
@@ -225,6 +230,8 @@ test('MembershipStore enforces atomic idempotency, collision retry, strict BVA-X
       assert.equal(pub.stationTown, 'VIRAR');
       assert.equal(pub.locality, 'Global City, Virar West');
       assert.equal(pub.residentialWardNumber, 3);
+      assert.equal(pub.bloodGroup, 'A+');
+      assert.ok(pub.issuedAt);
       assert.equal(pub.accessLevel, 'public');
       assert.equal(pub.recordStatus, 'active');
 
@@ -376,6 +383,9 @@ test('MembershipStore enforces strict one active registration per mobile number 
         address: 'Flat 202, Sai Krupa, Virar West 401303',
         cardLanguage: 'mr',
         photoDataUrl: samplePhoto,
+        bloodGroup: 'B+',
+        gender: 'female',
+        motherTongue: 'marathi',
         consentVoluntary: true,
         consentPublicCard: true
       },
@@ -397,6 +407,9 @@ test('MembershipStore enforces strict one active registration per mobile number 
         address: 'Flat 202, Sai Krupa, Virar West 401303',
         cardLanguage: 'en',
         photoDataUrl: samplePhoto,
+        bloodGroup: 'O+',
+        gender: 'male',
+        motherTongue: 'marathi',
         consentVoluntary: true,
         consentPublicCard: true
       },
@@ -423,6 +436,9 @@ test('MembershipStore enforces strict one active registration per mobile number 
         address: 'Flat 202, Sai Krupa, Virar West 401303',
         cardLanguage: 'mr',
         photoDataUrl: samplePhoto,
+        bloodGroup: 'B+',
+        gender: 'female',
+        motherTongue: 'marathi',
         consentVoluntary: true,
         consentPublicCard: true
       },
@@ -448,6 +464,9 @@ test('MembershipStore enforces strict one active registration per mobile number 
         address: '14, Shanti Park, Vasai West 401202',
         cardLanguage: 'en',
         photoDataUrl: samplePhoto,
+        bloodGroup: 'AB+',
+        gender: 'female',
+        motherTongue: 'marathi',
         consentVoluntary: true,
         consentPublicCard: true
       },
@@ -518,6 +537,9 @@ test('legacy records without mobile_number_encrypted auto-backfill on verified l
         address: '101, Legacy Apt, Virar West 401303',
         cardLanguage: 'en',
         photoDataUrl: samplePhoto,
+        bloodGroup: 'O-',
+        gender: 'male',
+        motherTongue: 'marathi',
         consentVoluntary: true,
         consentPublicCard: true
       },
@@ -539,6 +561,9 @@ test('legacy records without mobile_number_encrypted auto-backfill on verified l
         address: '202, Heritage House, Vasai West 401202',
         cardLanguage: 'en',
         photoDataUrl: samplePhoto,
+        bloodGroup: 'A-',
+        gender: 'male',
+        motherTongue: 'hindi',
         consentVoluntary: true,
         consentPublicCard: true
       },

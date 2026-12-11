@@ -22,12 +22,29 @@ export interface HeroPillarCopy {
   body: LocalizedText;
 }
 
+export interface HeroTrioSlide {
+  id: string;
+  webp: string;
+  fallback: string;
+  alt: LocalizedText;
+  captionDesktop: LocalizedText;
+  captionMobile: LocalizedText;
+}
+
+export const HERO_TRIO_ROTATION_MS = 2500;
+
+export function getNextHeroTrioIndex(currentIndex: number, totalSlides: number): number {
+  if (totalSlides <= 0) return 0;
+  return ((currentIndex + 1) % totalSlides + totalSlides) % totalSlides;
+}
+
 export interface HeroCopySpec {
   eyebrow: LocalizedText;
   headline: LocalizedText;
   proposedIdentityLine: LocalizedText;
   subtitle: LocalizedText;
   heroTrioImage: string;
+  heroTrioSlides: readonly HeroTrioSlide[];
   heroTrioAlt: LocalizedText;
   palgharMapImage: string;
   sabkaSaath: HeroPillarCopy;
@@ -63,6 +80,68 @@ export const HERO_COPY: HeroCopySpec = {
     hi: 'वसई, विरार, नालासोपारा और पालघर जिले के जनप्रतिनिधि, जनसंपर्क कार्यालय, चुनावी अभिलेख और प्रलेखित विकास कार्य।'
   },
   heroTrioImage: '/images/artwork/homepage_hero_trio.png',
+  heroTrioSlides: [
+    {
+      id: 'trio-classic',
+      webp: '/images/artwork/homepage_hero_trio.webp',
+      fallback: '/images/artwork/homepage_hero_trio.png',
+      alt: {
+        mr: 'खासदार डॉ. हेमंत विष्णू सावरा, आमदार राजन बाळकृष्ण नाईक आणि आमदार स्नेहा दुबे पंडित — भाजप वसई–विरार व पालघर नेतृत्व',
+        en: 'MP Dr. Hemant Vishnu Savara, MLA Rajan Balkrishna Naik, and MLA Sneha Dube Pandit — BJP Vasai–Virar & Palghar Leadership',
+        hi: 'सांसद डॉ. हेमंत विष्णु सावरा, विधायक राजन बालकृष्ण नाईक और विधायक स्नेहा दुबे पंडित — भाजपा वसई–विरार एवं पालघर नेतृत्व'
+      },
+      captionDesktop: {
+        mr: 'खा. डॉ. हेमंत विष्णू सावरा (पालघर) · आ. राजन बाळकृष्ण नाईक (नालासोपारा) · आ. स्नेहा दुबे पंडित (वसई)',
+        en: 'MP Dr. Hemant Vishnu Savara (Palghar) · MLA Rajan Balkrishna Naik (Nalasopara) · MLA Sneha Dube Pandit (Vasai)',
+        hi: 'सांसद डॉ. हेमंत विष्णु सावरा (पालघर) · वि. राजन बालकृष्ण नाईक (नालासोपारा) · वि. स्नेहा दुबे पंडित (वसई)'
+      },
+      captionMobile: {
+        mr: 'खा. डॉ. हेमंत विष्णू सावरा · आ. राजन बाळकृष्ण नाईक · आ. स्नेहा दुबे पंडित',
+        en: 'MP Dr. Hemant Vishnu Savara · MLA Rajan Balkrishna Naik · MLA Sneha Dube Pandit',
+        hi: 'सांसद डॉ. हेमंत विष्णु सावरा · वि. राजन बालकृष्ण नाईक · वि. स्नेहा दुबे पंडित'
+      }
+    },
+    {
+      id: 'trio-festive',
+      webp: '/images/artwork/homepage_hero_trio_festive.webp',
+      fallback: '/images/artwork/homepage_hero_trio_festive.png',
+      alt: {
+        mr: 'खासदार डॉ. हेमंत विष्णू सावरा, आमदार स्नेहा दुबे पंडित आणि आमदार राजन बाळकृष्ण नाईक — भाजप वसई–विरार व पालघर नेतृत्व',
+        en: 'MP Dr. Hemant Vishnu Savara, MLA Sneha Dube Pandit, and MLA Rajan Balkrishna Naik — BJP Vasai–Virar & Palghar Leadership',
+        hi: 'सांसद डॉ. हेमंत विष्णु सावरा, विधायक स्नेहा दुबे पंडित और विधायक राजन बालकृष्ण नाईक — भाजपा वसई–विरार एवं पालघर नेतृत्व'
+      },
+      captionDesktop: {
+        mr: 'खा. डॉ. हेमंत विष्णू सावरा (पालघर) · आ. स्नेहा दुबे पंडित (वसई) · आ. राजन बाळकृष्ण नाईक (नालासोपारा)',
+        en: 'MP Dr. Hemant Vishnu Savara (Palghar) · MLA Sneha Dube Pandit (Vasai) · MLA Rajan Balkrishna Naik (Nalasopara)',
+        hi: 'सांसद डॉ. हेमंत विष्णु सावरा (पालघर) · वि. स्नेहा दुबे पंडित (वसई) · वि. राजन बालकृष्ण नाईक (नालासोपारा)'
+      },
+      captionMobile: {
+        mr: 'खा. डॉ. हेमंत विष्णू सावरा · आ. स्नेहा दुबे पंडित · आ. राजन बाळकृष्ण नाईक',
+        en: 'MP Dr. Hemant Vishnu Savara · MLA Sneha Dube Pandit · MLA Rajan Balkrishna Naik',
+        hi: 'सांसद डॉ. हेमंत विष्णु सावरा · वि. स्नेहा दुबे पंडित · वि. राजन बालकृष्ण नाईक'
+      }
+    },
+    {
+      id: 'trio-lotus-scarves',
+      webp: '/images/artwork/homepage_hero_trio_lotus_scarves.webp',
+      fallback: '/images/artwork/homepage_hero_trio_lotus_scarves.png',
+      alt: {
+        mr: 'आमदार राजन बाळकृष्ण नाईक, खासदार डॉ. हेमंत विष्णू सावरा आणि आमदार स्नेहा दुबे पंडित — भाजप वसई–विरार व पालघर नेतृत्व',
+        en: 'MLA Rajan Balkrishna Naik, MP Dr. Hemant Vishnu Savara, and MLA Sneha Dube Pandit — BJP Vasai–Virar & Palghar Leadership',
+        hi: 'विधायक राजन बालकृष्ण नाईक, सांसद डॉ. हेमंत विष्णु सावरा और विधायक स्नेहा दुबे पंडित — भाजपा वसई–विरार एवं पालघर नेतृत्व'
+      },
+      captionDesktop: {
+        mr: 'आ. राजन बाळकृष्ण नाईक (नालासोपारा) · खा. डॉ. हेमंत विष्णू सावरा (पालघर) · आ. स्नेहा दुबे पंडित (वसई)',
+        en: 'MLA Rajan Balkrishna Naik (Nalasopara) · MP Dr. Hemant Vishnu Savara (Palghar) · MLA Sneha Dube Pandit (Vasai)',
+        hi: 'वि. राजन बालकृष्ण नाईक (नालासोपारा) · सांसद डॉ. हेमंत विष्णु सावरा (पालघर) · वि. स्नेहा दुबे पंडित (वसई)'
+      },
+      captionMobile: {
+        mr: 'आ. राजन बाळकृष्ण नाईक · खा. डॉ. हेमंत विष्णू सावरा · आ. स्नेहा दुबे पंडित',
+        en: 'MLA Rajan Balkrishna Naik · MP Dr. Hemant Vishnu Savara · MLA Sneha Dube Pandit',
+        hi: 'वि. राजन बालकृष्ण नाईक · सांसद डॉ. हेमंत विष्णु सावरा · वि. स्नेहा दुबे पंडित'
+      }
+    }
+  ],
   heroTrioAlt: {
     mr: 'खासदार डॉ. हेमंत विष्णू सावरा, आमदार राजन बाळकृष्ण नाईक आणि आमदार स्नेहा दुबे पंडित — भाजप वसई–विरार व पालघर नेतृत्व',
     en: 'MP Dr. Hemant Vishnu Savara, MLA Rajan Balkrishna Naik, and MLA Sneha Dube Pandit — BJP Vasai–Virar & Palghar Leadership',

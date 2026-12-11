@@ -686,12 +686,27 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
           </div>
         </div>
 
-        <div data-testid="card-front-issuedate" style={{ padding: '2px 8px' }}>
+        <div
+          data-testid="card-front-bloodgroup"
+          style={{
+            padding: '2px 8px',
+            ...focusRingStyle('bloodGroup')
+          }}
+        >
           <div style={{ color: '#9A3412', fontSize: 15, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-            {model.labels.issueDate}
+            {model.labels.bloodGroup}
           </div>
-          <div style={{ color: '#075A39', fontSize: 20, fontWeight: 800, marginTop: 1 }}>
-            {model.issueDateFormatted || '—'}
+          <div
+            style={{
+              color: model.bloodGroup ? '#B91C1C' : '#6B7280',
+              fontFamily: "'Inter', 'Mukta', sans-serif",
+              fontSize: 22,
+              fontWeight: 800,
+              letterSpacing: '0.03em',
+              marginTop: 1
+            }}
+          >
+            {model.bloodGroup || '—'}
           </div>
         </div>
       </div>

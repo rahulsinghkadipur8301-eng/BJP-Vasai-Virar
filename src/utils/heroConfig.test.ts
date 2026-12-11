@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   HERO_COPY,
+  HERO_TRIO_ROTATION_MS,
   getHeroEntranceTotalSeconds,
-  getLocalizedHeroText
+  getLocalizedHeroText,
+  getNextHeroTrioIndex
 } from './heroConfig.ts';
 
 test('Hero config defines Sabka Saath, Sabka Vikas, trio hero visual, and 3 primary leaders in Phase 5 order', () => {
@@ -23,6 +25,33 @@ test('Hero config defines Sabka Saath, Sabka Vikas, trio hero visual, and 3 prim
   assert.equal(HERO_COPY.leaders[0].image, '/images/leaders/hemant_savara.png');
   assert.equal(HERO_COPY.leaders[1].image, '/images/leaders/rajan_naik.png');
   assert.equal(HERO_COPY.leaders[2].image, '/images/leaders/sneha_dube_pandit.png');
+});
+
+test('Hero trio slideshow includes all 3 portraits and rotates every 2.5 seconds cleanly with matching Left-to-Right captions', () => {
+  assert.equal(HERO_TRIO_ROTATION_MS, 2500);
+  assert.equal(HERO_COPY.heroTrioSlides.length, 3);
+  assert.deepEqual(
+    HERO_COPY.heroTrioSlides.map((s) => s.webp),
+    [
+      '/images/artwork/homepage_hero_trio.webp',
+      '/images/artwork/homepage_hero_trio_festive.webp',
+      '/images/artwork/homepage_hero_trio_lotus_scarves.webp'
+    ]
+  );
+  // Slide 0: Hemant left, Rajan center, Sneha right
+  assert.ok(HERO_COPY.heroTrioSlides[0].captionDesktop.en.startsWith('MP Dr. Hemant Vishnu Savara'));
+  assert.ok(HERO_COPY.heroTrioSlides[0].captionDesktop.en.includes('· MLA Rajan Balkrishna Naik (Nalasopara) ·'));
+  // Slide 1: Hemant left, Sneha center, Rajan right
+  assert.ok(HERO_COPY.heroTrioSlides[1].captionDesktop.en.startsWith('MP Dr. Hemant Vishnu Savara'));
+  assert.ok(HERO_COPY.heroTrioSlides[1].captionDesktop.en.includes('· MLA Sneha Dube Pandit (Vasai) ·'));
+  // Slide 2: Rajan left, Hemant center, Sneha right
+  assert.ok(HERO_COPY.heroTrioSlides[2].captionDesktop.en.startsWith('MLA Rajan Balkrishna Naik'));
+  assert.ok(HERO_COPY.heroTrioSlides[2].captionDesktop.en.includes('· MP Dr. Hemant Vishnu Savara (Palghar) ·'));
+
+  assert.equal(getNextHeroTrioIndex(0, 3), 1);
+  assert.equal(getNextHeroTrioIndex(1, 3), 2);
+  assert.equal(getNextHeroTrioIndex(2, 3), 0);
+  assert.equal(getNextHeroTrioIndex(0, 0), 0);
 });
 
 test('Hero copy is localized across Marathi, English, and Hindi', () => {

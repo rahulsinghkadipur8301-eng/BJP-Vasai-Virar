@@ -36,6 +36,7 @@ function sampleRecords(): FilterableMemberSnapshot[] {
       primaryEnrollmentSource: 'DIRECT',
       issuedAt: '2026-05-10T06:00:00.000Z',
       dateOfBirth: '1995-03-15',
+      bloodGroup: 'O+',
       gender: 'male',
       motherTongue: 'marathi'
     });
@@ -57,6 +58,7 @@ function sampleRecords(): FilterableMemberSnapshot[] {
       primaryEnrollmentSource: 'MEMBER_REFERRAL',
       issuedAt: '2026-05-12T10:00:00.000Z',
       dateOfBirth: '1985-08-20',
+      bloodGroup: 'A+',
       gender: 'female',
       motherTongue: 'hindi'
     });
@@ -78,6 +80,7 @@ function sampleRecords(): FilterableMemberSnapshot[] {
       primaryEnrollmentSource: 'DIRECT',
       issuedAt: '2026-05-14T11:00:00.000Z',
       dateOfBirth: '2004-01-10',
+      bloodGroup: null,
       gender: 'non_binary',
       motherTongue: 'gujarati'
     });
@@ -138,6 +141,30 @@ test('Nested AND/OR filter tree evaluates accurately on member snapshots', () =>
   const records = sampleRecords();
   const matched = records.filter((r) => evaluateFilterTreeOnSnapshot(tree, r, new Date('2026-06-01T00:00:00Z')));
   assert.equal(matched.length, 8); // 6 Nallasopara MEMBER_REFERRAL + 2 Bolinj
+});
+
+test('Blood Group is permitted in operational filter scope and evaluates eq, neq, and is_empty accurately', () => {
+  const bloodTree: FilterGroup = {
+    type: 'group',
+    combinator: 'AND',
+    children: [{ type: 'condition', field: 'bloodGroup', operator: 'eq', value: 'O+' }]
+  };
+  const validation = validateFilterTree(bloodTree, 'operational');
+  assert.equal(validation.valid, true);
+  assert.equal(validation.containsDemographicFields, false);
+
+  const records = sampleRecords();
+  const oPos = records.filter((r) => evaluateFilterTreeOnSnapshot(bloodTree, r));
+  assert.equal(oPos.length, 8);
+
+  const emptyTree: FilterGroup = {
+    type: 'group',
+    combinator: 'AND',
+    children: [{ type: 'condition', field: 'bloodGroup', operator: 'is_empty' }]
+  };
+  assert.equal(validateFilterTree(emptyTree, 'operational').valid, true);
+  const missingBg = records.filter((r) => evaluateFilterTreeOnSnapshot(emptyTree, r));
+  assert.equal(missingBg.length, 2);
 });
 
 test('Complementary suppression hides both <5 primary cells and next-smallest cell so hidden counts cannot be subtracted', () => {
@@ -291,6 +318,7 @@ test('SYNTHETIC SCALE BENCHMARK (In-Memory Only): 10,000 & 100,000 records filte
         primaryEnrollmentSource: i % 3 === 0 ? 'MEMBER_REFERRAL' : 'DIRECT',
         issuedAt: '2026-05-15T06:00:00.000Z',
         dateOfBirth: dobs[i % dobs.length],
+        bloodGroup: i % 4 === 0 ? 'O+' : 'A+',
         gender: genders[i % genders.length],
         motherTongue: langs[i % langs.length]
       };

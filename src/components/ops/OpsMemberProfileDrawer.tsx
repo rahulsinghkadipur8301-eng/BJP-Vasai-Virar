@@ -17,6 +17,8 @@ import {
   X
 } from 'lucide-react';
 import {
+  BLOOD_GROUP_OPTIONS,
+  BloodGroupCode,
   CardLanguage,
   CardSide,
   GENDER_OPTIONS,
@@ -50,6 +52,8 @@ interface MemberProfileResponse {
     mobileLast4: string;
     dateOfBirth: string;
     age: number | null;
+    bloodGroup: string | null;
+    bloodGroupDisplay?: string;
     gender: string | null;
     genderSelfDescribe: string | null;
     genderDisplay: string;
@@ -215,6 +219,7 @@ export const OpsMemberProfileDrawer: React.FC<OpsMemberProfileDrawerProps> = ({
   const [editForm, setEditForm] = useState({
     fullName: '',
     dateOfBirth: '',
+    bloodGroup: '',
     mobile: '',
     gender: '',
     genderSelfDescribe: '',
@@ -305,6 +310,7 @@ export const OpsMemberProfileDrawer: React.FC<OpsMemberProfileDrawerProps> = ({
     setEditForm({
       fullName: p.fullName,
       dateOfBirth: p.piiAuthorized ? p.dateOfBirth : '',
+      bloodGroup: p.bloodGroup || '',
       mobile: '',
       gender: p.gender || '',
       genderSelfDescribe: p.genderSelfDescribe || '',
@@ -358,6 +364,7 @@ export const OpsMemberProfileDrawer: React.FC<OpsMemberProfileDrawerProps> = ({
       expectedRecordVersion: profile.personal.recordVersion,
       reason: editForm.reason.trim(),
       fullName: editForm.fullName,
+      bloodGroup: editForm.bloodGroup || null,
       pinCode: editForm.pinCode,
       locality: editForm.locality,
       stationTown: editForm.stationTown,
@@ -449,6 +456,7 @@ export const OpsMemberProfileDrawer: React.FC<OpsMemberProfileDrawerProps> = ({
     const baseRecord = {
       membershipCode: p.membershipCode,
       fullName: p.fullName,
+      bloodGroup: (p.bloodGroup as BloodGroupCode | null) ?? null,
       locality: p.locality,
       stationTown: p.stationTown || p.locality,
       residentialWardNumber: p.residentialWardNumber,
@@ -712,6 +720,18 @@ export const OpsMemberProfileDrawer: React.FC<OpsMemberProfileDrawerProps> = ({
                         <p className="font-semibold text-slate-800 tabular-nums">
                           {profile.personal.dateOfBirth}
                           {profile.personal.age !== null ? ` (${profile.personal.age} yrs)` : ''}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] font-bold uppercase text-slate-400">Blood Group (On Card Front)</p>
+                        <p className="mt-0.5">
+                          {profile.personal.bloodGroup ? (
+                            <span className="inline-block px-2 py-0.5 rounded bg-red-50 text-red-700 border border-red-200 font-extrabold text-xs">
+                              {profile.personal.bloodGroup}
+                            </span>
+                          ) : (
+                            <span className="font-semibold text-slate-500">Not provided</span>
+                          )}
                         </p>
                       </div>
                       <div>
@@ -1166,6 +1186,22 @@ export const OpsMemberProfileDrawer: React.FC<OpsMemberProfileDrawerProps> = ({
                   onChange={(e) => setEditForm((f) => ({ ...f, dateOfBirth: e.target.value }))}
                   className="w-full h-9 px-2.5 rounded-lg border border-slate-300"
                 />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-600 mb-1">Blood Group (Front of Card)</label>
+                <select
+                  value={editForm.bloodGroup}
+                  onChange={(e) => setEditForm((f) => ({ ...f, bloodGroup: e.target.value }))}
+                  className="w-full h-9 px-2.5 rounded-lg border border-slate-300 bg-white font-semibold"
+                >
+                  <option value="">Not provided</option>
+                  {BLOOD_GROUP_OPTIONS.map((b) => (
+                    <option key={b.value} value={b.value}>
+                      {b.en}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div>

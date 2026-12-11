@@ -23,6 +23,9 @@ const SAMPLE_DRAFT = {
   photoDataUrl: SAMPLE_PNG_DATA_URL,
   consentVoluntary: true,
   consentPublicCard: true,
+  bloodGroup: 'O+' as const,
+  gender: 'male' as const,
+  motherTongue: 'marathi' as const,
   wardJurisdiction: 'VVCMC',
   residentialWardId: 'vvcmc-w1',
   residentialWardNumber: 1
@@ -43,6 +46,7 @@ test('EphemeralMembershipStore supports full register -> public lookup -> mobile
     assert.equal(created.created, true);
     assert.match(created.record.membershipCode, /^BJPVV-[0-9A-Z]{5}$/);
     assert.equal(created.record.cardLanguage, 'en');
+    assert.equal(created.record.bloodGroup, 'O+');
     assert.equal(created.record.accessLevel, 'personal');
 
     // Duplicate mobile is rejected with 409
@@ -66,6 +70,7 @@ test('EphemeralMembershipStore supports full register -> public lookup -> mobile
     assert.equal(publicLookup.found, true);
     if (!publicLookup.found) return;
     assert.equal(publicLookup.record.accessLevel, 'public');
+    assert.equal(publicLookup.record.bloodGroup, 'O+');
     assert.equal('dateOfBirth' in publicLookup.record, false);
     assert.equal('address' in publicLookup.record, false);
 
@@ -97,6 +102,7 @@ test('EphemeralMembershipStore supports full register -> public lookup -> mobile
     assert.equal(unlocked.ok, true);
     if (unlocked.ok) {
       assert.equal(unlocked.record.dateOfBirth, '1994-05-12');
+      assert.equal(unlocked.record.bloodGroup, 'O+');
       assert.match(unlocked.personalAccessToken, /^bva_pat_/);
     }
 

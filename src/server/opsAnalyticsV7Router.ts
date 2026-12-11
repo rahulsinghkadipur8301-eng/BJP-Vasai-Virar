@@ -308,6 +308,7 @@ export function createOpsAnalyticsV7Router(deps: OpsV7Dependencies): express.Rou
               primaryEnrollmentSource: bvaMemberships.primaryEnrollmentSource,
               issuedAt: bvaMemberships.issuedAt,
               dateOfBirth: bvaMemberships.dateOfBirth,
+              bloodGroup: bvaMemberships.bloodGroup,
               gender: bvaMemberships.gender,
               motherTongue: bvaMemberships.motherTongue
             })
@@ -328,6 +329,7 @@ export function createOpsAnalyticsV7Router(deps: OpsV7Dependencies): express.Rou
               primaryEnrollmentSource: bvaMemberships.primaryEnrollmentSource,
               issuedAt: bvaMemberships.issuedAt,
               dateOfBirth: bvaMemberships.dateOfBirth,
+              bloodGroup: bvaMemberships.bloodGroup,
               gender: bvaMemberships.gender,
               motherTongue: bvaMemberships.motherTongue
             })
@@ -365,6 +367,7 @@ export function createOpsAnalyticsV7Router(deps: OpsV7Dependencies): express.Rou
       primaryEnrollmentSource: m.primaryEnrollmentSource,
       issuedAt: m.issuedAt,
       dateOfBirth: m.dateOfBirth,
+      bloodGroup: m.bloodGroup,
       gender: m.gender,
       motherTongue: m.motherTongue,
       attendedEventIds: attendanceMap.get(m.membershipCode)

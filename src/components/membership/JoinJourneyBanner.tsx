@@ -1,8 +1,9 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, X } from 'lucide-react';
 import { Lang, t } from '../../data/dossier/types';
 
-export const JOIN_JOURNEY_BANNER_SRC = '/assets/aistudio/Vasai-Virar-BPlus_05305539.png';
+export const JOIN_JOURNEY_BANNER_WEBP_SRC = '/images/artwork/join-journey-banner.webp';
+export const JOIN_JOURNEY_BANNER_SRC = '/images/artwork/join-journey-banner.png';
 
 interface JoinJourneyArtworkProps {
   currentLang: Lang;
@@ -13,8 +14,9 @@ interface JoinJourneyArtworkProps {
 
 /**
  * Renders the "JOIN THE JOURNEY — Join BJP Vasai-Virar" campaign banner
- * with a precision interactive button aligned directly over the artwork's
- * "Join BJP" CTA, plus a generous mobile tap CTA bar on narrow viewports.
+ * from git-tracked /images/artwork/ (WebP with PNG fallback) with a precision
+ * interactive button aligned directly over the artwork's "Join BJP" CTA,
+ * plus a generous mobile tap CTA bar on narrow viewports.
  */
 const JoinJourneyArtwork: React.FC<JoinJourneyArtworkProps> = ({
   currentLang,
@@ -22,6 +24,8 @@ const JoinJourneyArtwork: React.FC<JoinJourneyArtworkProps> = ({
   testIdPrefix,
   priority = false
 }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+
   const joinLabel = t(
     {
       mr: 'भाजपमध्ये सामील व्हा — सदस्यत्व पृष्ठ उघडा',
@@ -52,27 +56,57 @@ const JoinJourneyArtwork: React.FC<JoinJourneyArtworkProps> = ({
   return (
     <div className="w-full bg-[#FAF0DC]">
       <div className="relative w-full aspect-[1864/844] overflow-hidden bg-gradient-to-r from-[#EBD5B3] via-[#F7E7C8] to-[#F5E2BC]">
-        <img
-          src={JOIN_JOURNEY_BANNER_SRC}
-          width={1864}
-          height={844}
-          alt="Join the Journey — Join BJP Vasai-Virar Digital Membership Card"
-          loading={priority ? 'eager' : 'lazy'}
-          decoding="async"
-          referrerPolicy="no-referrer"
-          className="w-full h-full object-cover block select-none"
-        />
+        {!imgFailed ? (
+          <>
+            <picture className="block w-full h-full">
+              <source srcSet={JOIN_JOURNEY_BANNER_WEBP_SRC} type="image/webp" />
+              <img
+                src={JOIN_JOURNEY_BANNER_SRC}
+                width={1864}
+                height={844}
+                alt="Join the Journey — Join BJP Vasai-Virar Digital Membership Card"
+                loading={priority ? 'eager' : 'lazy'}
+                decoding="async"
+                fetchPriority={priority ? 'high' : 'auto'}
+                referrerPolicy="no-referrer"
+                onError={() => setImgFailed(true)}
+                className="w-full h-full object-cover block select-none"
+              />
+            </picture>
 
-        {/* Precision interactive button aligned to the artwork's "Join BJP" orange CTA (54.83%, 63.51%, 10.46% × 7.70%) */}
-        <button
-          type="button"
-          data-testid={`${testIdPrefix}-join-btn`}
-          onClick={onJoin}
-          aria-label={joinLabel}
-          className="absolute left-[54.4%] top-[62.8%] w-[11.4%] h-[9.1%] rounded-[6px] sm:rounded-[8px] cursor-pointer bg-transparent hover:bg-white/15 hover:shadow-[0_0_0_2px_rgba(255,255,255,0.92),0_10px_24px_rgba(234,88,12,0.45)] active:scale-[0.97] transition-[transform,background-color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#EA580C]"
-        >
-          <span className="sr-only">{joinLabel}</span>
-        </button>
+            {/* Precision interactive button aligned to the artwork's "Join BJP" orange CTA (54.83%, 63.51%, 10.46% × 7.70%) */}
+            <button
+              type="button"
+              data-testid={`${testIdPrefix}-join-btn`}
+              onClick={onJoin}
+              aria-label={joinLabel}
+              className="absolute left-[54.4%] top-[62.8%] w-[11.4%] h-[9.1%] rounded-[6px] sm:rounded-[8px] cursor-pointer bg-transparent hover:bg-white/15 hover:shadow-[0_0_0_2px_rgba(255,255,255,0.92),0_10px_24px_rgba(234,88,12,0.45)] active:scale-[0.97] transition-[transform,background-color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#EA580C]"
+            >
+              <span className="sr-only">{joinLabel}</span>
+            </button>
+          </>
+        ) : (
+          <div className="w-full h-full flex flex-col items-center justify-center text-center px-6 py-8 bg-gradient-to-br from-[#FFF6E5] via-[#FBE8C5] to-[#F4D9A8]">
+            <p className="text-2xl sm:text-4xl font-black tracking-tight text-[#5C2800]">
+              JOIN THE JOURNEY
+            </p>
+            <p className="mt-1.5 text-lg sm:text-2xl font-extrabold text-[#F06D0A]">
+              Join BJP Vasai–Virar
+            </p>
+            <p className="mt-2 max-w-md text-xs sm:text-sm font-medium text-[#4A2A10]">
+              Help build a cleaner, safer and stronger Vasai–Virar. Become a member of your local BJP team.
+            </p>
+            <button
+              type="button"
+              data-testid={`${testIdPrefix}-join-btn`}
+              onClick={onJoin}
+              className="mt-4 inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#F06D0A] hover:bg-[#D95C00] text-white font-bold text-sm shadow-md cursor-pointer"
+            >
+              <span>{mobileCtaLabel}</span>
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Mobile-only accessible 44px+ CTA bar below the panoramic artwork for effortless thumb tap */}

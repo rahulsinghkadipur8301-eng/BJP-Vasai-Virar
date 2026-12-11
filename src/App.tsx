@@ -13,6 +13,10 @@ import { MobileBottomNav } from './components/MobileBottomNav';
 import { OfflineIndicator } from './components/pwa/OfflineIndicator';
 import { AppErrorBoundary } from './components/common/AppErrorBoundary';
 import { EditorialBackground } from './components/common/EditorialBackground';
+import {
+  JoinJourneyBottomSection,
+  JoinJourneyWelcomeModal
+} from './components/membership/JoinJourneyBanner';
 import { HomeView } from './views/HomeView';
 import { Lang, RouteId } from './data/dossier/types';
 
@@ -123,6 +127,19 @@ export default function App() {
   const [routeHistory, setRouteHistory] = useState<NavigationHistoryEntry[]>([]);
   const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
   const [showBackToTop, setShowBackToTop] = useState(false);
+  const [showWelcomeBanner, setShowWelcomeBanner] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('card') || params.get('noPopup') === '1') return false;
+    if (
+      initialParsed.route === 'ops' ||
+      initialParsed.route === 'event' ||
+      initialParsed.route === 'membership'
+    ) {
+      return false;
+    }
+    return true;
+  });
 
   const mainRef = useRef<HTMLElement | null>(null);
   const routeTransitionKey = buildRouteTransitionKey(navState.route, navState.subTab);
@@ -669,11 +686,29 @@ export default function App() {
           </Suspense>
         </main>
 
+        {navState.route !== 'membership' && (
+          <JoinJourneyBottomSection
+            currentLang={currentLang}
+            onJoinMembership={() => handleNavigate('membership')}
+            hideOnMobile={navState.route === 'home'}
+          />
+        )}
+
         <Footer
           currentLang={currentLang}
           onSelectLang={handleSelectLang}
           onNavigate={handleNavigate}
           hideOnMobile={navState.route === 'home'}
+        />
+
+        <JoinJourneyWelcomeModal
+          open={showWelcomeBanner}
+          currentLang={currentLang}
+          onClose={() => setShowWelcomeBanner(false)}
+          onJoinMembership={() => {
+            setShowWelcomeBanner(false);
+            handleNavigate('membership');
+          }}
         />
 
         <MobileBottomNav

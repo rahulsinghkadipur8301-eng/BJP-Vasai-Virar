@@ -1,12 +1,12 @@
-export type Backdrop3DMode = 'mobile-official-lotus' | 'desktop-petal-lotus';
+export type Backdrop3DMode = 'mobile-official-lotus' | 'desktop-official-lotus';
 
 /**
- * Selects the 3D backdrop geometry mode by viewport width:
- * - Mobile (< 768px): Sculpted two-sided 3D official BJP Lotus logo centered in motion.
- * - Desktop (>= 768px): Sculpted architectural petal lotus alongside the Palghar 3D map.
+ * Selects the 3D backdrop placement mode by viewport width:
+ * Both mobile and desktop render the sculpted two-sided 3D moving official BJP Lotus logo —
+ * centered on mobile (< 768px) and harmoniously framed alongside the Palghar 3D map on desktop (>= 768px).
  */
 export function resolveBackdrop3DMode(viewportWidth: number): Backdrop3DMode {
-  return viewportWidth < 768 ? 'mobile-official-lotus' : 'desktop-petal-lotus';
+  return viewportWidth < 768 ? 'mobile-official-lotus' : 'desktop-official-lotus';
 }
 
 export interface BackdropPlacement {
@@ -27,9 +27,10 @@ export function computeBackdropPlacement(
       scale: compactPhone ? 0.92 : 1.04
     };
   }
+  const wideDesktop = viewportWidth >= 1280;
   return {
-    x: 2.25,
-    y: 0.2,
-    scale: 1.08
+    x: wideDesktop ? 2.45 : 1.95,
+    y: 0.14,
+    scale: wideDesktop ? 1.52 : 1.32
   };
 }

@@ -570,7 +570,13 @@ export default function App() {
 
   return (
     <AppErrorBoundary>
-      <div className="relative min-h-[100dvh] bg-[#FAF8F3] text-[#171D1A] flex flex-col font-sans selection:bg-[#F28B32]/25 selection:text-[#171D1A]">
+      <div
+        className={`relative bg-[#FAF8F3] text-[#171D1A] flex flex-col font-sans selection:bg-[#F28B32]/25 selection:text-[#171D1A] ${
+          navState.route === 'home'
+            ? 'h-[100dvh] overflow-hidden md:h-auto md:min-h-[100dvh] md:overflow-visible'
+            : 'min-h-[100dvh]'
+        }`}
+      >
         {/* Cohesive Full-Page Warm Ivory + Palghar Contour + Software-WebGL-Safe Three.js Backdrop */}
         <EditorialBackground
           prefersReducedMotion={prefersReduced}
@@ -640,7 +646,9 @@ export default function App() {
           ref={mainRef}
           data-route={navState.route}
           className={`relative z-10 flex-1 w-full ${
-            navState.route === 'home' ? 'pb-[62px] md:pb-0' : 'pb-20 md:pb-0'
+            navState.route === 'home'
+              ? 'min-h-0 flex flex-col pb-[calc(62px+env(safe-area-inset-bottom,0px))] md:block md:pb-0'
+              : 'pb-[calc(76px+env(safe-area-inset-bottom,0px))] md:pb-0'
           }`}
         >
           <Suspense

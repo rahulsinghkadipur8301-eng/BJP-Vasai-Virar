@@ -51,7 +51,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ currentLang, onNavigate }) =
   };
 
   return (
-    <div className="relative overflow-x-clip">
+    <div className="relative overflow-x-clip flex-1 min-h-0 flex flex-col md:block">
       {/* ============================================================
           01 · HERO STAGE (4-VIDEO AUTOPLAY MOSAIC + FULL-SCREEN MOBILE / 3-ZONE DESKTOP)
          ============================================================ */}

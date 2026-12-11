@@ -104,25 +104,25 @@ const MORE_DROPDOWN_LINKS: NavItemSpec[] = [
 const NAVBAR_NATIONAL_PORTRAITS = [
   {
     id: 'modi',
-    src: '/images/leaders/modi_ji.png',
+    src: '/images/leaders/nav/modi_ji.webp',
     alt: 'Narendra Modi',
     positionClass: 'object-bottom scale-[1.05] origin-bottom'
   },
   {
     id: 'shah',
-    src: '/images/leaders/amit_shah.png',
+    src: '/images/leaders/nav/amit_shah.webp',
     alt: 'Amit Shah',
     positionClass: 'object-bottom scale-[1.36] origin-bottom'
   },
   {
     id: 'yogi',
-    src: '/images/leaders/yogi_adityanath.png',
+    src: '/images/leaders/nav/yogi_adityanath.webp',
     alt: 'Yogi Adityanath',
     positionClass: 'object-bottom scale-[1.24] origin-bottom'
   },
   {
     id: 'fadnavis',
-    src: '/images/leaders/devendra_fadnavis.png',
+    src: '/images/leaders/nav/devendra_fadnavis.webp',
     alt: 'Devendra Fadnavis',
     positionClass: 'object-bottom scale-[1.18] origin-bottom'
   }

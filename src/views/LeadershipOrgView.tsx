@@ -1,16 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import {
   ArrowRight,
   Building2,
-  MapPin,
-  Phone,
   Users
 } from 'lucide-react';
 import { Lang, RouteId, t } from '../data/dossier/types';
-import {
-  PRINCIPAL_LEADERS,
-  VASAI_VIRAR_DISTRICT_COMMITTEE
-} from '../data/dossier/leadersDossier';
+import { VASAI_VIRAR_DISTRICT_COMMITTEE } from '../data/dossier/leadersDossier';
 import {
   LeaderCard,
   PRIMARY_REGIONAL_LEADERS
@@ -24,27 +19,11 @@ interface LeadershipOrgViewProps {
   onNavigate?: (route: RouteId, subTab?: string) => void;
 }
 
-const PRIMARY_LEADER_IDS = new Set([
-  'hemant-savara',
-  'rajan-naik',
-  'sneha-dube-pandit'
-]);
-
 export const LeadershipOrgView: React.FC<LeadershipOrgViewProps> = ({
   currentLang,
   mode,
-  initialLeaderId,
   onNavigate
 }) => {
-  // Exact 3 primary regional elected leaders per Phase 5 & Phase 6
-  const primaryDossiers = useMemo(
-    () =>
-      ['hemant-savara', 'rajan-naik', 'sneha-dube-pandit']
-        .map((id) => PRINCIPAL_LEADERS.find((l) => l.id === id))
-        .filter((l): l is (typeof PRINCIPAL_LEADERS)[number] => Boolean(l)),
-    []
-  );
-
   // Clean municipal & district office-bearers with real uploaded portraits
   const localOrgBearers = useMemo(
     () => [
@@ -107,22 +86,6 @@ export const LeadershipOrgView: React.FC<LeadershipOrgViewProps> = ({
     ],
     []
   );
-
-  const [selectedLeaderId, setSelectedLeaderId] = useState<string>(() => {
-    if (initialLeaderId && PRIMARY_LEADER_IDS.has(initialLeaderId)) {
-      return initialLeaderId;
-    }
-    return 'hemant-savara';
-  });
-
-  useEffect(() => {
-    if (initialLeaderId && PRIMARY_LEADER_IDS.has(initialLeaderId)) {
-      setSelectedLeaderId(initialLeaderId);
-    }
-  }, [initialLeaderId]);
-
-  const activeLeader =
-    primaryDossiers.find((l) => l.id === selectedLeaderId) || primaryDossiers[0];
 
   return (
     <div className="bva-section">
@@ -194,156 +157,10 @@ export const LeadershipOrgView: React.FC<LeadershipOrgViewProps> = ({
                 leader={leader}
                 currentLang={currentLang}
                 index={idx}
-                onOpenProfile={(id) => {
-                  setSelectedLeaderId(id);
-                  const panel = document.getElementById('leader-detail-panel');
-                  if (panel) {
-                    panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-                  }
-                }}
               />
             ))}
           </div>
         </section>
-
-        {/* Selected Leader Full Profile Panel */}
-        {activeLeader && (
-          <section
-            id="leader-detail-panel"
-            aria-label={t(activeLeader.name, currentLang)}
-            className="bjp-glass-card rounded-3xl p-6 sm:p-8 lg:p-10 space-y-6"
-          >
-            {/* Clean Leader Switcher */}
-            <div className="flex flex-wrap gap-2 pb-5 border-b border-[#E6DFD3]">
-              {primaryDossiers.map((leader) => {
-                const active = leader.id === activeLeader.id;
-                return (
-                  <button
-                    key={leader.id}
-                    type="button"
-                    onClick={() => setSelectedLeaderId(leader.id)}
-                    className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[#126B45] text-[#FFFDF8]'
-                        : 'bg-[#FFFDF8] border border-[#E6DFD3] text-[#3B444B] hover:border-[#126B45]'
-                    }`}
-                  >
-                    {t(leader.name, currentLang)}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-              <div className="lg:col-span-4">
-                <div
-                  className={`aspect-[4/5] rounded-2xl overflow-hidden border border-[#E6DFD3] ${
-                    activeLeader.id === 'hemant-savara'
-                      ? 'bg-gradient-to-b from-[#EFE3D2] via-[#E5D3BC] to-[#D8C1A2]'
-                      : 'bg-gradient-to-b from-[#FAF5EC] to-[#EAE0CE]'
-                  }`}
-                >
-                  {activeLeader.portraitSrc && (
-                    <img
-                      src={
-                        activeLeader.id === 'hemant-savara'
-                          ? '/images/leaders/hemant_savara_portrait.png'
-                          : activeLeader.portraitSrc
-                      }
-                      alt={t(activeLeader.name, currentLang)}
-                      className={`w-full h-full object-contain object-bottom pt-4 px-2 ${
-                        activeLeader.id === 'hemant-savara'
-                          ? 'contrast-[1.03] drop-shadow-[0_10px_18px_rgba(32,22,12,0.18)]'
-                          : ''
-                      }`}
-                    />
-                  )}
-                </div>
-              </div>
-
-              <div className="lg:col-span-8 space-y-5">
-                <div>
-                  <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#B8520A]">
-                    {t(activeLeader.constituency, currentLang)}
-                  </p>
-                  <h2 className="mt-1.5 font-display text-2xl sm:text-3xl font-extrabold text-[#15191D]">
-                    {t(activeLeader.name, currentLang)}
-                  </h2>
-                  <p className="mt-1 text-sm font-semibold text-[#126B45]">
-                    {t(activeLeader.designation, currentLang)}
-                  </p>
-                </div>
-
-                <div className="space-y-3 text-sm sm:text-[15px] text-[#3F4952] leading-relaxed">
-                  {activeLeader.biographyParagraphs.map((para, i) => (
-                    <p key={i}>{t(para, currentLang)}</p>
-                  ))}
-                </div>
-
-                {/* Key Focus Areas */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                  {activeLeader.focusAreas.map((focus, idx) => (
-                    <div
-                      key={idx}
-                      className="p-3.5 rounded-xl bg-[#FAF9F6] border border-[#E6DFD3] text-xs sm:text-[13px] font-medium text-[#1E242B] flex items-start gap-2"
-                    >
-                      <span className="mt-1 w-1.5 h-1.5 rounded-full bg-[#E87722] shrink-0" />
-                      <span>{t(focus, currentLang)}</span>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Public Contact & Electoral Metrics */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                  {activeLeader.verifiedMetrics.map((metric, i) => (
-                    <div
-                      key={i}
-                      className="p-4 rounded-xl bg-[#FFFDF8] border border-[#E6DFD3]"
-                    >
-                      <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#58626B]">
-                        {t(metric.label, currentLang)}
-                      </p>
-                      <p className="mt-1 font-display text-base font-extrabold text-[#15191D]">
-                        {t(metric.value, currentLang)}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-
-                {activeLeader.publicPhone && (
-                  <div className="pt-2 flex flex-wrap items-center gap-3">
-                    <a
-                      href={`tel:${activeLeader.publicPhone.replace(/\s+/g, '')}`}
-                      className="bjp-btn-forest text-xs sm:text-sm"
-                    >
-                      <Phone className="w-4 h-4" aria-hidden="true" />
-                      <span>{activeLeader.publicPhone}</span>
-                    </a>
-                    {onNavigate && (
-                      <button
-                        type="button"
-                        onClick={() => onNavigate('jansampark-karyalay')}
-                        className="bjp-btn-secondary text-xs sm:text-sm"
-                      >
-                        <MapPin className="w-4 h-4 text-[#E87722]" aria-hidden="true" />
-                        <span>
-                          {t(
-                            {
-                              mr: 'जनसंपर्क कार्यालये पहा',
-                              en: 'View Jansampark Offices',
-                              hi: 'जनसंपर्क कार्यालय देखें'
-                            },
-                            currentLang
-                          )}
-                        </span>
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-          </section>
-        )}
 
         {/* Local Municipal & District Leadership */}
         <section aria-labelledby="local-executive-heading" className="space-y-6">

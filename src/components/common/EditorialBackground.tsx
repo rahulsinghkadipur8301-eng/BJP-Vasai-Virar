@@ -18,20 +18,32 @@ export const EditorialBackground: React.FC<EditorialBackgroundProps> = ({
   isHomeRoute = false
 }) => {
   const [isDesktop, setIsDesktop] = useState(false);
+  const [isMdUp, setIsMdUp] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true
+  );
   const { scrollYProgress } = useScroll();
   const mapTranslateY = useTransform(scrollYProgress, [0, 1], ['-3%', '5%']);
   const mapScale = useTransform(scrollYProgress, [0, 0.5, 1], [1.02, 1.06, 1.02]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const mq = window.matchMedia('(min-width: 1024px)');
-    const sync = () => setIsDesktop(mq.matches);
+    const mqLg = window.matchMedia('(min-width: 1024px)');
+    const mqMd = window.matchMedia('(min-width: 768px)');
+    const sync = () => {
+      setIsDesktop(mqLg.matches);
+      setIsMdUp(mqMd.matches);
+    };
     sync();
-    mq.addEventListener('change', sync);
-    return () => mq.removeEventListener('change', sync);
+    mqLg.addEventListener('change', sync);
+    mqMd.addEventListener('change', sync);
+    return () => {
+      mqLg.removeEventListener('change', sync);
+      mqMd.removeEventListener('change', sync);
+    };
   }, []);
 
   const animateParallax = isDesktop && !prefersReducedMotion;
+  const pauseLotusOnMobileHome = isHomeRoute && !isMdUp;
 
   return (
     <div
@@ -48,28 +60,38 @@ export const EditorialBackground: React.FC<EditorialBackgroundProps> = ({
         }}
       />
 
-      {/* Layer 2: Persistent Palghar 3D District Map (Desktop/Tablet md+ at 75% opacity; mobile uses clean 3D moving BJP Lotus logo) */}
+      {/* Layer 2: Persistent Palghar 3D District Map (Desktop/Tablet md+ at 75% opacity alongside 3D moving BJP Lotus) */}
       <motion.div
         style={animateParallax ? { y: mapTranslateY, scale: mapScale } : undefined}
         className="hidden md:flex absolute inset-0 items-center justify-center will-change-transform"
       >
-        <img
-          src="/images/artwork/palghar_3d_map.png"
-          alt=""
-          data-testid="backdrop-palghar-map"
-          loading="eager"
-          decoding="async"
-          className="w-[820px] sm:w-[980px] lg:w-[1160px] max-w-[96vw] max-h-[90vh] h-auto object-contain opacity-75 saturate-[1.04] contrast-[1.02] bjp-map-ambient-float drop-shadow-[0_18px_36px_rgba(21,25,29,0.10)]"
-        />
+        <picture>
+          <source srcSet="/images/artwork/palghar_3d_map.webp" type="image/webp" />
+          <img
+            src="/images/artwork/palghar_3d_map.png"
+            alt=""
+            data-testid="backdrop-palghar-map"
+            loading="eager"
+            decoding="async"
+            className="w-[820px] sm:w-[980px] lg:w-[1160px] max-w-[96vw] max-h-[90vh] h-auto object-contain opacity-75 saturate-[1.04] contrast-[1.02] bjp-map-ambient-float drop-shadow-[0_18px_36px_rgba(21,25,29,0.10)]"
+          />
+        </picture>
       </motion.div>
 
-      {/* Layer 3: Sculpted 3D Motion Backdrop (hidden on mobile homepage where 4 videos run; visible across all other mobile pages & desktop) */}
+      {/* Layer 3: Sculpted 3D Moving Official BJP Lotus Logo (Desktop alongside Palghar map + all mobile subpages; paused/hidden on mobile homepage where 4 videos run) */}
       <div
         data-testid="backdrop-lotus-layer"
         data-mobile-hidden={isHomeRoute ? 'true' : 'false'}
-        className={isHomeRoute ? 'invisible opacity-0 md:visible md:opacity-100 transition-opacity duration-200' : 'visible opacity-100 transition-opacity duration-200'}
+        className={
+          isHomeRoute
+            ? 'invisible opacity-0 md:visible md:opacity-100 transition-opacity duration-200'
+            : 'visible opacity-100 transition-opacity duration-200'
+        }
       >
-        <BjpRegionalBackdrop3D prefersReducedMotion={prefersReducedMotion} />
+        <BjpRegionalBackdrop3D
+          prefersReducedMotion={prefersReducedMotion}
+          paused={pauseLotusOnMobileHome}
+        />
       </div>
 
       {/* Layer 4: Continuous Animated Flow-Type Wave Lines sweeping smoothly across the entire background */}

@@ -242,6 +242,32 @@ async function startServer() {
       return viteReadyPromise;
     };
 
+    // Serve public/videos and public/images with immutable cache + byte-range streaming
+    // so repeated visits and loop seeks are instant even in dev mode.
+    const publicDir = path.resolve(process.cwd(), 'public');
+    app.use(
+      '/videos',
+      express.static(path.join(publicDir, 'videos'), {
+        acceptRanges: true,
+        maxAge: '1y',
+        immutable: true,
+        setHeaders: (res) => {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          res.setHeader('Accept-Ranges', 'bytes');
+        }
+      })
+    );
+    app.use(
+      '/images',
+      express.static(path.join(publicDir, 'images'), {
+        maxAge: '1y',
+        immutable: true,
+        setHeaders: (res) => {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        }
+      })
+    );
+
     app.get('/@vite/client', (_req, res) => {
       res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
       res.setHeader('Cache-Control', 'no-store');
@@ -272,13 +298,24 @@ async function startServer() {
     app.use(
       express.static(distDir, {
         index: false,
+        acceptRanges: true,
         setHeaders: (res, filePath) => {
-          if (filePath.endsWith('sw.js')) {
+          const normalized = filePath.replace(/\\/g, '/');
+          if (normalized.endsWith('sw.js')) {
             res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
             res.setHeader('Service-Worker-Allowed', '/');
-          } else if (filePath.endsWith('manifest.webmanifest')) {
+          } else if (normalized.endsWith('manifest.webmanifest')) {
             res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
             res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+          } else if (
+            normalized.includes('/videos/') ||
+            normalized.includes('/images/') ||
+            normalized.includes('/assets/')
+          ) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+            if (normalized.includes('/videos/')) {
+              res.setHeader('Accept-Ranges', 'bytes');
+            }
           }
         }
       })

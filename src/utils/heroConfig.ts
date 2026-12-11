@@ -64,9 +64,9 @@ export const HERO_COPY: HeroCopySpec = {
   },
   heroTrioImage: '/images/artwork/homepage_hero_trio.png',
   heroTrioAlt: {
-    mr: 'खासदार डॉ. हेमंत विष्णू सावरा, आमदार राजन नाईक आणि आमदार अ‍ॅड. स्नेहा दुबे पंडित — भाजप वसई–विरार व पालघर नेतृत्व',
-    en: 'MP Dr. Hemant Vishnu Savara, MLA Rajan Naik, and MLA Adv. Sneha Dube Pandit — BJP Vasai–Virar & Palghar Leadership',
-    hi: 'सांसद डॉ. हेमंत विष्णु सावरा, विधायक राजन नाईक और विधायक एड. स्नेहा दुबे पंडित — भाजपा वसई–विरार एवं पालघर नेतृत्व'
+    mr: 'खासदार डॉ. हेमंत विष्णू सावरा, आमदार राजन बाळकृष्ण नाईक आणि आमदार स्नेहा दुबे पंडित — भाजप वसई–विरार व पालघर नेतृत्व',
+    en: 'MP Dr. Hemant Vishnu Savara, MLA Rajan Balkrishna Naik, and MLA Sneha Dube Pandit — BJP Vasai–Virar & Palghar Leadership',
+    hi: 'सांसद डॉ. हेमंत विष्णु सावरा, विधायक राजन बालकृष्ण नाईक और विधायक स्नेहा दुबे पंडित — भाजपा वसई–विरार एवं पालघर नेतृत्व'
   },
   palgharMapImage: '/images/artwork/palghar_3d_map.png',
   sabkaSaath: {
@@ -178,9 +178,9 @@ export const HERO_COPY: HeroCopySpec = {
         hi: '132-नालासोपारा विधानसभा'
       },
       name: {
-        mr: 'राजन नाईक',
-        en: 'Rajan Naik',
-        hi: 'राजन नाईक'
+        mr: 'राजन बाळकृष्ण नाईक',
+        en: 'Rajan Balkrishna Naik',
+        hi: 'राजन बालकृष्ण नाईक'
       },
       role: {
         mr: 'आमदार (विधानसभा सदस्य), नालासोपारा',
@@ -217,9 +217,9 @@ export const HERO_COPY: HeroCopySpec = {
         hi: '133-वसई विधानसभा'
       },
       name: {
-        mr: 'अ‍ॅड. स्नेहा दुबे पंडित',
-        en: 'Sneha Dubey-Pandit',
-        hi: 'एड. स्नेहा दुबे पंडित'
+        mr: 'स्नेहा दुबे पंडित',
+        en: 'Sneha Dube Pandit',
+        hi: 'स्नेहा दुबे पंडित'
       },
       role: {
         mr: 'आमदार (विधानसभा सदस्य), वसई',

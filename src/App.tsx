@@ -572,7 +572,10 @@ export default function App() {
     <AppErrorBoundary>
       <div className="relative min-h-[100dvh] bg-[#FAF8F3] text-[#171D1A] flex flex-col font-sans selection:bg-[#F28B32]/25 selection:text-[#171D1A]">
         {/* Cohesive Full-Page Warm Ivory + Palghar Contour + Software-WebGL-Safe Three.js Backdrop */}
-        <EditorialBackground prefersReducedMotion={prefersReduced} />
+        <EditorialBackground
+          prefersReducedMotion={prefersReduced}
+          isHomeRoute={navState.route === 'home'}
+        />
 
         {mapsQuotaExceeded && (
           <div className="bg-amber-50 border-b border-amber-200 text-amber-950 px-4 py-2 text-xs text-center sticky top-0 z-50">
@@ -633,7 +636,13 @@ export default function App() {
           </div>
         )}
 
-        <main ref={mainRef} data-route={navState.route} className="relative z-10 flex-1 w-full pb-20 md:pb-0">
+        <main
+          ref={mainRef}
+          data-route={navState.route}
+          className={`relative z-10 flex-1 w-full ${
+            navState.route === 'home' ? 'pb-[62px] md:pb-0' : 'pb-20 md:pb-0'
+          }`}
+        >
           <Suspense
             fallback={
               <div className="bva-container py-20 flex flex-col items-center justify-center gap-3 text-center">
@@ -656,6 +665,7 @@ export default function App() {
           currentLang={currentLang}
           onSelectLang={handleSelectLang}
           onNavigate={handleNavigate}
+          hideOnMobile={navState.route === 'home'}
         />
 
         <MobileBottomNav

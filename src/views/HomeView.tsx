@@ -7,7 +7,6 @@ import {
   PhoneCall
 } from 'lucide-react';
 import { Hero } from '../components/Hero';
-import { MobileAppHomeView } from '../components/home/MobileAppHomeView';
 import { LeaderCard, PRIMARY_REGIONAL_LEADERS } from '../components/leadership/LeaderCard';
 import { OfficeDirectory } from '../components/offices/OfficeDirectory';
 import { ElectionResultsSection } from '../components/elections/ElectionResultsSection';
@@ -54,7 +53,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ currentLang, onNavigate }) =
   return (
     <div className="relative overflow-x-clip">
       {/* ============================================================
-          01 · HERO STAGE (4-VIDEO AUTOPLAY MOSAIC + 3-ZONE STAGE)
+          01 · HERO STAGE (4-VIDEO AUTOPLAY MOSAIC + FULL-SCREEN MOBILE / 3-ZONE DESKTOP)
          ============================================================ */}
       <Hero
         currentLang={currentLang}
@@ -62,13 +61,10 @@ export const HomeView: React.FC<HomeViewProps> = ({ currentLang, onNavigate }) =
         onScrollToSection={scrollToSection}
       />
 
-      {/* NATIVE MOBILE APP HOME DASHBOARD (< 768px) */}
-      <MobileAppHomeView currentLang={currentLang} onNavigate={onNavigate} />
-
-      {/* DESKTOP & TABLET FULL EDITORIAL HOMEPAGE SECTIONS (md+) */}
+      {/* DESKTOP & TABLET FULL EDITORIAL HOMEPAGE SECTIONS (md+) — Mobile homepage shows Hero only */}
       <div className="hidden md:block">
       {/* ============================================================
-          02 · REGIONAL ELECTED LEADERSHIP (Savara · Naik · Dubey-Pandit)
+          02 · REGIONAL ELECTED LEADERSHIP (Savara · Rajan Balkrishna Naik · Sneha Dube Pandit)
          ============================================================ */}
       <section
         id="home-leadership"

@@ -56,13 +56,13 @@ export const Hero: React.FC<HeroProps> = ({
       id="home-hero"
       data-testid="home-hero"
       aria-label={getLocalizedHeroText(HERO_COPY.headline, currentLang)}
-      className="relative overflow-hidden border-b border-[#E6DFD3]/85"
+      className="relative overflow-hidden md:border-b border-[#E6DFD3]/85"
     >
-      {/* Homepage-Only Full-Bleed 4-Video Muted Autoplay Background Mosaic (85% opacity) */}
+      {/* Homepage-Only Full-Bleed 4-Video Muted Autoplay Background Mosaic on BOTH Mobile & Desktop (85% opacity) */}
       <div
         aria-hidden="true"
         data-testid="hero-bg-video-quad"
-        className="pointer-events-none absolute inset-0 z-0 grid grid-cols-2 grid-rows-2 gap-0 overflow-hidden"
+        className="pointer-events-none grid absolute inset-0 z-0 grid-cols-2 grid-rows-2 gap-0 overflow-hidden"
       >
         {HERO_BACKGROUND_VIDEOS.map((vid) => (
           <div key={vid.id} className="relative w-full h-full overflow-hidden bg-[#EAE2D4]">
@@ -80,7 +80,7 @@ export const Hero: React.FC<HeroProps> = ({
         ))}
       </div>
 
-      {/* Light Warm Scrim keeping 85% Videos Vivid & Foreground Text/Cards Crisp */}
+      {/* Light Warm Scrim keeping 85% Videos Vivid & Foreground Text/Cards Crisp across Mobile & Desktop */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 z-[1]"
@@ -91,11 +91,14 @@ export const Hero: React.FC<HeroProps> = ({
       />
 
       {/* ================================================================
-          MOBILE APP HERO BANNER (< 768px): Compact Above-the-Fold Native Feel
+          MOBILE FULL-SCREEN APP HERO (< 768px): Fits 100% to Mobile Viewport
          ================================================================ */}
-      <div className="md:hidden bva-container relative z-10 pt-3 pb-4 space-y-3">
+      <div
+        data-testid="mobile-fullscreen-hero"
+        className="md:hidden bva-container relative z-10 h-[calc(100dvh-142px)] min-h-[480px] py-2.5 flex flex-col justify-between gap-2 overflow-hidden"
+      >
         <div className="flex flex-col items-center text-center">
-          <div className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#FFFDF8]/88 backdrop-blur-md border border-[#FF9933]/35 text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#B8520A] shadow-xs">
+          <div className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#FFFDF8]/90 border border-[#FF9933]/35 text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#B8520A] shadow-xs">
             {getLocalizedHeroText(HERO_COPY.eyebrow, currentLang)}
           </div>
           <h1 className="sr-only">
@@ -103,13 +106,13 @@ export const Hero: React.FC<HeroProps> = ({
             {getLocalizedHeroText(HERO_COPY.sabkaSaath.headline, currentLang)},{' '}
             {getLocalizedHeroText(HERO_COPY.sabkaVikas.headline, currentLang)}
           </h1>
-          <p className="mt-1 text-[11.5px] font-bold text-[#104E33] bg-[#FFFDF8]/82 backdrop-blur-sm px-2.5 py-0.5 rounded-full">
+          <p className="mt-1 text-[11.5px] font-bold text-[#104E33] bg-[#FFFDF8]/88 px-2.5 py-0.5 rounded-full">
             {getLocalizedHeroText(HERO_COPY.proposedIdentityLine, currentLang)}
           </p>
         </div>
 
         {/* Cleanly Framed Trio Portrait */}
-        <div className="relative w-full max-w-[360px] mx-auto">
+        <div className="relative w-full max-w-[356px] mx-auto flex-1 min-h-0 flex flex-col justify-center">
           <img
             src={HERO_COPY.heroTrioImage}
             alt={getLocalizedHeroText(HERO_COPY.heroTrioAlt, currentLang)}
@@ -117,7 +120,7 @@ export const Hero: React.FC<HeroProps> = ({
             loading="eager"
             decoding="async"
             fetchPriority="high"
-            className="relative z-10 w-full h-auto max-h-[210px] object-contain mx-auto drop-shadow-[0_14px_22px_rgba(21,25,29,0.18)]"
+            className="relative z-10 w-full h-auto max-h-[250px] min-[390px]:max-h-[272px] object-contain mx-auto drop-shadow-[0_14px_22px_rgba(21,25,29,0.22)]"
             style={{
               maskImage:
                 'linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,1) 86%, rgba(0,0,0,0) 100%)',
@@ -125,53 +128,53 @@ export const Hero: React.FC<HeroProps> = ({
                 'linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,1) 86%, rgba(0,0,0,0) 100%)'
             }}
           />
-          <div className="relative z-20 -mt-3 mx-auto px-3 py-1.5 rounded-xl bg-[#FFFDF8]/94 backdrop-blur-md border border-[#E6DFD3] shadow-sm text-center">
-            <p className="text-[10.5px] font-extrabold text-[#15191D] leading-snug">
+          <div className="relative z-20 -mt-2.5 mx-auto w-full px-2.5 py-1.5 rounded-xl bg-[#FFFDF8]/92 border border-[#E6DFD3] shadow-sm text-center">
+            <p className="text-[10px] min-[390px]:text-[10.5px] font-extrabold text-[#15191D] leading-snug">
               {currentLang === 'mr'
-                ? 'खा. डॉ. हेमंत सावरा · आ. राजन नाईक · आ. स्नेहा दुबे पंडित'
+                ? 'खा. डॉ. हेमंत सावरा · आ. राजन बाळकृष्ण नाईक · आ. स्नेहा दुबे पंडित'
                 : currentLang === 'hi'
-                ? 'सांसद डॉ. हेमंत सावरा · वि. राजन नाईक · वि. स्नेहा दुबे पंडित'
-                : 'MP Dr. Hemant Savara · MLA Rajan Naik · MLA Sneha Dubey-Pandit'}
+                ? 'सांसद डॉ. हेमंत सावरा · वि. राजन बालकृष्ण नाईक · वि. स्नेहा दुबे पंडित'
+                : 'MP Dr. Hemant Savara · MLA Rajan Balkrishna Naik · MLA Sneha Dube Pandit'}
             </p>
           </div>
         </div>
 
         {/* Compact Side-by-Side Sabka Saath & Sabka Vikas Pillars */}
-        <div className="grid grid-cols-2 gap-2.5">
-          <div className="rounded-2xl bg-[#FFFDF8]/92 backdrop-blur-md border border-[#E6DFD3] p-3 shadow-xs">
-            <p className="text-[9.5px] font-extrabold uppercase tracking-[0.12em] text-[#126B45]">
+        <div className="grid grid-cols-2 gap-2 shrink-0">
+          <div className="rounded-2xl bg-[#FFFDF8]/88 border border-[#E6DFD3] p-2.5 shadow-xs">
+            <p className="text-[9px] font-extrabold uppercase tracking-[0.11em] text-[#126B45]">
               {getLocalizedHeroText(HERO_COPY.sabkaSaath.eyebrow, currentLang)}
             </p>
-            <h2 className="mt-0.5 font-display text-base font-extrabold text-[#15191D] leading-tight">
+            <h2 className="mt-0.5 font-display text-[15px] font-extrabold text-[#15191D] leading-tight">
               {getLocalizedHeroText(HERO_COPY.sabkaSaath.headline, currentLang)}
             </h2>
-            <div className="mt-1.5 h-[2.5px] w-10 rounded-full bg-gradient-to-r from-[#FF9933] to-[#126B45]" />
-            <p className="mt-1.5 text-[11px] leading-snug text-[#3F4952] line-clamp-3">
+            <div className="mt-1 h-[2.5px] w-9 rounded-full bg-gradient-to-r from-[#FF9933] to-[#126B45]" />
+            <p className="mt-1 text-[10.5px] leading-snug text-[#3F4952] line-clamp-3">
               {getLocalizedHeroText(HERO_COPY.sabkaSaath.body, currentLang)}
             </p>
           </div>
 
-          <div className="rounded-2xl bg-[#FFFDF8]/92 backdrop-blur-md border border-[#E6DFD3] p-3 shadow-xs">
-            <p className="text-[9.5px] font-extrabold uppercase tracking-[0.12em] text-[#B8520A]">
+          <div className="rounded-2xl bg-[#FFFDF8]/88 border border-[#E6DFD3] p-2.5 shadow-xs">
+            <p className="text-[9px] font-extrabold uppercase tracking-[0.11em] text-[#B8520A]">
               {getLocalizedHeroText(HERO_COPY.sabkaVikas.eyebrow, currentLang)}
             </p>
-            <h2 className="mt-0.5 font-display text-base font-extrabold text-[#15191D] leading-tight">
+            <h2 className="mt-0.5 font-display text-[15px] font-extrabold text-[#15191D] leading-tight">
               {getLocalizedHeroText(HERO_COPY.sabkaVikas.headline, currentLang)}
             </h2>
-            <div className="mt-1.5 h-[2.5px] w-10 rounded-full bg-gradient-to-r from-[#126B45] to-[#FF9933]" />
-            <p className="mt-1.5 text-[11px] leading-snug text-[#3F4952] line-clamp-3">
+            <div className="mt-1 h-[2.5px] w-9 rounded-full bg-gradient-to-r from-[#126B45] to-[#FF9933]" />
+            <p className="mt-1 text-[10.5px] leading-snug text-[#3F4952] line-clamp-3">
               {getLocalizedHeroText(HERO_COPY.sabkaVikas.body, currentLang)}
             </p>
           </div>
         </div>
 
         {/* Direct-Page Mobile App Primary Action Buttons */}
-        <div className="grid grid-cols-2 gap-2.5 pt-0.5">
+        <div className="grid grid-cols-2 gap-2 shrink-0 pb-0.5">
           <button
             type="button"
             data-testid="mobile-hero-cta-membership"
             onClick={() => onNavigate('membership')}
-            className="min-h-[44px] px-3 py-2 rounded-2xl bg-gradient-to-r from-[#FF9933] to-[#E87722] text-[#15191D] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98] transition-transform cursor-pointer"
+            className="min-h-[42px] px-3 py-2 rounded-2xl bg-gradient-to-r from-[#FF9933] to-[#E87722] text-[#15191D] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98] transition-transform cursor-pointer"
           >
             <IdCard className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>
@@ -187,7 +190,7 @@ export const Hero: React.FC<HeroProps> = ({
             type="button"
             data-testid="mobile-hero-cta-leadership"
             onClick={() => onNavigate('leadership')}
-            className="min-h-[44px] px-3 py-2 rounded-2xl bg-[#126B45] text-[#FFFDF8] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98] transition-transform cursor-pointer"
+            className="min-h-[42px] px-3 py-2 rounded-2xl bg-[#126B45] text-[#FFFDF8] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shadow-sm active:scale-[0.98] transition-transform cursor-pointer"
           >
             <Users className="w-4 h-4 text-[#FFBE78] shrink-0" aria-hidden="true" />
             <span>
@@ -298,10 +301,10 @@ export const Hero: React.FC<HeroProps> = ({
               <div className="relative z-20 -mt-5 mx-auto max-w-xl px-4 py-2 rounded-2xl bjp-glass-card text-center">
                 <p className="text-xs font-bold tracking-[0.02em] text-[#15191D]">
                   {currentLang === 'mr'
-                    ? 'खा. डॉ. हेमंत विष्णू सावरा (पालघर) · आ. राजन नाईक (नालासोपारा) · आ. अ‍ॅड. स्नेहा दुबे पंडित (वसई)'
+                    ? 'खा. डॉ. हेमंत विष्णू सावरा (पालघर) · आ. राजन बाळकृष्ण नाईक (नालासोपारा) · आ. स्नेहा दुबे पंडित (वसई)'
                     : currentLang === 'hi'
-                    ? 'सांसद डॉ. हेमंत विष्णु सावरा (पालघर) · वि. राजन नाईक (नालासोपारा) · वि. एड. स्नेहा दुबे पंडित (वसई)'
-                    : 'MP Dr. Hemant Savara (Palghar) · MLA Rajan Naik (Nalasopara) · MLA Sneha Dubey-Pandit (Vasai)'}
+                    ? 'सांसद डॉ. हेमंत विष्णु सावरा (पालघर) · वि. राजन बालकृष्ण नाईक (नालासोपारा) · वि. स्नेहा दुबे पंडित (वसई)'
+                    : 'MP Dr. Hemant Savara (Palghar) · MLA Rajan Balkrishna Naik (Nalasopara) · MLA Sneha Dube Pandit (Vasai)'}
                 </p>
               </div>
             </div>

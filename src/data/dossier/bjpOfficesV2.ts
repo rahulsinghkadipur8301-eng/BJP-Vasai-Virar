@@ -145,9 +145,9 @@ export const FEATURED_REPRESENTATIVE_OFFICES: readonly BjpOfficeRecord[] = [
       hi: 'विधायक (MLA), नालासोपारा'
     },
     title: {
-      mr: 'राजन नाईक भाजप जनसंपर्क कार्यालय',
-      en: 'Rajan Naik BJP Jan Sampark Karyalay',
-      hi: 'राजन नाईक भाजपा जनसंपर्क कार्यालय'
+      mr: 'राजन बाळकृष्ण नाईक भाजप जनसंपर्क कार्यालय',
+      en: 'Rajan Balkrishna Naik BJP Jan Sampark Karyalay',
+      hi: 'राजन बालकृष्ण नाईक भाजपा जनसंपर्क कार्यालय'
     },
     address: {
       mr: 'एस.टी. डेपो रोड, लक्ष्मीबेन छेडा नगर, नालासोपारा पश्चिम',
@@ -175,9 +175,9 @@ export const FEATURED_REPRESENTATIVE_OFFICES: readonly BjpOfficeRecord[] = [
       hi: 'वसई विधानसभा (133)'
     },
     representativeName: {
-      mr: 'आमदार अ‍ॅड. स्नेहा दुबे पंडित',
+      mr: 'आमदार स्नेहा दुबे पंडित',
       en: 'Sneha Dube Pandit',
-      hi: 'विधायक एड. स्नेहा दुबे पंडित'
+      hi: 'विधायक स्नेहा दुबे पंडित'
     },
     roleLabel: {
       mr: 'आमदार (MLA), वसई',

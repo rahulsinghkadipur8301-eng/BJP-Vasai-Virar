@@ -7,6 +7,7 @@ interface FooterProps {
   currentLang: Lang;
   onSelectLang?: (lang: Lang) => void;
   onNavigate: (route: RouteId, subTab?: string, originSectionId?: string) => void;
+  hideOnMobile?: boolean;
 }
 
 const OFFICIAL_PORTALS = [
@@ -18,7 +19,12 @@ const OFFICIAL_PORTALS = [
   { label: 'MMRDA Surya Project Portal', url: 'https://mmrda.maharashtra.gov.in/en/node/3366' }
 ] as const;
 
-export const Footer: React.FC<FooterProps> = ({ currentLang, onSelectLang, onNavigate }) => {
+export const Footer: React.FC<FooterProps> = ({
+  currentLang,
+  onSelectLang,
+  onNavigate,
+  hideOnMobile = false
+}) => {
   const navColumns: { label: { mr: string; en: string; hi: string }; route: RouteId; subTab?: string }[] = [
     { label: { mr: 'मुख्यपृष्ठ', en: 'Home', hi: 'मुख्य पृष्ठ' }, route: 'home' },
     { label: { mr: 'आमचे नेतृत्व', en: 'Leadership', hi: 'नेतृत्व' }, route: 'leadership' },
@@ -41,7 +47,9 @@ export const Footer: React.FC<FooterProps> = ({ currentLang, onSelectLang, onNav
   return (
     <footer
       data-testid="site-footer"
-      className="relative z-10 w-full bg-[#15253C] text-[#FAF9F6] pt-14 sm:pt-16 pb-28 md:pb-12 border-t border-[#FF9933]/35"
+      className={`${
+        hideOnMobile ? 'hidden md:block' : 'block'
+      } relative z-10 w-full bg-[#15253C] text-[#FAF9F6] pt-14 sm:pt-16 pb-28 md:pb-12 border-t border-[#FF9933]/35`}
     >
       {/* Saffron · Ivory · BJP Green Top Hairline */}
       <div
@@ -55,8 +63,11 @@ export const Footer: React.FC<FooterProps> = ({ currentLang, onSelectLang, onNav
           {/* Column 1: BJP Regional Identity & Publisher Attribution */}
           <div className="lg:col-span-4 space-y-4">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-white/10 border border-white/15 p-1.5 flex items-center justify-center shrink-0">
-                <BjpEmblem variant="monochrome-light" size={26} />
+              <div
+                data-testid="footer-color-logo"
+                className="w-11 h-11 rounded-xl bg-[#FFFDF8] border border-[#FF9933]/45 p-1.5 shadow-sm flex items-center justify-center shrink-0"
+              >
+                <BjpEmblem variant="navbar" size={32} />
               </div>
               <div>
                 <p className="text-lg font-extrabold text-[#FAF8F3] font-display leading-tight">
@@ -145,10 +156,10 @@ export const Footer: React.FC<FooterProps> = ({ currentLang, onSelectLang, onNav
               <div className="space-y-1">
                 <p className="font-bold text-[#FAF8F3]">
                   {currentLang === 'mr'
-                    ? 'आ. अ‍ॅड. स्नेहा दुबे पंडित कार्यालय'
+                    ? 'आ. स्नेहा दुबे पंडित कार्यालय'
                     : currentLang === 'hi'
                     ? 'विधायक स्नेहा दुबे पंडित कार्यालय'
-                    : 'MLA Adv. Sneha Dube Pandit Office'}
+                    : 'MLA Sneha Dube Pandit Office'}
                 </p>
                 <p className="text-xs leading-relaxed flex items-start gap-1.5 text-[#C2D4CB]">
                   <MapPin className="w-3.5 h-3.5 text-[#C7A36C] shrink-0 mt-0.5" aria-hidden="true" />

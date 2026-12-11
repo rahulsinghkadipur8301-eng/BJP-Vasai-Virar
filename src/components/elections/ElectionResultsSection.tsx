@@ -247,7 +247,10 @@ export const ElectionResultsSection: React.FC<ElectionResultsSectionProps> = ({
                     )}
                   </p>
                   <h4 className="mt-1 font-display text-sm font-extrabold text-[#15191D]">
-                    {t({ mr: 'राजन नाईक (भाजप)', en: 'Rajan Naik (BJP)', hi: 'राजन नाईक (भाजपा)' }, currentLang)}
+                    {t(
+                      { mr: 'राजन बाळकृष्ण नाईक (भाजप)', en: 'Rajan Balkrishna Naik (BJP)', hi: 'राजन बालकृष्ण नाईक (भाजपा)' },
+                      currentLang
+                    )}
                   </h4>
                   <p className="mt-2 font-mono text-lg font-extrabold text-[#126B45] tabular-nums">
                     1,65,113
@@ -288,7 +291,7 @@ export const ElectionResultsSection: React.FC<ElectionResultsSectionProps> = ({
                   </p>
                   <h4 className="mt-1 font-display text-sm font-extrabold text-[#15191D]">
                     {t(
-                      { mr: 'अ‍ॅड. स्नेहा दुबे पंडित (भाजप)', en: 'Adv. Sneha Dubey-Pandit (BJP)', hi: 'एड. स्नेहा दुबे पंडित (भाजपा)' },
+                      { mr: 'स्नेहा दुबे पंडित (भाजप)', en: 'Sneha Dube Pandit (BJP)', hi: 'स्नेहा दुबे पंडित (भाजपा)' },
                       currentLang
                     )}
                   </h4>

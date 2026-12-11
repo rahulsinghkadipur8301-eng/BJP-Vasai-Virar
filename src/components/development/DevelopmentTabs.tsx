@@ -184,9 +184,9 @@ export const CURATED_DEVELOPMENT_ITEMS: readonly CuratedDevelopmentItem[] = [
       hi: 'MMRDA (VVCMC समन्वय के साथ)'
     },
     representativeRole: {
-      mr: 'आमदार राजन नाईक यांनी या प्रमुख जोडमार्गांच्या रुंदीकरण व मजबुतीकरणासाठी MMRDA स्तरावर पाठपुरावा केला.',
-      en: 'MLA Rajan Naik followed up with MMRDA and local authorities for upgrading these arterial highway-to-city corridors.',
-      hi: 'विधायक राजन नाईक ने इन प्रमुख संपर्क मार्गों के सुदृढ़ीकरण हेतु MMRDA स्तर पर अनुवर्तन किया।'
+      mr: 'आमदार राजन बाळकृष्ण नाईक यांनी या प्रमुख जोडमार्गांच्या रुंदीकरण व मजबुतीकरणासाठी MMRDA स्तरावर पाठपुरावा केला.',
+      en: 'MLA Rajan Balkrishna Naik followed up with MMRDA and local authorities for upgrading these arterial highway-to-city corridors.',
+      hi: 'विधायक राजन बालकृष्ण नाईक ने इन प्रमुख संपर्क मार्गों के सुदृढ़ीकरण हेतु MMRDA स्तर पर अनुवर्तन किया।'
     },
     summary: {
       mr: 'डिसेंबर २०२५ मध्ये प्रशासकीय मंजुरीनंतर MMRDA ने VVCMC च्या समन्वयाने पेल्हार–नालासोपारा आणि विरार फाटा–विरार शहर मार्गांची तांत्रिक पाहणी सुरू केली.',
@@ -241,9 +241,9 @@ export const CURATED_DEVELOPMENT_ITEMS: readonly CuratedDevelopmentItem[] = [
       hi: 'MMRDA एवं महाराष्ट्र सरकार (प्रस्ताव चरण)'
     },
     representativeRole: {
-      mr: 'आमदार राजन नाईक यांनी वसई–विरारमध्येच स्थानिक रोजगार निर्माण करण्यासाठी BKC धर्तीवरील व्यावसायिक केंद्राचा प्रस्ताव मांडला.',
-      en: 'MLA Rajan Naik advocated for a BKC-inspired business and employment hub to generate local jobs within Vasai–Virar.',
-      hi: 'विधायक राजन नाईक ने स्थानीय रोजगार सृजन हेतु BKC मॉडल आधारित व्यापार केंद्र की पैरवी की।'
+      mr: 'आमदार राजन बाळकृष्ण नाईक यांनी वसई–विरारमध्येच स्थानिक रोजगार निर्माण करण्यासाठी BKC धर्तीवरील व्यावसायिक केंद्राचा प्रस्ताव मांडला.',
+      en: 'MLA Rajan Balkrishna Naik advocated for a BKC-inspired business and employment hub to generate local jobs within Vasai–Virar.',
+      hi: 'विधायक राजन बालकृष्ण नाईक ने स्थानीय रोजगार सृजन हेतु BKC मॉडल आधारित व्यापार केंद्र की पैरवी की।'
     },
     summary: {
       mr: 'अचोळे–दिवाणमान परिसरात BKC धर्तीवरील व्यावसायिक केंद्र उभारण्याचा प्रस्ताव MMRDA ने राज्य शासनाकडे विचारार्थ पाठवला आहे — हा प्रकल्प सध्या प्रस्तावित टप्प्यात असून कार्यान्वित झालेला नाही.',
@@ -299,9 +299,9 @@ export const CURATED_DEVELOPMENT_ITEMS: readonly CuratedDevelopmentItem[] = [
       hi: 'VVCMC / PWD / MMRDA (सड़क अधिकार क्षेत्र के अनुसार)'
     },
     representativeRole: {
-      mr: 'आमदार अ‍ॅड. स्नेहा दुबे पंडित यांनी वसईतील प्रमुख रस्त्यांच्या दुरुस्ती व निधीसाठी राज्य शासन व महापालिकेकडे प्रश्न मांडले.',
-      en: 'MLA Adv. Sneha Dubey-Pandit sought state funding and raised road-upgrade concerns across 133-Vasai with civic and state departments.',
-      hi: 'विधायक एड. स्नेहा दुबे पंडित ने 133-वसई की सड़कों के उन्नयन हेतु राज्य निधि की मांग एवं नागरिक मुद्दे उठाए।'
+      mr: 'आमदार स्नेहा दुबे पंडित यांनी वसईतील प्रमुख रस्त्यांच्या दुरुस्ती व निधीसाठी राज्य शासन व महापालिकेकडे प्रश्न मांडले.',
+      en: 'MLA Sneha Dube Pandit sought state funding and raised road-upgrade concerns across 133-Vasai with civic and state departments.',
+      hi: 'विधायक स्नेहा दुबे पंडित ने 133-वसई की सड़कों के उन्नयन हेतु राज्य निधि की मांग एवं नागरिक मुद्दे उठाए।'
     },
     summary: {
       mr: 'वसई विधानसभा क्षेत्रातील रस्ते दुरुस्ती व सुधारणेसाठी निधी प्रस्ताव व पाठपुरावा सुरू असून येथे प्रस्ताव व कार्यादेश हे पूर्ण झालेल्या रस्त्यांपेक्षा स्पष्टपणे वेगळे दर्शवले आहेत.',

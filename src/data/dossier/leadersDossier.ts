@@ -315,9 +315,9 @@ export const PRINCIPAL_LEADERS: LeaderDossier[] = [
     id: 'sneha-dube-pandit',
     tier: 'regional',
     name: {
-      mr: 'अ‍ॅड. स्नेहा दुबे पंडित',
-      en: 'Adv. Sneha Dube Pandit',
-      hi: 'एडवोकेट स्नेहा दुबे पंडित'
+      mr: 'स्नेहा दुबे पंडित',
+      en: 'Sneha Dube Pandit',
+      hi: 'स्नेहा दुबे पंडित'
     },
     designation: {
       mr: 'आमदार (विधानसभा सदस्य) · १३३-वसई',

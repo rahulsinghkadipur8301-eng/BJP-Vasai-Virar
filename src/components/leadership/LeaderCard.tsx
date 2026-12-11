@@ -184,8 +184,8 @@ export const LeaderCard: React.FC<LeaderCardProps> = ({
 /**
  * Exact Phase 5 ordered list of the 3 primary Vasai–Virar & Palghar BJP leaders:
  * 1. Dr. Hemant Vishnu Savara — MP, Palghar (ST)
- * 2. Rajan Naik — MLA, Nalasopara
- * 3. Sneha Dubey-Pandit — MLA, Vasai
+ * 2. Rajan Balkrishna Naik — MLA, Nalasopara
+ * 3. Sneha Dube Pandit — MLA, Vasai
  */
 export const PRIMARY_REGIONAL_LEADERS: readonly RegionalLeaderCardData[] = [
   {
@@ -224,9 +224,9 @@ export const PRIMARY_REGIONAL_LEADERS: readonly RegionalLeaderCardData[] = [
   {
     id: 'rajan-naik',
     name: {
-      mr: 'राजन नाईक',
-      en: 'Rajan Naik',
-      hi: 'राजन नाईक'
+      mr: 'राजन बाळकृष्ण नाईक',
+      en: 'Rajan Balkrishna Naik',
+      hi: 'राजन बालकृष्ण नाईक'
     },
     role: {
       mr: 'आमदार (विधानसभा सदस्य), नालासोपारा',
@@ -256,9 +256,9 @@ export const PRIMARY_REGIONAL_LEADERS: readonly RegionalLeaderCardData[] = [
   {
     id: 'sneha-dube-pandit',
     name: {
-      mr: 'अ‍ॅड. स्नेहा दुबे पंडित',
-      en: 'Sneha Dubey-Pandit',
-      hi: 'एड. स्नेहा दुबे पंडित'
+      mr: 'स्नेहा दुबे पंडित',
+      en: 'Sneha Dube Pandit',
+      hi: 'स्नेहा दुबे पंडित'
     },
     role: {
       mr: 'आमदार (विधानसभा सदस्य), वसई',

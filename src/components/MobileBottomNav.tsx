@@ -80,7 +80,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
     <nav
       aria-label="Mobile App Navigation"
       data-testid="mobile-bottom-nav"
-      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#FFFDF8]/96 backdrop-blur-xl border-t border-[#E4DAC9] shadow-[0_-10px_28px_rgba(21,25,29,0.10)] pb-safe"
+      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#FFFDF8]/96 border-t border-[#E4DAC9] shadow-[0_-10px_28px_rgba(21,25,29,0.10)] pb-safe"
     >
       <div className="grid grid-cols-6 items-stretch px-1.5 pt-1 pb-1.5 gap-0.5">
         {items.map((item) => {

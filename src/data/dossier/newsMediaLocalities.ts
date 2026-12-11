@@ -584,8 +584,8 @@ export const PRIMARY_NAV_MENU: NavMenuItem[] = [
     children: [
       { label: { mr: 'राष्ट्रीय व राज्य नेतृत्व', en: 'National & State Leadership', hi: 'राष्ट्रीय एवं प्रदेश नेतृत्व' }, route: 'leadership', subTab: 'national-state' },
       { label: { mr: 'डॉ. हेमंत सावरा (खासदार, पालघर)', en: 'Dr. Hemant Savara (MP, Palghar)', hi: 'डॉ. हेमंत सावरा (सांसद, पालघर)' }, route: 'leadership', subTab: 'hemant-savara' },
-      { label: { mr: 'अ‍ॅड. स्नेहा दुबे पंडित (आमदार, वसई)', en: 'Adv. Sneha Dube Pandit (MLA, Vasai)', hi: 'एड. स्नेहा दुबे पंडित (विधायक, वसई)' }, route: 'leadership', subTab: 'sneha-dube-pandit' },
-      { label: { mr: 'राजन नाईक (आमदार, नालासोपारा)', en: 'Rajan Naik (MLA, Nalasopara)', hi: 'राजन नाईक (विधायक, नालासोपारा)' }, route: 'leadership', subTab: 'rajan-naik' },
+      { label: { mr: 'स्नेहा दुबे पंडित (आमदार, वसई)', en: 'Sneha Dube Pandit (MLA, Vasai)', hi: 'स्नेहा दुबे पंडित (विधायक, वसई)' }, route: 'leadership', subTab: 'sneha-dube-pandit' },
+      { label: { mr: 'राजन बाळकृष्ण नाईक (आमदार, नालासोपारा)', en: 'Rajan Balkrishna Naik (MLA, Nalasopara)', hi: 'राजन बालकृष्ण नाईक (विधायक, नालासोपारा)' }, route: 'leadership', subTab: 'rajan-naik' },
       { label: { mr: '४३ भाजप नगरसेवक निर्देशिका (२०२६)', en: '43 BJP Corporators Directory (2026)', hi: '43 भाजपा पार्षद निर्देशिका (2026)' }, route: 'leadership', subTab: 'corporators' },
       { label: { mr: 'वसई–विरार व पालघर जिल्हा समित्या', en: 'Vasai-Virar & Palghar District Committees', hi: 'वसई–विरार व पालघर जिला समितियाँ' }, route: 'organisation' }
     ]

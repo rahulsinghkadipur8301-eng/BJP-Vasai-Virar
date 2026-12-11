@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import QRCode from 'qrcode';
 import {
   AlertCircle,
   Camera,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Download,
   FileText,
@@ -158,8 +159,6 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
 
   // Refs
   const sectionRootRef = useRef<HTMLElement | null>(null);
-  const [sectionInViewport, setSectionInViewport] = useState(!embedded);
-  const [mobileShowFloatingCard, setMobileShowFloatingCard] = useState(false);
   const pinnedBoxRef = useRef<HTMLDivElement | null>(null);
   const lookupInputRef = useRef<HTMLInputElement | null>(null);
   const photoFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -167,40 +166,11 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
   const lookupAbortRef = useRef<AbortController | null>(null);
   const suggestAbortRef = useRef<AbortController | null>(null);
 
-  useEffect(() => {
-    const onScroll = () => {
-      setMobileShowFloatingCard(window.scrollY > 240);
-    };
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
-
-  useEffect(() => {
-    if (!embedded) {
-      setSectionInViewport(true);
-      return;
-    }
-    const el = sectionRootRef.current;
-    if (!el || typeof IntersectionObserver === 'undefined') {
-      setSectionInViewport(false);
-      return;
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[0];
-        setSectionInViewport(Boolean(entry?.isIntersecting));
-      },
-      { threshold: 0.06 }
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [embedded]);
-
-  // Top-level tabs, mobile sheet & global feedback
+  // Top-level tabs, mobile sticky preview dock & global feedback
   const [activeTab, setActiveTab] = useState<ActiveTab>(initialTab);
   const [lookupDob, setLookupDob] = useState<string>('');
-  const [mobileCardSheetOpen, setMobileCardSheetOpen] = useState<boolean>(false);
+  const [activeFocusField, setActiveFocusField] = useState<CardFocusField | null>(null);
+  const [mobilePreviewExpanded, setMobilePreviewExpanded] = useState<boolean>(true);
   const [toastMessage, setToastMessage] = useState<string>('');
   const toastTimerRef = useRef<number | null>(null);
 
@@ -486,6 +456,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
 
   const handleFieldFocus = useCallback(
     (field: CardFocusField) => {
+      setActiveFocusField(field);
       const next = resolveAutoCardSide({
         focusField: field,
         previousGroup: previousFocusGroup,
@@ -1183,8 +1154,8 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
           sectionRef={pinnedBoxRef}
         />
 
-        {/* MAIN 2-TAB MEMBERSHIP PORTAL (overflow-x-clip preserves desktop sticky live card preview) */}
-        <div className="rounded-2xl bg-white border border-[#E2D9C9] shadow-[0_12px_36px_rgba(23,29,26,0.06)] overflow-x-clip">
+        {/* MAIN 2-TAB MEMBERSHIP PORTAL (overflow-x-clip preserves sticky live card preview on both mobile & desktop) */}
+        <div className="rounded-2xl bg-[#FFFDF8]/92 md:bg-white border border-[#E2D9C9] shadow-[0_12px_36px_rgba(23,29,26,0.06)] overflow-x-clip">
           {/* Tab Switcher */}
           <div
             role="tablist"
@@ -1391,20 +1362,114 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                   </div>
                 </div>
               ) : (
-                /* DESKTOP 55% FORM / 45% STICKY LIVE CARD PREVIEW SPLIT */
-                <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.22fr)_minmax(0,1fr)] gap-8 items-start">
-                  {/* LEFT (55%): SOLID REGISTRATION FORM */}
-                  <form
-                    onSubmit={handleRegistrationSubmit}
-                    onFocusCapture={() => setIsFormFocused(true)}
-                    onBlurCapture={(e) => {
-                      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-                        setIsFormFocused(false);
-                      }
-                    }}
-                    noValidate
-                    className="space-y-6"
-                  >
+                /* RESPONSIVE FORM + STICKY LIVE CARD PREVIEW (Top-sticky on <lg, Side-sticky on lg+) */
+                <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.22fr)_minmax(0,1fr)] gap-6 lg:gap-8 items-start">
+                  {/* LEFT (55% on desktop, full-width on mobile/tablet): STICKY TOP PREVIEW (<lg) + REGISTRATION FORM */}
+                  <div className="relative space-y-5 min-w-0">
+                    {/* MOBILE & TABLET STICKY LIVE CARD PREVIEW DOCK — starts at top of form, stays sticky through all fields, stops at form end */}
+                    <div
+                      data-testid="mobile-sticky-live-card-dock"
+                      data-active-side={previewSide}
+                      className="lg:hidden sticky top-[74px] sm:top-[78px] z-30 -mx-2 sm:mx-0 px-2 sm:px-0 pt-0.5 pb-1.5"
+                    >
+                      <div className="rounded-2xl bg-[#FFFDF8]/96 border border-[#DFD5C3] shadow-[0_12px_28px_-10px_rgba(23,29,26,0.18)] p-2.5 sm:p-3.5 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span
+                              aria-hidden="true"
+                              className="w-2 h-2 rounded-full bg-[#126B45] shrink-0"
+                            />
+                            <span className="text-[11px] font-extrabold uppercase tracking-[0.1em] text-[#B8570E] whitespace-nowrap">
+                              {tr('Live Card', 'थेट कार्ड', 'लाइव कार्ड')}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <div className="inline-flex rounded-lg border border-[#D8CFC0] bg-white p-0.5">
+                              <button
+                                type="button"
+                                data-testid="mobile-live-card-front-btn"
+                                onClick={() => {
+                                  setPreviewSide('front');
+                                  setPreviewManualOverride(true);
+                                  if (!mobilePreviewExpanded) setMobilePreviewExpanded(true);
+                                }}
+                                className={`px-2 py-1 rounded-md text-[11px] font-bold cursor-pointer transition-colors ${
+                                  previewSide === 'front'
+                                    ? 'bg-[#F28B32] text-[#171D1A]'
+                                    : 'text-[#4D5752] hover:text-[#171D1A]'
+                                }`}
+                              >
+                                {tr('Front', 'पुढील', 'सामने')}
+                              </button>
+                              <button
+                                type="button"
+                                data-testid="mobile-live-card-back-btn"
+                                onClick={() => {
+                                  setPreviewSide('back');
+                                  setPreviewManualOverride(true);
+                                  if (!mobilePreviewExpanded) setMobilePreviewExpanded(true);
+                                }}
+                                className={`px-2 py-1 rounded-md text-[11px] font-bold cursor-pointer transition-colors ${
+                                  previewSide === 'back'
+                                    ? 'bg-[#174F3B] text-[#FAF8F3]'
+                                    : 'text-[#4D5752] hover:text-[#171D1A]'
+                                }`}
+                              >
+                                {tr('Back', 'मागील', 'पीछे')}
+                              </button>
+                            </div>
+
+                            <button
+                              type="button"
+                              data-testid="mobile-live-card-toggle"
+                              aria-expanded={mobilePreviewExpanded}
+                              onClick={() => setMobilePreviewExpanded((prev) => !prev)}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[#D8CFC0] bg-white text-[11px] font-bold text-[#171D1A] cursor-pointer"
+                            >
+                              <span>
+                                {mobilePreviewExpanded
+                                  ? tr('Hide', 'लपवा', 'छुपाएँ')
+                                  : tr('Show', 'पहा', 'दिखाएँ')}
+                              </span>
+                              {mobilePreviewExpanded ? (
+                                <ChevronUp className="w-3.5 h-3.5 text-[#58626B]" aria-hidden="true" />
+                              ) : (
+                                <ChevronDown className="w-3.5 h-3.5 text-[#58626B]" aria-hidden="true" />
+                              )}
+                            </button>
+                          </div>
+                        </div>
+
+                        {mobilePreviewExpanded && (
+                          <div className="max-w-[248px] min-[390px]:max-w-[264px] sm:max-w-[320px] mx-auto">
+                            <div className="rounded-xl overflow-hidden shadow-[0_8px_22px_rgba(23,29,26,0.14)]">
+                              <MembershipCardPreview
+                                model={livePreviewModel}
+                                activeSide={previewSide}
+                                focusedField={activeFocusField}
+                                isFormFocused={isFormFocused || Boolean(exportBusy) || showScanner}
+                                prefersReducedMotion={prefersReducedMotion}
+                                compact={true}
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <form
+                      onSubmit={handleRegistrationSubmit}
+                      onFocusCapture={() => setIsFormFocused(true)}
+                      onBlurCapture={(e) => {
+                        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                          setIsFormFocused(false);
+                          setActiveFocusField(null);
+                        }
+                      }}
+                      noValidate
+                      className="space-y-6"
+                    >
                     {submitError && (
                       <div
                         role="alert"
@@ -2377,10 +2442,15 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                         </>
                       )}
                     </button>
-                  </form>
+                    </form>
+                  </div>
 
-                  {/* RIGHT (45%): STICKY FROSTED-GLASS LIVE FRONT & BACK CARD PREVIEW (Desktop) */}
-                  <div className="hidden lg:block lg:sticky lg:top-24 space-y-4">
+                  {/* RIGHT (45%): STICKY LIVE FRONT & BACK CARD PREVIEW (Desktop — stops at bottom of form) */}
+                  <div
+                    data-testid="desktop-sticky-live-card-dock"
+                    data-active-side={previewSide}
+                    className="hidden lg:block lg:sticky lg:top-24 space-y-4"
+                  >
                     <div className="bjp-glass-panel rounded-2xl p-5 space-y-4">
                       <div className="flex items-center justify-between gap-2">
                         <div>
@@ -2432,6 +2502,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                         <MembershipCardPreview
                           model={livePreviewModel}
                           activeSide={previewSide}
+                          focusedField={activeFocusField}
                           isFormFocused={isFormFocused || Boolean(exportBusy) || showScanner}
                           prefersReducedMotion={prefersReducedMotion}
                         />
@@ -3054,117 +3125,6 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
           </div>
         </div>
       )}
-
-      {/* Mobile Persistent "Show Live Card" Trigger (appears only once scrolled into the form so it never overlaps the tab switcher) */}
-      {activeTab === 'register' &&
-        !issuedRecord &&
-        isOnline &&
-        sectionInViewport &&
-        mobileShowFloatingCard && (
-          <div className="lg:hidden fixed bottom-[82px] left-3.5 z-40 pointer-events-none">
-            <button
-              type="button"
-              data-testid="mobile-show-live-card-btn"
-              onClick={() => setMobileCardSheetOpen(true)}
-              className="pointer-events-auto inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#174F3B] text-[#FAF8F3] border border-[#C7A36C]/70 shadow-[0_10px_28px_rgba(16,56,46,0.34)] text-xs font-bold tracking-wide cursor-pointer"
-            >
-              <IdCard className="w-4 h-4 text-[#F28B32]" />
-              <span>{tr('Show Live Card', 'थेट कार्ड पहा', 'लाइव कार्ड देखें')}</span>
-            </button>
-          </div>
-        )}
-
-      {/* Mobile Portalled Accessible Live Card Preview Sheet (z-[70], preserves all form state & scroll) */}
-      {mobileCardSheetOpen &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={tr('Live Card Preview', 'थेट ओळखपत्र प्रिव्ह्यू', 'लाइव कार्ड प्रीव्यू')}
-            data-testid="mobile-live-card-sheet"
-            className="fixed inset-0 z-[70] bg-[#171D1A]/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
-            onClick={() => setMobileCardSheetOpen(false)}
-          >
-            <div
-              className="w-full sm:max-w-lg bg-[#FAF8F3] rounded-t-2xl sm:rounded-2xl border-t sm:border border-[#DFD6C7] shadow-2xl p-4 sm:p-5 space-y-4 max-h-[88vh] overflow-y-auto"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#E6DFD3]">
-                <div>
-                  <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#B8570E]">
-                    {tr('Live Card Preview', 'थेट ओळखपत्र प्रिव्ह्यू', 'लाइव कार्ड प्रीव्यू')}
-                  </p>
-                  <p className="text-xs text-[#4D5752]">
-                    {tr(
-                      'Application Preview · Form inputs remain saved',
-                      'अर्ज पूर्वावलोकन · भरलेला तपशील सुरक्षित आहे',
-                      'आवेदन प्रीव्यू · आपका फ़ॉर्म सुरक्षित है'
-                    )}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  data-testid="mobile-live-card-sheet-close"
-                  onClick={() => setMobileCardSheetOpen(false)}
-                  aria-label="Close live card preview"
-                  className="w-9 h-9 rounded-lg border border-[#D8CFC0] bg-white text-[#171D1A] flex items-center justify-center cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="flex items-center justify-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPreviewSide('front');
-                    setPreviewManualOverride(true);
-                  }}
-                  className={`flex-1 py-2 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
-                    previewSide === 'front'
-                      ? 'bg-[#F28B32] text-[#171D1A] border-[#D46A18]'
-                      : 'bg-white text-[#4D5752] border-[#D8CFC0]'
-                  }`}
-                >
-                  {tr('Front Side (4 Leaders)', 'पुढील बाजू (४ नेते)', 'सामने का भाग (4 नेता)')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPreviewSide('back');
-                    setPreviewManualOverride(true);
-                  }}
-                  className={`flex-1 py-2 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
-                    previewSide === 'back'
-                      ? 'bg-[#174F3B] text-[#FAF8F3] border-[#174F3B]'
-                      : 'bg-white text-[#4D5752] border-[#D8CFC0]'
-                  }`}
-                >
-                  {tr('Back Side (3 Leaders)', 'मागील बाजू (३ नेते)', 'पीछे का भाग (3 नेता)')}
-                </button>
-              </div>
-
-              <div className="rounded-xl overflow-hidden shadow-lg">
-                <MembershipCardPreview
-                  model={livePreviewModel}
-                  activeSide={previewSide}
-                  prefersReducedMotion={prefersReducedMotion}
-                  compact
-                />
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setMobileCardSheetOpen(false)}
-                className="w-full py-3 rounded-xl bg-[#174F3B] text-[#FAF8F3] text-xs font-bold cursor-pointer"
-              >
-                {tr('Return to Form', 'अर्जाकडे परत जा', 'फ़ॉर्म पर लौटें')}
-              </button>
-            </div>
-          </div>,
-          document.body
-        )}
     </section>
   );
 };

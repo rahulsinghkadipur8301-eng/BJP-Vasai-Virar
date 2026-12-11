@@ -106,7 +106,7 @@ export const BACK_CARD_LEADERS: readonly CardLeaderPortraitSpec[] = [
   {
     id: 'rajan-naik',
     nameEn: 'Rajan Balkrishna Naik',
-    shortLabelEn: 'MLA Rajan Naik',
+    shortLabelEn: 'Rajan Balkrishna Naik',
     roleShortEn: '132-Nalasopara',
     initials: 'RN',
     imageSrc: '/images/leaders/rajan_naik.png',
@@ -116,8 +116,8 @@ export const BACK_CARD_LEADERS: readonly CardLeaderPortraitSpec[] = [
   },
   {
     id: 'sneha-dube-pandit',
-    nameEn: 'Adv. Sneha Dube Pandit',
-    shortLabelEn: 'MLA Sneha Dube',
+    nameEn: 'Sneha Dube Pandit',
+    shortLabelEn: 'Sneha Dube Pandit',
     roleShortEn: '133-Vasai',
     initials: 'SP',
     imageSrc: '/images/leaders/sneha_dube_pandit.png',

@@ -119,7 +119,7 @@ export const MobileAppHomeView: React.FC<MobileAppHomeViewProps> = ({
     <div data-testid="mobile-app-home" className="md:hidden bva-container py-4 space-y-5">
       {/* 1. NATIVE APP QUICK-LAUNCH GRID (4x2) */}
       <section aria-label={tr('Quick Services', 'त्वरित सेवा', 'त्वरित सेवाएँ')}>
-        <div className="flex items-center justify-between mb-2.5">
+        <div className="flex items-center justify-between mb-2.5 px-2.5 py-1.5 rounded-xl bg-[#FFFDF8]/84 border border-[#E6DFD3]/80">
           <h2 className="font-display text-sm font-extrabold text-[#15191D] tracking-tight">
             {tr('Quick Services', 'त्वरित सेवा', 'त्वरित सेवाएँ')}
           </h2>
@@ -137,7 +137,7 @@ export const MobileAppHomeView: React.FC<MobileAppHomeViewProps> = ({
                 type="button"
                 data-testid={`mobile-quick-${app.id}`}
                 onClick={() => onNavigate(app.route, app.subTab)}
-                className="flex flex-col items-center justify-center gap-1.5 py-2.5 px-1 rounded-2xl bg-[#FFFDF8]/92 backdrop-blur-md border border-[#E6DFD3] shadow-xs active:scale-[0.96] transition-transform cursor-pointer"
+                className="flex flex-col items-center justify-center gap-1.5 py-2.5 px-1 rounded-2xl bg-[#FFFDF8]/86 border border-[#E6DFD3] shadow-xs active:scale-[0.96] transition-transform cursor-pointer"
               >
                 <span
                   className={`w-10 h-10 rounded-xl border flex items-center justify-center ${app.tint}`}
@@ -224,7 +224,7 @@ export const MobileAppHomeView: React.FC<MobileAppHomeViewProps> = ({
               key={leader.id}
               type="button"
               onClick={() => onNavigate('leadership', leader.id)}
-              className="snap-start shrink-0 w-[232px] text-left rounded-2xl bg-[#FFFDF8]/95 backdrop-blur-md border border-[#E6DFD3] overflow-hidden shadow-sm active:scale-[0.98] transition-transform cursor-pointer"
+              className="snap-start shrink-0 w-[232px] text-left rounded-2xl bg-[#FFFDF8]/88 border border-[#E6DFD3] overflow-hidden shadow-sm active:scale-[0.98] transition-transform cursor-pointer"
             >
               <div
                 className={`relative h-[195px] overflow-hidden border-b border-[#E6DFD3] ${
@@ -284,7 +284,7 @@ export const MobileAppHomeView: React.FC<MobileAppHomeViewProps> = ({
               key={office.id}
               type="button"
               onClick={() => onNavigate('jansampark-karyalay')}
-              className="w-full text-left rounded-2xl bg-[#FFFDF8]/95 backdrop-blur-md border border-[#E6DFD3] p-3 flex items-center justify-between gap-3 shadow-xs active:scale-[0.99] cursor-pointer"
+              className="w-full text-left rounded-2xl bg-[#FFFDF8]/88 border border-[#E6DFD3] p-3 flex items-center justify-between gap-3 shadow-xs active:scale-[0.99] cursor-pointer"
             >
               <div className="flex items-start gap-2.5 min-w-0">
                 <span className="w-9 h-9 rounded-xl bg-[#FFF4E8] border border-[#F5D0A6] flex items-center justify-center shrink-0 mt-0.5">
@@ -307,7 +307,7 @@ export const MobileAppHomeView: React.FC<MobileAppHomeViewProps> = ({
 
       {/* 5. ELECTIONS & MANDATE SNAPSHOT CARD */}
       <section aria-label={tr('Electoral Mandate', 'निवडणूक निकाल', 'चुनाव परिणाम')}>
-        <div className="rounded-2xl bg-[#FFFDF8]/95 backdrop-blur-md border border-[#E6DFD3] p-4 shadow-xs space-y-3">
+        <div className="rounded-2xl bg-[#FFFDF8]/88 border border-[#E6DFD3] p-4 shadow-xs space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Award className="w-4 h-4 text-[#E87722]" aria-hidden="true" />
@@ -365,7 +365,7 @@ export const MobileAppHomeView: React.FC<MobileAppHomeViewProps> = ({
           <button
             type="button"
             onClick={() => onNavigate('development')}
-            className="text-left rounded-2xl bg-[#FFFDF8]/95 backdrop-blur-md border border-[#E6DFD3] p-3.5 shadow-xs space-y-2 active:scale-[0.98] cursor-pointer"
+            className="text-left rounded-2xl bg-[#FFFDF8]/88 border border-[#E6DFD3] p-3.5 shadow-xs space-y-2 active:scale-[0.98] cursor-pointer"
           >
             <span className="w-9 h-9 rounded-xl bg-[#EAF5EF] border border-[#C1DFCF] flex items-center justify-center">
               <Hammer className="w-4 h-4 text-[#126B45]" aria-hidden="true" />
@@ -387,7 +387,7 @@ export const MobileAppHomeView: React.FC<MobileAppHomeViewProps> = ({
           <button
             type="button"
             onClick={() => onNavigate('work')}
-            className="text-left rounded-2xl bg-[#FFFDF8]/95 backdrop-blur-md border border-[#E6DFD3] p-3.5 shadow-xs space-y-2 active:scale-[0.98] cursor-pointer"
+            className="text-left rounded-2xl bg-[#FFFDF8]/88 border border-[#E6DFD3] p-3.5 shadow-xs space-y-2 active:scale-[0.98] cursor-pointer"
           >
             <span className="w-9 h-9 rounded-xl bg-[#FFF3E5] border border-[#F5D0A6] flex items-center justify-center">
               <Sparkles className="w-4 h-4 text-[#D4620E]" aria-hidden="true" />
@@ -433,7 +433,7 @@ export const MobileAppHomeView: React.FC<MobileAppHomeViewProps> = ({
           {PUBLIC_CIVIC_HELPLINES.slice(0, 4).map((item) => (
             <div
               key={item.id}
-              className="rounded-2xl bg-[#FFFDF8]/95 backdrop-blur-md border border-[#E6DFD3] p-3 flex flex-col justify-between gap-1.5"
+              className="rounded-2xl bg-[#FFFDF8]/88 border border-[#E6DFD3] p-3 flex flex-col justify-between gap-1.5"
             >
               <p className="text-[11px] font-bold text-[#15191D] leading-snug line-clamp-2">
                 {t(item.department, currentLang)}

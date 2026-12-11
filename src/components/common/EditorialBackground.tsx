@@ -4,16 +4,18 @@ import { BjpRegionalBackdrop3D } from '../bjp3d/BjpRegionalBackdrop3D';
 
 interface EditorialBackgroundProps {
   prefersReducedMotion?: boolean;
+  isHomeRoute?: boolean;
 }
 
 /**
  * Site-Wide Continuous Motion + 3D Lotus + Frosted Palghar District Map Backdrop:
- * - Mounted globally in App.tsx so every route (Homepage, Leadership, Offices, Elections, etc.)
- *   inherits the unified animated 3D lotus-petal flower + Palghar topographic glass atmosphere.
- * - Software-WebGL safe (on-demand rendering on SwiftShader/llvmpipe; GPU parallax on desktop).
+ * - Desktop (md+): Persistent Palghar 3D map (75%) + sculpted 3D lotus-petal flower + flowing lines.
+ * - Mobile (< 768px): Homepage showcases the 4 background videos cleanly; all other website routes
+ *   showcase the sculpted two-sided 3D moving official BJP Lotus logo in the background.
  */
 export const EditorialBackground: React.FC<EditorialBackgroundProps> = ({
-  prefersReducedMotion = false
+  prefersReducedMotion = false,
+  isHomeRoute = false
 }) => {
   const [isDesktop, setIsDesktop] = useState(false);
   const { scrollYProgress } = useScroll();
@@ -46,10 +48,10 @@ export const EditorialBackground: React.FC<EditorialBackgroundProps> = ({
         }}
       />
 
-      {/* Layer 2: Persistent Palghar 3D District Map — 75% Visible with Smooth Ambient Motion */}
+      {/* Layer 2: Persistent Palghar 3D District Map (Desktop/Tablet md+ at 75% opacity; mobile uses clean 3D moving BJP Lotus logo) */}
       <motion.div
         style={animateParallax ? { y: mapTranslateY, scale: mapScale } : undefined}
-        className="absolute inset-0 flex items-center justify-center will-change-transform"
+        className="hidden md:flex absolute inset-0 items-center justify-center will-change-transform"
       >
         <img
           src="/images/artwork/palghar_3d_map.png"
@@ -61,8 +63,14 @@ export const EditorialBackground: React.FC<EditorialBackgroundProps> = ({
         />
       </motion.div>
 
-      {/* Layer 3: Sculpted 3D Lotus-Petal & Topographic Motion Backdrop (persists across all pages) */}
-      <BjpRegionalBackdrop3D prefersReducedMotion={prefersReducedMotion} />
+      {/* Layer 3: Sculpted 3D Motion Backdrop (hidden on mobile homepage where 4 videos run; visible across all other mobile pages & desktop) */}
+      <div
+        data-testid="backdrop-lotus-layer"
+        data-mobile-hidden={isHomeRoute ? 'true' : 'false'}
+        className={isHomeRoute ? 'invisible opacity-0 md:visible md:opacity-100 transition-opacity duration-200' : 'visible opacity-100 transition-opacity duration-200'}
+      >
+        <BjpRegionalBackdrop3D prefersReducedMotion={prefersReducedMotion} />
+      </div>
 
       {/* Layer 4: Continuous Animated Flow-Type Wave Lines sweeping smoothly across the entire background */}
       <svg

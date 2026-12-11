@@ -1,10 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowRight, ChevronDown, Globe, Lock, Menu, ScanLine, X } from 'lucide-react';
+import { ArrowRight, ChevronDown, IdCard, Lock, Menu, ScanLine, X } from 'lucide-react';
 import { BjpEmblem } from './BvaEmblem';
 import { PWAInstallButton } from './pwa/PWAInstallButton';
 import { Lang, LocalizedText, RouteId, t } from '../data/dossier/types';
-import { PRIMARY_NAV_MENU } from '../data/dossier/newsMediaLocalities';
 
 interface NavbarProps {
   currentLang: Lang;
@@ -15,52 +14,117 @@ interface NavbarProps {
   onJumpHomeSection?: (route: RouteId) => void;
 }
 
-interface MobileOverlayLink {
+interface NavItemSpec {
   id: string;
   label: LocalizedText;
   route: RouteId;
   subTab?: string;
-  isHomeJump?: boolean;
-  homeAnchor?: string;
+  homeJump?: boolean;
 }
 
-const MOBILE_OVERLAY_PRIMARY: MobileOverlayLink[] = [
-  { id: 'home', label: { mr: 'मुख्यपृष्ठ', en: 'Home', hi: 'मुख्य पृष्ठ' }, route: 'home', isHomeJump: true },
-  { id: 'about', label: { mr: 'भाजप परिचय व इतिहास', en: 'About BJP & History', hi: 'भाजपा परिचय एवं इतिहास' }, route: 'about', isHomeJump: true },
+const PRIMARY_DESKTOP_LINKS: NavItemSpec[] = [
   {
-    id: 'history',
-    label: { mr: 'ऐतिहासिक प्रवास (१९५१–२०२६)', en: 'Historical Timeline (1951–2026)', hi: 'ऐतिहासिक यात्रा (1951–2026)' },
-    route: 'about',
-    subTab: 'timeline',
-    homeAnchor: 'home-history'
+    id: 'leadership',
+    label: { mr: 'नेतृत्व', en: 'Leadership', hi: 'नेतृत्व' },
+    route: 'leadership',
+    homeJump: true
   },
-  { id: 'leadership', label: { mr: 'नेतृत्व व ४३ नगरसेवक', en: 'Leadership & 43 Corporators', hi: 'नेतृत्व एवं 43 पार्षद' }, route: 'leadership', isHomeJump: true },
-  { id: 'organisation', label: { mr: 'वसई-विरार व पालघर संघटना', en: 'District Organisations', hi: 'जिला संगठन संरचना' }, route: 'organisation' },
-  { id: 'elections', label: { mr: 'निवडणूक अभिलेख (२०२४–२०२६)', en: 'Elections & Results', hi: 'चुनाव अभिलेख (2024–2026)' }, route: 'elections', isHomeJump: true },
-  { id: 'development', label: { mr: 'विकास व पायाभूत प्रकल्प', en: 'Regional Infrastructure', hi: 'क्षेत्रीय अवसंरचना' }, route: 'development', isHomeJump: true },
-  { id: 'work', label: { mr: 'शासकीय योजना व उपक्रम', en: 'Government Schemes & Initiatives', hi: 'सरकारी योजनाएँ एवं उपक्रम' }, route: 'work', isHomeJump: true },
-  { id: 'vision', label: { mr: 'प्रादेशिक प्राधान्ये', en: 'Regional Priorities', hi: 'क्षेत्रीय प्राथमिकताएँ' }, route: 'vision' },
   {
-    id: 'bva-membership',
-    label: { mr: 'सदस्यत्व माहिती व डेमो कार्ड', en: 'Membership Info & Sample Card', hi: 'सदस्यता जानकारी एवं डेमो कार्ड' },
-    route: 'home',
-    homeAnchor: 'bva-membership'
+    id: 'offices',
+    label: { mr: 'कार्यालये', en: 'Offices', hi: 'कार्यालय' },
+    route: 'jansampark-karyalay',
+    homeJump: true
   },
-  { id: 'explore', label: { mr: 'वसई–विरार–पालघर नकाशा', en: 'Explore Vasai–Virar Map', hi: 'वसई–विरार मानचित्र' }, route: 'explore', isHomeJump: true }
+  {
+    id: 'elections',
+    label: { mr: 'निवडणुका', en: 'Elections', hi: 'चुनाव' },
+    route: 'elections',
+    homeJump: true
+  },
+  {
+    id: 'development',
+    label: { mr: 'विकास कार्य', en: 'Development', hi: 'विकास कार्य' },
+    route: 'development',
+    homeJump: true
+  },
+  {
+    id: 'schemes',
+    label: { mr: 'योजना', en: 'Schemes', hi: 'योजनाएँ' },
+    route: 'work',
+    homeJump: true
+  }
 ];
 
-const MOBILE_OVERLAY_SECONDARY: MobileOverlayLink[] = [
-  { id: 'offices', label: { mr: 'जनसंपर्क कार्यालये', en: 'Jansampark Offices', hi: 'जनसंपर्क कार्यालय' }, route: 'jansampark-karyalay' },
-  { id: 'news', label: { mr: 'बातम्या व अद्यतने', en: 'News & Updates', hi: 'समाचार एवं अद्यतन' }, route: 'news' },
-  { id: 'media', label: { mr: 'व्हिडिओ व दिनविशेष', en: 'Videos & Calendar', hi: 'वीडियो एवं कैलेंडर' }, route: 'media' },
-  { id: 'publications', label: { mr: 'अधिकृत संदर्भ स्रोत', en: 'Official Sources', hi: 'आधिकारिक स्रोत' }, route: 'publications' },
-  { id: 'contact', label: { mr: 'संपर्क, हेल्पलाइन व FAQ', en: 'Contact, Helplines & FAQ', hi: 'संपर्क, हेल्पलाइन व FAQ' }, route: 'contact' }
+const MORE_DROPDOWN_LINKS: NavItemSpec[] = [
+  {
+    id: 'corporators',
+    label: { mr: '४३ नगरसेवक (VVCMC)', en: '43 BJP Corporators', hi: '43 भाजपा पार्षद' },
+    route: 'elections',
+    subTab: 'nagarsevaks'
+  },
+  {
+    id: 'about',
+    label: { mr: 'परिचय व इतिहास', en: 'About BJP', hi: 'परिचय एवं इतिहास' },
+    route: 'about'
+  },
+  {
+    id: 'explore',
+    label: { mr: 'वसई–विरार नकाशा', en: 'Explore Palghar', hi: 'क्षेत्रीय मानचित्र' },
+    route: 'explore'
+  },
+  {
+    id: 'news',
+    label: { mr: 'बातम्या व अद्यतने', en: 'News & Updates', hi: 'समाचार एवं अपडेट' },
+    route: 'news'
+  },
+  {
+    id: 'media',
+    label: { mr: 'माध्यम व चित्रफिती', en: 'Media & Videos', hi: 'मीडिया एवं वीडियो' },
+    route: 'media'
+  },
+  {
+    id: 'publications',
+    label: { mr: 'अधिकृत स्रोत', en: 'Official Sources', hi: 'आधिकारिक स्रोत' },
+    route: 'publications'
+  },
+  {
+    id: 'contact',
+    label: { mr: 'संपर्क व हेल्पलाइन', en: 'Civic Helplines', hi: 'संपर्क एवं हेल्पलाइन' },
+    route: 'contact',
+    homeJump: true
+  }
 ];
 
-const LANG_OPTIONS: ReadonlyArray<{ code: Lang; short: string; full: string }> = [
-  { code: 'mr', short: 'मराठी', full: 'मराठी' },
-  { code: 'en', short: 'ENG', full: 'English' },
-  { code: 'hi', short: 'हिंदी', full: 'हिंदी' }
+/**
+ * Three frameless cutout national leadership portraits for the desktop top bar:
+ * ZERO circular frames, ZERO borders, ZERO gap between portraits, strictly bottom-leveled
+ * along a flat horizontal baseline, larger presence, no names beneath.
+ */
+const NAVBAR_NATIONAL_PORTRAITS = [
+  {
+    id: 'modi',
+    src: '/images/leaders/modi_ji.png',
+    alt: 'Narendra Modi',
+    positionClass: 'object-bottom scale-[1.03] origin-bottom'
+  },
+  {
+    id: 'shah',
+    src: '/images/leaders/amit_shah.png',
+    alt: 'Amit Shah',
+    positionClass: 'object-bottom scale-[1.22] origin-bottom'
+  },
+  {
+    id: 'yogi',
+    src: '/images/leaders/yogi_adityanath.png',
+    alt: 'Yogi Adityanath',
+    positionClass: 'object-bottom scale-[1.12] origin-bottom'
+  }
+] as const;
+
+const LANG_OPTIONS: ReadonlyArray<{ code: Lang; compact: string; full: string }> = [
+  { code: 'mr', compact: 'मर', full: 'मराठी' },
+  { code: 'en', compact: 'EN', full: 'English' },
+  { code: 'hi', compact: 'हिं', full: 'हिंदी' }
 ];
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -72,12 +136,13 @@ export const Navbar: React.FC<NavbarProps> = ({
   onJumpHomeSection
 }) => {
   const [isScrolled, setIsScrolled] = useState(false);
-  const [openDropdown, setOpenDropdown] = useState<RouteId | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const navRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     const onScroll = () => setIsScrolled(window.scrollY > 18);
+    onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
@@ -85,13 +150,13 @@ export const Navbar: React.FC<NavbarProps> = ({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setOpenDropdown(null);
+        setMoreOpen(false);
         setMobileMenuOpen(false);
       }
     };
     const onClickOutside = (e: MouseEvent) => {
       if (navRef.current && !navRef.current.contains(e.target as Node)) {
-        setOpenDropdown(null);
+        setMoreOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -109,39 +174,33 @@ export const Navbar: React.FC<NavbarProps> = ({
     };
   }, [mobileMenuOpen]);
 
-  const handleLinkClick = (route: RouteId, subTab?: string) => {
-    setOpenDropdown(null);
+  const handleLinkAction = (item: NavItemSpec) => {
+    setMoreOpen(false);
     setMobileMenuOpen(false);
-    onNavigate(route, subTab);
-  };
-
-  const handleTopSectionClick = (route: RouteId) => {
-    setOpenDropdown(null);
-    setMobileMenuOpen(false);
-    if (onJumpHomeSection) {
-      onJumpHomeSection(route);
-    } else {
-      onNavigate(route);
-    }
-  };
-
-  const handleMobileItemSelect = (item: MobileOverlayLink) => {
-    setMobileMenuOpen(false);
-    if (item.homeAnchor && activeRoute === 'home') {
-      const target = document.getElementById(item.homeAnchor);
-      if (target) {
-        const offset = window.innerWidth < 640 ? 68 : 80;
-        window.scrollTo({
-          top: Math.max(0, target.getBoundingClientRect().top + window.scrollY - offset),
-          behavior: 'smooth'
-        });
-        return;
-      }
-    }
-    if (item.isHomeJump && onJumpHomeSection) {
+    if (item.homeJump && onJumpHomeSection) {
       onJumpHomeSection(item.route);
     } else {
       onNavigate(item.route, item.subTab);
+    }
+  };
+
+  const handleBrandClick = () => {
+    setMoreOpen(false);
+    setMobileMenuOpen(false);
+    if (onJumpHomeSection) {
+      onJumpHomeSection('home');
+    } else {
+      onNavigate('home');
+    }
+  };
+
+  const handleOpenMembership = () => {
+    setMoreOpen(false);
+    setMobileMenuOpen(false);
+    if (onJumpHomeSection) {
+      onJumpHomeSection('membership');
+    } else {
+      onNavigate('membership');
     }
   };
 
@@ -152,21 +211,31 @@ export const Navbar: React.FC<NavbarProps> = ({
   };
 
   const effectiveActiveRoute: RouteId = activeRoute === 'home' ? activeHomeSection : activeRoute;
+  const currentLangCompact = LANG_OPTIONS.find((o) => o.code === currentLang)?.compact || 'मर';
+  const isMoreRouteActive = MORE_DROPDOWN_LINKS.some((l) => l.route === activeRoute);
 
-  const isParentActive = (item: (typeof PRIMARY_NAV_MENU)[number]) => {
-    if (activeRoute === 'home') return activeHomeSection === item.id;
-    if (activeRoute === 'jansampark-karyalay') return item.id === 'leadership';
-    if (activeRoute === item.id) return true;
-    if (item.children?.some((c) => c.route === activeRoute)) return true;
-    return false;
-  };
+  const brandTitle =
+    currentLang === 'mr'
+      ? 'भाजप वसई–विरार'
+      : currentLang === 'hi'
+      ? 'भाजपा वसई–विरार'
+      : 'BJP Vasai–Virar';
 
-  const currentLangShort = LANG_OPTIONS.find((o) => o.code === currentLang)?.short || 'मराठी';
+  const brandSubtitle =
+    currentLang === 'mr'
+      ? 'पालघर जिल्हा · महाराष्ट्र'
+      : currentLang === 'hi'
+      ? 'पालघर जिला · महाराष्ट्र'
+      : 'Palghar · Maharashtra';
 
-  const brandPrimary =
-    currentLang === 'hi'
-      ? 'भारतीय जनता पार्टी'
-      : 'भारतीय जनता पक्ष';
+  const membershipLabel =
+    currentLang === 'mr'
+      ? 'सदस्यत्व'
+      : currentLang === 'hi'
+      ? 'सदस्यता'
+      : 'Membership';
+
+  const moreLabel = currentLang === 'mr' ? 'अधिक' : currentLang === 'hi' ? 'अधिक' : 'More';
 
   return (
     <>
@@ -174,167 +243,247 @@ export const Navbar: React.FC<NavbarProps> = ({
         ref={navRef}
         data-testid="bva-navbar"
         data-active-section={effectiveActiveRoute}
-        className={`sticky top-0 z-40 w-full bg-white pt-safe transition-shadow duration-200 ${
+        className={`sticky top-0 z-40 w-full bjp-glass-header pt-safe transition-all duration-300 ${
           isScrolled
-            ? 'shadow-[0_6px_24px_rgba(17,24,39,0.08)] border-b border-[#E5E7EB]'
-            : 'border-b border-[#E5E7EB]'
+            ? 'shadow-[0_14px_34px_-18px_rgba(21,25,29,0.22)] border-b-[#DED6C8]'
+            : 'shadow-[0_4px_18px_-14px_rgba(21,25,29,0.1)]'
         }`}
       >
-        {/* Subtle Saffron & Lotus Green Institutional Hairline */}
-        <div className="h-[3px] w-full bg-gradient-to-r from-[#FF6B00] via-[#F47216] to-[#138808]" aria-hidden="true" />
+        {/* Subtle Saffron-Gold-Green Institutional Hairline */}
+        <div
+          className="h-[2.5px] w-full bg-gradient-to-r from-[#FF9933] via-[#E87722] to-[#126B45]"
+          aria-hidden="true"
+        />
 
         <div
-          className={`bva-container-wide max-sm:px-3 flex items-center justify-between gap-2 sm:gap-4 transition-all duration-200 ${
-            isScrolled ? 'py-1.5 sm:py-2.5' : 'py-2 sm:py-3'
+          className={`bva-container max-sm:px-3 flex items-center justify-between gap-2 lg:gap-3 transition-all duration-300 ${
+            isScrolled ? 'min-h-[58px] lg:min-h-[68px] py-1.5' : 'min-h-[62px] lg:min-h-[76px] py-2'
           }`}
         >
-          {/* LEFT: BJP Lotus Emblem + Regional Identity */}
+          {/* LEFT: Full-Color BJP Lotus Emblem + High-Contrast Regional Title */}
           <button
             type="button"
-            onClick={() => handleTopSectionClick('home')}
-            className="flex items-center gap-2 sm:gap-3 text-left group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] rounded-lg cursor-pointer min-w-0 min-h-[44px]"
-            aria-label="BJP Vasai Virar Palghar Home"
+            onClick={handleBrandClick}
+            className="flex items-center gap-2 sm:gap-2.5 text-left group cursor-pointer min-w-0 flex-1 lg:flex-initial shrink"
+            aria-label="BJP Vasai–Virar Palghar Home"
           >
-            <div className="shrink-0 hidden sm:block transition-transform group-hover:scale-105">
-              <BjpEmblem variant="navbar" size={isScrolled ? 44 : 48} priority={true} />
-            </div>
-            <div className="shrink-0 sm:hidden">
-              <BjpEmblem variant="navbar" size={34} priority={true} />
-            </div>
+            <BjpEmblem
+              variant="navbar"
+              size={isScrolled ? 32 : 36}
+              priority={true}
+              className="group-hover:scale-[1.06]"
+            />
             <div className="flex flex-col justify-center min-w-0">
-              <span className="font-black text-[#111827] text-[12.5px] min-[360px]:text-[14.5px] min-[390px]:text-[15.5px] sm:text-lg lg:text-[20px] tracking-tight leading-tight font-marathi group-hover:text-[#B44300] transition-colors whitespace-nowrap">
-                {brandPrimary}
+              <span className="font-extrabold text-[#15191D] text-[13.5px] min-[390px]:text-[14.5px] sm:text-[16.5px] lg:text-[17.5px] tracking-tight leading-tight font-display group-hover:text-[#B8520A] transition-colors truncate">
+                {brandTitle}
               </span>
-              <span className="text-[8.5px] min-[360px]:text-[9.5px] sm:text-[11.5px] font-extrabold text-[#B44300] tracking-[0.04em] sm:tracking-wider font-display uppercase leading-tight whitespace-nowrap mt-0.5">
-                BJP VASAI VIRAR PALGHAR
-              </span>
-              <span className="hidden min-[480px]:block text-[8.5px] sm:text-[9.5px] text-[#0E6B45] font-bold tracking-[0.04em] uppercase leading-tight whitespace-nowrap mt-0.5">
-                {currentLang === 'mr'
-                  ? 'वसई · विरार · नालासोपारा · पालघर'
-                  : currentLang === 'hi'
-                  ? 'वसई · विरार · नालासोपारा · पालघर'
-                  : 'VASAI · VIRAR · NALASOPARA · PALGHAR'}
+              <span className="text-[10px] sm:text-[11px] font-semibold text-[#126B45] tracking-[0.02em] leading-tight truncate">
+                {brandSubtitle}
               </span>
             </div>
           </button>
 
-          {/* CENTER: Desktop Navigation (>= xl) */}
+          {/* CENTER: Primary Desktop Navigation Links + More Menu */}
           <nav
-            className="hidden xl:flex items-center justify-center gap-1 2xl:gap-2"
+            className="hidden lg:flex items-center justify-center gap-0.5"
             aria-label="Main Navigation"
           >
-            {PRIMARY_NAV_MENU.map((item, idx) => {
-              const active = isParentActive(item);
-              const hasChildren = Boolean(item.children && item.children.length > 0);
-              const isOpen = openDropdown === item.id;
-              const alignRight = idx >= PRIMARY_NAV_MENU.length - 2;
-
+            {PRIMARY_DESKTOP_LINKS.map((item) => {
+              const active = effectiveActiveRoute === item.route;
               return (
-                <div
+                <button
                   key={item.id}
-                  className="relative"
-                  onMouseEnter={() => hasChildren && setOpenDropdown(item.id)}
-                  onMouseLeave={() => hasChildren && setOpenDropdown(null)}
+                  type="button"
+                  data-nav-id={item.id}
+                  data-active={active ? 'true' : 'false'}
+                  onClick={() => handleLinkAction(item)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`px-2.5 xl:px-3 py-2 rounded-xl text-[13px] font-semibold transition-colors cursor-pointer whitespace-nowrap relative ${
+                    active
+                      ? 'text-[#15191D] bg-[#FFF4E8]/90'
+                      : 'text-[#3B444B] hover:text-[#15191D] hover:bg-[#EBE4D8]/45'
+                  }`}
                 >
-                  <button
-                    type="button"
-                    data-nav-id={item.id}
-                    data-active={active ? 'true' : 'false'}
-                    onClick={() => handleTopSectionClick(item.id)}
-                    aria-expanded={hasChildren ? isOpen : undefined}
-                    aria-current={active ? 'page' : undefined}
-                    className={`px-2 2xl:px-2.5 py-2 text-[12px] 2xl:text-[13px] font-extrabold uppercase tracking-wide inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0 relative ${
-                      active ? 'text-[#B44300]' : 'text-[#334155] hover:text-[#B44300]'
-                    }`}
-                  >
-                    <span>{t(item.label, currentLang)}</span>
-                    {hasChildren && (
-                      <ChevronDown
-                        className={`w-3.5 h-3.5 transition-transform ${isOpen ? 'rotate-180' : ''}`}
-                      />
-                    )}
-                    {active && (
-                      <motion.span
-                        layoutId="navbar-active-saffron-bar"
-                        transition={{ type: 'spring', stiffness: 380, damping: 32 }}
-                        className="absolute bottom-0 left-2 right-2 h-[3px] bg-[#FF6B00] rounded-full"
-                      />
-                    )}
-                  </button>
-
-                  {hasChildren && isOpen && (
-                    <div className={`absolute ${alignRight ? 'right-0' : 'left-0'} top-full pt-1.5 z-50`}>
-                      <div className="w-64 rounded-xl bg-white border border-[#E5E7EB] shadow-2xl p-2 space-y-0.5">
-                        {item.children!.map((sub, subIdx) => (
-                          <button
-                            key={`${sub.route}-${sub.subTab || subIdx}`}
-                            type="button"
-                            onClick={() => handleLinkClick(sub.route, sub.subTab)}
-                            className="w-full text-left px-3 py-2.5 rounded-lg text-xs font-bold text-[#111827] hover:bg-[#FFF4EB] hover:text-[#B44300] transition-colors cursor-pointer"
-                          >
-                            {t(sub.label, currentLang)}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
+                  <span>{t(item.label, currentLang)}</span>
+                  {active && (
+                    <motion.span
+                      layoutId="navbar-active-underline"
+                      transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                      className="absolute bottom-1 left-2.5 right-2.5 h-[2.5px] bg-gradient-to-r from-[#FF9933] to-[#E87722] rounded-full"
+                    />
                   )}
-                </div>
+                </button>
               );
             })}
+
+            {/* More Dropdown */}
+            <div
+              className="relative"
+              onMouseEnter={() => setMoreOpen(true)}
+              onMouseLeave={() => setMoreOpen(false)}
+            >
+              <button
+                type="button"
+                data-testid="navbar-more-trigger"
+                onClick={() => setMoreOpen((v) => !v)}
+                aria-expanded={moreOpen}
+                aria-haspopup="menu"
+                className={`px-2.5 py-2 rounded-xl text-[13px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+                  isMoreRouteActive || moreOpen
+                    ? 'text-[#15191D] bg-[#FFF4E8]/90'
+                    : 'text-[#3B444B] hover:text-[#15191D] hover:bg-[#EBE4D8]/45'
+                }`}
+              >
+                <span>{moreLabel}</span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 transition-transform duration-150 ${
+                    moreOpen ? 'rotate-180' : ''
+                  }`}
+                  aria-hidden="true"
+                />
+              </button>
+
+              <AnimatePresence>
+                {moreOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 4 }}
+                    transition={{ duration: 0.16 }}
+                    className="absolute right-0 top-full pt-2 z-50"
+                  >
+                    <div
+                      role="menu"
+                      data-testid="navbar-more-menu"
+                      className="w-60 rounded-2xl bg-[#FFFDF8]/98 backdrop-blur-xl border border-[#E6DFD3] shadow-[0_24px_54px_-18px_rgba(21,25,29,0.22)] p-2 space-y-0.5"
+                    >
+                      {MORE_DROPDOWN_LINKS.map((sub) => {
+                        const subActive = activeRoute === sub.route;
+                        return (
+                          <button
+                            key={sub.id}
+                            type="button"
+                            role="menuitem"
+                            data-testid={`navbar-more-${sub.id}`}
+                            onClick={() => handleLinkAction(sub)}
+                            className={`w-full text-left px-3.5 py-2.5 rounded-xl text-[13px] font-semibold flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                              subActive
+                                ? 'bg-[#FFF4E8] text-[#B8520A]'
+                                : 'text-[#1E242B] hover:bg-[#FAF9F6] hover:text-[#126B45]'
+                            }`}
+                          >
+                            <span>{t(sub.label, currentLang)}</span>
+                            <ArrowRight className="w-3.5 h-3.5 opacity-55 shrink-0" aria-hidden="true" />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
           </nav>
 
-          {/* RIGHT: Language Switcher + PWA Install + Menu */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {/* RIGHT: Frameless No-Gap Bottom-Leveled 3-Leader Cutout Strip (Desktop XL+) + Language + Membership CTA + Mobile Menu */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 self-stretch">
+            {/* Desktop-only 3 larger frameless national leader cutout portraits: ZERO circles, ZERO borders, ZERO gap, strictly bottom-leveled */}
+            <div
+              data-testid="navbar-leadership-portraits"
+              className="hidden xl:flex items-end self-end gap-0 -mb-1.5 lg:-mb-2 shrink-0 select-none"
+              aria-label="National BJP Leadership"
+            >
+              {NAVBAR_NATIONAL_PORTRAITS.map((leader) => (
+                <div
+                  key={leader.id}
+                  data-testid={`navbar-portrait-${leader.id}`}
+                  className="w-[50px] h-[62px] 2xl:w-[56px] 2xl:h-[68px] overflow-hidden shrink-0 relative flex items-end"
+                >
+                  <img
+                    src={leader.src}
+                    alt={leader.alt}
+                    loading="eager"
+                    decoding="async"
+                    className={`w-full h-full object-contain ${leader.positionClass}`}
+                  />
+                </div>
+              ))}
+            </div>
+
+            {/* Compact Mobile Language Toggle */}
             <button
               type="button"
               onClick={cycleLanguage}
               aria-label="Switch language"
               data-testid="mobile-header-lang-toggle"
-              className="sm:hidden inline-flex items-center justify-center gap-1 px-2 min-[360px]:px-2.5 min-h-[44px] min-w-[44px] rounded-xl border border-[#E5E7EB] bg-[#FAF9F5] active:bg-[#FFF4EB] text-[10.5px] min-[360px]:text-[11px] font-extrabold text-[#111827] cursor-pointer shrink-0"
+              className="sm:hidden inline-flex items-center justify-center px-1.5 min-h-[36px] min-w-[34px] rounded-lg border border-[#DDD5C7] bg-[#FFFDF8] text-[11px] font-bold text-[#15191D] cursor-pointer shrink-0"
             >
-              <Globe className="hidden min-[360px]:block w-3.5 h-3.5 text-[#FF6B00] shrink-0" />
-              <span>{currentLangShort}</span>
+              {currentLangCompact}
             </button>
 
+            {/* Desktop Segmented Language Switcher */}
             <div
-              className="hidden sm:flex items-center p-0.5 rounded-lg border border-[#E5E7EB] bg-[#FAF9F5]"
+              className="hidden sm:flex items-center p-0.5 rounded-xl border border-[#DDD5C7] bg-[#F5F2EB]/90"
               role="group"
               aria-label="Language Switcher"
             >
-              {LANG_OPTIONS.map((opt) => (
-                <button
-                  key={opt.code}
-                  type="button"
-                  onClick={() => onSelectLang(opt.code)}
-                  aria-pressed={currentLang === opt.code}
-                  className={`px-2.5 py-1.5 rounded-md text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap shrink-0 min-h-[36px] ${
-                    currentLang === opt.code
-                      ? 'bg-[#FF6B00] text-white shadow-2xs'
-                      : 'text-[#334155] hover:text-[#B44300]'
-                  }`}
-                >
-                  {opt.short}
-                </button>
-              ))}
+              {LANG_OPTIONS.map((opt) => {
+                const selected = currentLang === opt.code;
+                return (
+                  <button
+                    key={opt.code}
+                    type="button"
+                    data-testid={`header-lang-${opt.code}`}
+                    onClick={() => onSelectLang(opt.code)}
+                    aria-pressed={selected}
+                    className={`px-2 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap min-h-[32px] ${
+                      selected
+                        ? 'bg-[#126B45] text-[#FFFDF8] shadow-xs'
+                        : 'text-[#3B444B] hover:text-[#15191D]'
+                    }`}
+                  >
+                    {opt.compact}
+                  </button>
+                );
+              })}
             </div>
 
-            <PWAInstallButton currentLang={currentLang} variant="header" />
+            {/* Primary Membership CTA (scrolls inline to homepage Digital Membership section) */}
+            <button
+              type="button"
+              data-testid="navbar-membership-cta"
+              onClick={handleOpenMembership}
+              aria-current={effectiveActiveRoute === 'membership' ? 'page' : undefined}
+              className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 min-h-[36px] sm:min-h-[40px] rounded-xl bg-gradient-to-b from-[#FF9933] to-[#F08624] hover:from-[#F58D26] hover:to-[#E87722] border border-[#E87722] text-[#15191D] text-[11.5px] sm:text-[12.5px] font-bold tracking-tight shadow-[0_8px_20px_-12px_rgba(232,119,34,0.75)] transition-all cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <IdCard className="hidden sm:inline-block w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>{membershipLabel}</span>
+            </button>
 
+            <div className="hidden 2xl:block">
+              <PWAInstallButton currentLang={currentLang} variant="header" />
+            </div>
+
+            {/* Side 3-Line Slide-Out Drawer Button (Visible on Desktop & Mobile) */}
             <button
               type="button"
               data-testid="mobile-menu-trigger"
               onClick={() => setMobileMenuOpen((v) => !v)}
-              className="p-2 rounded-xl border border-[#E5E7EB] bg-[#FAF9F5] active:bg-[#FFF4EB] text-[#111827] hover:border-[#FF6B00] cursor-pointer min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0"
+              className="p-1.5 sm:p-2 rounded-xl border border-[#DDD5C7] bg-[#FFFDF8] hover:bg-[#FAF5EC] text-[#15191D] hover:border-[#126B45] cursor-pointer w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center shrink-0 transition-colors shadow-xs"
               aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
               aria-expanded={mobileMenuOpen}
               aria-controls="bjp-mobile-nav-overlay"
             >
-              {mobileMenuOpen ? <X className="w-5 h-5 text-[#B44300]" /> : <Menu className="w-5 h-5" />}
+              {mobileMenuOpen ? (
+                <X className="w-5 h-5 text-[#B8520A]" />
+              ) : (
+                <Menu className="w-5 h-5" />
+              )}
             </button>
           </div>
         </div>
       </header>
 
+      {/* Full-Screen Frosted Glass Mobile Navigation Overlay */}
       <AnimatePresence>
         {mobileMenuOpen && (
           <>
@@ -343,31 +492,32 @@ export const Navbar: React.FC<NavbarProps> = ({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.18 }}
+              transition={{ duration: 0.2 }}
               onClick={() => setMobileMenuOpen(false)}
-              className="hidden xl:block fixed inset-0 z-40 bg-[#111827]/35 backdrop-blur-[2px]"
+              className="fixed inset-0 z-50 bg-[#15191D]/45 backdrop-blur-sm"
             />
             <motion.div
               id="bjp-mobile-nav-overlay"
               data-testid="mobile-nav-overlay"
               role="dialog"
               aria-modal="true"
-              aria-label="BJP Vasai Virar Palghar Navigation Menu"
-              initial={{ opacity: 0, x: 24 }}
+              aria-label="BJP Vasai–Virar Navigation Menu"
+              initial={{ opacity: 0, x: 32 }}
               animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 20 }}
-              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-              className="fixed inset-0 xl:inset-y-0 xl:right-0 xl:left-auto xl:w-[400px] xl:border-l xl:border-[#E5E7EB] xl:shadow-2xl z-50 bg-white flex flex-col pt-safe pb-safe"
+              exit={{ opacity: 0, x: 24 }}
+              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              className="fixed inset-0 sm:inset-y-0 sm:left-auto sm:w-[400px] z-[60] bg-[#FAF9F6]/96 backdrop-blur-2xl sm:border-l border-[#E6DFD3] shadow-2xl flex flex-col pt-safe pb-safe"
             >
-              <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-[#E5E7EB] bg-[#FAF9F5] shrink-0">
+              {/* Drawer Header */}
+              <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[#E6DFD3] bg-[#FFFDF8]/90 shrink-0">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <BjpEmblem variant="navbar" size={36} priority={true} />
+                  <BjpEmblem variant="navbar" size={32} priority={true} />
                   <div className="min-w-0">
-                    <p className="font-black text-[#111827] text-sm font-marathi leading-tight truncate">
-                      {brandPrimary}
+                    <p className="font-extrabold text-[#15191D] text-base font-display leading-tight truncate">
+                      {brandTitle}
                     </p>
-                    <p className="text-[10px] font-black text-[#B44300] uppercase tracking-wider font-display truncate">
-                      BJP VASAI VIRAR PALGHAR
+                    <p className="text-[11px] font-semibold text-[#126B45] truncate">
+                      {brandSubtitle}
                     </p>
                   </div>
                 </div>
@@ -377,23 +527,24 @@ export const Navbar: React.FC<NavbarProps> = ({
                   data-testid="mobile-menu-close"
                   onClick={() => setMobileMenuOpen(false)}
                   aria-label="Close navigation menu"
-                  className="min-h-[44px] min-w-[44px] rounded-xl bg-white border border-[#E5E7EB] text-[#111827] active:bg-[#FFF4EB] flex items-center justify-center cursor-pointer shrink-0 shadow-2xs"
+                  className="min-h-[44px] min-w-[44px] rounded-xl bg-[#FAF9F6] border border-[#DDD5C7] text-[#15191D] flex items-center justify-center cursor-pointer shrink-0"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
-              <div className="flex-1 overflow-y-auto px-4 py-4 space-y-5">
-                <div className="space-y-1.5">
-                  <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#64748B] font-display">
+              <div className="flex-1 overflow-y-auto px-5 py-5 space-y-6">
+                {/* Language Switcher */}
+                <div className="space-y-2">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#58626B]">
                     {currentLang === 'mr'
-                      ? 'भाषा निवडा · LANGUAGE'
+                      ? 'भाषा निवडा · Language'
                       : currentLang === 'hi'
-                      ? 'भाषा चुनें · LANGUAGE'
-                      : 'LANGUAGE · भाषा'}
+                      ? 'भाषा चुनें · Language'
+                      : 'Language · भाषा'}
                   </p>
                   <div
-                    className="grid grid-cols-3 gap-2 p-1 rounded-2xl bg-[#FAF9F5] border border-[#E5E7EB]"
+                    className="grid grid-cols-3 gap-2 p-1 rounded-xl bg-[#EBE4D8]/65 border border-[#E6DFD3]"
                     role="group"
                     aria-label="Mobile Menu Language Switcher"
                   >
@@ -406,10 +557,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                           data-testid={`mobile-overlay-lang-${opt.code}`}
                           onClick={() => onSelectLang(opt.code)}
                           aria-pressed={selected}
-                          className={`min-h-[46px] rounded-xl text-xs font-extrabold transition-colors cursor-pointer ${
+                          className={`min-h-[44px] rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                             selected
-                              ? 'bg-[#FF6B00] text-white shadow-2xs'
-                              : 'bg-white text-[#334155] border border-[#E5E7EB] active:bg-[#FAF9F5]'
+                              ? 'bg-[#126B45] text-[#FFFDF8]'
+                              : 'bg-[#FFFDF8] text-[#15191D]'
                           }`}
                         >
                           {opt.full}
@@ -419,129 +570,131 @@ export const Navbar: React.FC<NavbarProps> = ({
                   </div>
                 </div>
 
+                {/* Primary Membership CTA */}
+                <button
+                  type="button"
+                  data-testid="mobile-nav-link-membership"
+                  onClick={handleOpenMembership}
+                  className="w-full min-h-[54px] px-4 py-3.5 rounded-2xl bg-gradient-to-r from-[#FF9933] to-[#F08624] border border-[#E87722] text-[#15191D] flex items-center justify-between gap-3 cursor-pointer shadow-sm"
+                >
+                  <span className="inline-flex items-center gap-2.5 text-sm font-extrabold">
+                    <IdCard className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>
+                      {currentLang === 'mr'
+                        ? 'स्थानिक सदस्यत्व व डिजिटल कार्ड'
+                        : currentLang === 'hi'
+                        ? 'स्थानीय सदस्यता एवं डिजिटल कार्ड'
+                        : 'Digital Membership & QR Card'}
+                    </span>
+                  </span>
+                  <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                </button>
+
+                {/* Primary Sections */}
+                <nav aria-label="Primary Mobile Sections" className="space-y-2">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#58626B]">
+                    {currentLang === 'mr'
+                      ? 'मुख्य विभाग'
+                      : currentLang === 'hi'
+                      ? 'मुख्य अनुभाग'
+                      : 'Primary Sections'}
+                  </p>
+                  {PRIMARY_DESKTOP_LINKS.map((item) => {
+                    const active = effectiveActiveRoute === item.route;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        data-testid={`mobile-nav-link-${item.id}`}
+                        onClick={() => handleLinkAction(item)}
+                        className={`w-full min-h-[48px] px-4 py-3 rounded-xl flex items-center justify-between gap-3 text-left text-sm font-bold transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#FFFDF8] text-[#B8520A] border border-[#FF9933]/60'
+                            : 'bg-[#FFFDF8]/85 hover:bg-[#FFFDF8] text-[#15191D] border border-[#E6DFD3]'
+                        }`}
+                      >
+                        <span>{t(item.label, currentLang)}</span>
+                        <ArrowRight className="w-4 h-4 opacity-60 shrink-0" aria-hidden="true" />
+                      </button>
+                    );
+                  })}
+                </nav>
+
+                {/* Regional Directory & Official Sources */}
+                <div className="space-y-2 pt-2 border-t border-[#E6DFD3]">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#58626B]">
+                    {currentLang === 'mr'
+                      ? 'अधिक विभाग व संदर्भ'
+                      : currentLang === 'hi'
+                      ? 'अधिक अनुभाग एवं स्रोत'
+                      : 'Directory, Maps & Sources'}
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {MORE_DROPDOWN_LINKS.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        data-testid={`mobile-nav-link-${item.id}`}
+                        onClick={() => handleLinkAction(item)}
+                        className="min-h-[46px] px-3 py-2.5 rounded-xl bg-[#FFFDF8] border border-[#E6DFD3] hover:border-[#126B45] text-left text-xs font-bold text-[#1E242B] flex items-center justify-between gap-1.5 cursor-pointer"
+                      >
+                        <span className="leading-snug">{t(item.label, currentLang)}</span>
+                        <ArrowRight className="w-3.5 h-3.5 opacity-55 shrink-0" aria-hidden="true" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
                 <PWAInstallButton
                   currentLang={currentLang}
                   variant="drawer"
                   onActionTaken={() => setMobileMenuOpen(false)}
                 />
 
-                <nav aria-label="Primary Mobile Sections" className="space-y-1.5">
-                  <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#64748B] font-display pb-0.5">
-                    {currentLang === 'mr'
-                      ? 'मुख्य विभाग'
-                      : currentLang === 'hi'
-                      ? 'मुख्य अनुभाग'
-                      : 'MAIN SECTIONS'}
-                  </p>
-                  {MOBILE_OVERLAY_PRIMARY.map((item) => {
-                    const isActive =
-                      item.id !== 'history' && effectiveActiveRoute === item.route;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        data-testid={`mobile-nav-link-${item.id}`}
-                        onClick={() => handleMobileItemSelect(item)}
-                        aria-current={isActive ? 'page' : undefined}
-                        className={`w-full min-h-[48px] px-4 py-2.5 rounded-2xl flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
-                          isActive
-                            ? 'bg-[#FFF4EB] text-[#B44300] ring-1 ring-[#FF6B00]/45 font-black'
-                            : 'bg-[#FAF9F5] hover:bg-[#F5EFE6] text-[#111827] border border-[#E5E7EB]/80 font-extrabold'
-                        }`}
-                      >
-                        <span className="text-sm font-marathi leading-snug">
-                          {t(item.label, currentLang)}
-                        </span>
-                        <ArrowRight
-                          className={`w-4 h-4 shrink-0 ${
-                            isActive ? 'text-[#B44300]' : 'text-[#FF6B00]'
-                          }`}
-                        />
-                      </button>
-                    );
-                  })}
-                </nav>
-
-                <div className="space-y-2 pt-2 border-t border-[#E5E7EB]">
-                  <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#64748B] font-display">
-                    {currentLang === 'mr'
-                      ? 'कार्यालये, संदर्भ व संपर्क'
-                      : currentLang === 'hi'
-                      ? 'कार्यालय, संदर्भ एवं संपर्क'
-                      : 'OFFICES, MEDIA & RECORDS'}
-                  </p>
-                  <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2 pb-4">
-                    {MOBILE_OVERLAY_SECONDARY.map((item) => {
-                      const isActive = activeRoute === item.route;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          data-testid={`mobile-nav-link-${item.id}`}
-                          onClick={() => handleMobileItemSelect(item)}
-                          className={`min-h-[46px] px-3.5 py-2.5 rounded-xl text-left text-xs font-extrabold font-marathi transition-colors cursor-pointer flex items-center justify-between gap-2 ${
-                            isActive
-                              ? 'bg-[#111827] text-white'
-                              : 'bg-white border border-[#E5E7EB] text-[#111827] active:bg-[#FAF9F5]'
-                          }`}
-                        >
-                          <span className="leading-snug">{t(item.label, currentLang)}</span>
-                          <ArrowRight className="w-3.5 h-3.5 shrink-0 opacity-75" />
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Restricted Demo Modules (Clearly Labeled Prototype) */}
-                <div className="pt-3 pb-4 border-t border-[#E5E7EB] space-y-2.5">
+                {/* Event & Operations Links */}
+                <div className="pt-3 border-t border-[#E6DFD3] space-y-2">
                   <button
                     type="button"
                     data-testid="nav-event-qr-scanner-link"
-                    onClick={() => handleLinkClick('event', 'login')}
-                    className="w-full min-h-[50px] px-4 py-3 rounded-xl text-left bg-[#111827] hover:bg-[#1E293B] text-white border border-[#FF6B00]/60 shadow-sm transition-colors cursor-pointer flex items-center justify-between gap-3"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      onNavigate('event', 'login');
+                    }}
+                    className="w-full min-h-[46px] px-3.5 py-2.5 rounded-xl bg-[#15253C] text-[#FFFDF8] text-xs font-bold flex items-center justify-between gap-2 cursor-pointer"
                   >
-                    <span className="inline-flex items-center gap-3 min-w-0">
-                      <span className="w-9 h-9 rounded-lg bg-[#FF6B00] text-white flex items-center justify-center shrink-0">
-                        <ScanLine className="w-5 h-5" aria-hidden="true" />
-                      </span>
-                      <span className="flex flex-col min-w-0">
-                        <span className="text-sm font-extrabold tracking-tight leading-tight text-white">
-                          {currentLang === 'mr'
-                            ? 'कार्यक्रम पोर्टल (डेमो)'
-                            : currentLang === 'hi'
-                            ? 'कार्यक्रम पोर्टल (डेमो)'
-                            : 'Event Portal (Demo)'}
-                        </span>
-                        <span className="text-[11px] font-medium text-[#FDBA74] leading-tight truncate">
-                          {currentLang === 'mr'
-                            ? 'कार्यक्रम माहिती व उपस्थिती प्रात्यक्षिक'
-                            : currentLang === 'hi'
-                            ? 'कार्यक्रम सूचना एवं उपस्थिति डेमो'
-                            : 'BJP VVP Event Info Prototype'}
-                        </span>
+                    <span className="inline-flex items-center gap-2">
+                      <ScanLine className="w-4 h-4 text-[#FF9933]" aria-hidden="true" />
+                      <span>
+                        {currentLang === 'mr'
+                          ? 'कार्यक्रम तपासणी पोर्टल'
+                          : currentLang === 'hi'
+                          ? 'कार्यक्रम पोर्टल'
+                          : 'Event Portal'}
                       </span>
                     </span>
-                    <ArrowRight className="w-4 h-4 text-[#FF6B00] shrink-0" aria-hidden="true" />
+                    <ArrowRight className="w-3.5 h-3.5 opacity-75" aria-hidden="true" />
                   </button>
 
                   <button
                     type="button"
                     data-testid="nav-restricted-access-link"
-                    onClick={() => handleLinkClick('ops')}
-                    className="w-full min-h-[44px] px-3.5 py-2.5 rounded-lg text-left text-xs font-semibold text-[#475569] hover:text-[#B44300] hover:bg-[#FFF4EB] border border-[#E5E7EB] transition-colors cursor-pointer flex items-center justify-between gap-2"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      onNavigate('ops');
+                    }}
+                    className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FFFDF8] border border-[#E6DFD3] text-[#58626B] hover:text-[#15191D] text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer"
                   >
-                    <span className="inline-flex items-center gap-2 font-marathi">
-                      <Lock className="w-3.5 h-3.5 text-[#64748B] shrink-0" aria-hidden="true" />
+                    <span className="inline-flex items-center gap-2">
+                      <Lock className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>
                         {currentLang === 'mr'
-                          ? 'अधिकृत संचालन केंद्र (डेमो)'
+                          ? 'संचालन केंद्र'
                           : currentLang === 'hi'
-                          ? 'संचालन केंद्र (डेमो)'
-                          : 'Operations Centre (Demo)'}
+                          ? 'संचालन केंद्र'
+                          : 'Operations Console'}
                       </span>
                     </span>
-                    <span className="text-[10px] font-mono text-[#64748B]">Restricted</span>
+                    <span className="text-[10px] font-mono">Restricted</span>
                   </button>
                 </div>
               </div>

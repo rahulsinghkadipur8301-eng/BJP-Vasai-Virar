@@ -11,10 +11,8 @@ import {
   SourcesDrawer
 } from '../components/common/SourceAttribution';
 import { Lang, t } from '../data/dossier/types';
-import {
-  ADDITIONAL_INFRASTRUCTURE_CATEGORIES,
-  DEVELOPMENT_PROJECTS
-} from '../data/dossier/developmentDossier';
+import { DEVELOPMENT_PROJECTS } from '../data/dossier/developmentDossier';
+import { DevelopmentTabs } from '../components/development/DevelopmentTabs';
 
 interface DevelopmentViewProps {
   currentLang: Lang;
@@ -271,45 +269,10 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
         </div>
       </section>
 
-      {/* 12 Additional Infrastructure Categories (Editable Placeholders) */}
-      <section className="bva-section bg-[#FAF9F5]">
-        <div className="bva-container space-y-6">
-          <SectionHeader
-            eyebrow={
-              currentLang === 'mr'
-                ? 'इतर प्रादेशिक पायाभूत श्रेणी · संपादनीय नोंदी (१२ विभाग)'
-                : 'ADDITIONAL REGIONAL INFRASTRUCTURE CATEGORIES (12 EDITABLE SLOTS)'
-            }
-            title={
-              currentLang === 'mr'
-                ? 'पालघर व वसई–विरारमधील इतर पायाभूत विकास क्षेत्रे'
-                : 'Other Regional Infrastructure & Civic Categories'
-            }
-            summary={
-              currentLang === 'mr'
-                ? 'वाढवण बंदर, दिल्ली–मुंबई द्रुतगती महामार्ग, मेट्रो व इतर प्रादेशिक प्रकल्पांचे अद्ययावत तपशील संबंधित अधिकृत प्राधिकरणांकडील प्रमाणित आकडेवारीनंतर अद्ययावत केले जातील.'
-                : 'Editable tracking categories for Vadhvan Port, Delhi–Mumbai Expressway, Metro corridors, civic hospitals, and drainage — awaiting verified agency progress figures before publishing quantitative claims.'
-            }
-          />
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {ADDITIONAL_INFRASTRUCTURE_CATEGORIES.map((cat) => (
-              <div
-                key={cat.id}
-                className="rounded-2xl bg-white border border-[#E5E7EB] p-5 space-y-2"
-              >
-                <span className="text-[10px] font-mono font-bold uppercase text-[#0E6B45]">
-                  {currentLang === 'mr' ? 'संपादनीय प्रकल्प श्रेणी' : 'EDITABLE INFRASTRUCTURE CATEGORY'}
-                </span>
-                <h3 className="text-base font-black text-[#111827] font-marathi">
-                  {t(cat.label, currentLang)}
-                </h3>
-                <p className="text-xs text-[#475569] leading-relaxed font-marathi">
-                  {t(cat.statusNote, currentLang)}
-                </p>
-              </div>
-            ))}
-          </div>
+      {/* Categorized Development Work Tabs (Completed & Opened vs Proposed & In Progress) */}
+      <section className="py-14 sm:py-18 bg-[#FAF9F6]">
+        <div className="bva-container">
+          <DevelopmentTabs currentLang={currentLang} />
         </div>
       </section>
     </div>

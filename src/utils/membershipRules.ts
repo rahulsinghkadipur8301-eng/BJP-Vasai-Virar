@@ -64,16 +64,16 @@ export const MEMBERSHIP_TAB_LABELS: Record<
   { register: string; lookup: string }
 > = {
   en: {
-    register: 'Become a BJP Vasai-Virar Member',
-    lookup: 'My BJP Vasai-Virar Card'
+    register: 'Apply for membership',
+    lookup: 'Find my card'
   },
   mr: {
-    register: 'भाजप वसई-विरार सदस्य व्हा',
-    lookup: 'माझे भाजप वसई-विरार ओळखपत्र'
+    register: 'सदस्यत्वासाठी अर्ज करा',
+    lookup: 'माझे कार्ड शोधा'
   },
   hi: {
-    register: 'भाजपा वसई-विरार सदस्य बनें',
-    lookup: 'मेरा भाजपा वसई-विरार कार्ड'
+    register: 'सदस्यता के लिए आवेदन करें',
+    lookup: 'मेरा कार्ड खोजें'
   }
 };
 

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import QRCode from 'qrcode';
 import {
   AlertCircle,
@@ -106,6 +107,9 @@ import { BvaQrScannerPanel } from './BvaQrScannerPanel';
 interface BvaMembershipSectionProps {
   currentLang: Lang;
   prefersReducedMotion?: boolean;
+  initialTab?: 'register' | 'lookup';
+  /** When rendered inline on the homepage, hides the duplicate inner title banner and scopes mobile floating preview trigger */
+  embedded?: boolean;
 }
 
 type ActiveTab = 'register' | 'lookup';
@@ -137,7 +141,9 @@ const INITIAL_DRAFT: MembershipDraftInput = {
 
 export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
   currentLang,
-  prefersReducedMotion = false
+  prefersReducedMotion = false,
+  initialTab = 'register',
+  embedded = false
 }) => {
   const isOnline = useOnlineStatus();
   const offlineCopy = getOfflineSectionCopy(currentLang);
@@ -150,6 +156,8 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
   );
 
   // Refs
+  const sectionRootRef = useRef<HTMLElement | null>(null);
+  const [sectionInViewport, setSectionInViewport] = useState(!embedded);
   const pinnedBoxRef = useRef<HTMLDivElement | null>(null);
   const lookupInputRef = useRef<HTMLInputElement | null>(null);
   const photoFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -157,10 +165,37 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
   const lookupAbortRef = useRef<AbortController | null>(null);
   const suggestAbortRef = useRef<AbortController | null>(null);
 
-  // Top-level tabs & global feedback
-  const [activeTab, setActiveTab] = useState<ActiveTab>('register');
+  useEffect(() => {
+    if (!embedded) {
+      setSectionInViewport(true);
+      return;
+    }
+    const el = sectionRootRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setSectionInViewport(false);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        setSectionInViewport(Boolean(entry?.isIntersecting));
+      },
+      { threshold: 0.06 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [embedded]);
+
+  // Top-level tabs, mobile sheet & global feedback
+  const [activeTab, setActiveTab] = useState<ActiveTab>(initialTab);
+  const [lookupDob, setLookupDob] = useState<string>('');
+  const [mobileCardSheetOpen, setMobileCardSheetOpen] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string>('');
   const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -546,9 +581,9 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
     handleFieldFocus('ward');
   };
 
-  // Tab 2 Lookup Execution
+  // Tab 2 Lookup Execution (2-Factor Mobile + DOB when searching by mobile)
   const executeLookup = useCallback(
-    async (rawInput: string) => {
+    async (rawInput: string, dobOverride?: string) => {
       if (!isOnline) {
         setLookupStatus('error');
         setLookupError(offlineCopy.scanningTitle);
@@ -562,6 +597,19 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
             'Enter a valid Membership Number (e.g. BJPVV-7K9M2) or 10-digit Indian mobile number.',
             'वैध सदस्य क्रमांक (उदा. BJPVV-7K9M2) किंवा १०-अंकी मोबाईल क्रमांक प्रविष्ट करा.',
             'मान्य सदस्यता क्रमांक (उदा. BJPVV-7K9M2) या 10-अंकीय मोबाइल नंबर दर्ज करें।'
+          )
+        );
+        return;
+      }
+
+      const effectiveDob = (dobOverride ?? lookupDob).trim();
+      if (parsed.kind === 'mobile' && !/^\d{4}-\d{2}-\d{2}$/.test(effectiveDob)) {
+        setLookupStatus('error');
+        setLookupError(
+          tr(
+            'For member privacy, enter your registered Date of Birth along with your 10-digit mobile number.',
+            'सदस्य गोपनीयतेसाठी, १०-अंकी मोबाईल क्रमांकासोबत तुमची नोंदणीकृत जन्मतारीख प्रविष्ट करा.',
+            'सदस्य गोपनीयता के लिए, 10-अंकीय मोबाइल नंबर के साथ अपनी पंजीकृत जन्म तिथि दर्ज करें।'
           )
         );
         return;
@@ -594,7 +642,11 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
           setLookupCardSide('front');
           setLookupStatus('found');
         } else {
-          const res = await lookupMembershipRecordsByMobile(parsed.normalized, controller.signal);
+          const res = await lookupMembershipRecordsByMobile(
+            parsed.normalized,
+            effectiveDob,
+            controller.signal
+          );
           if (controller.signal.aborted) return;
           if (!res.ok) {
             setLookupStatus(res.status === 404 ? 'not-found' : 'error');
@@ -617,7 +669,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
         }
       }
     },
-    [isOnline, offlineCopy.scanningTitle, tr]
+    [isOnline, lookupDob, offlineCopy.scanningTitle, tr]
   );
 
   // Auto-handle ?card=... or ?ref=... query params on initial load
@@ -645,8 +697,13 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
   const handleJumpToExistingCard = (mobileDigits: string) => {
     setActiveTab('lookup');
     setLookupInput(mobileDigits);
+    if (draft.dateOfBirth) {
+      setLookupDob(draft.dateOfBirth);
+    }
     setDuplicateMobileConflict('');
-    void executeLookup(mobileDigits);
+    if (draft.dateOfBirth) {
+      void executeLookup(mobileDigits, draft.dateOfBirth);
+    }
   };
 
   // Submit Registration Form
@@ -968,84 +1025,76 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
 
   return (
     <section
-      id="bva-membership"
-      aria-labelledby="bjp-vv-membership-heading"
-      className="relative overflow-hidden scroll-mt-20 py-14 sm:py-20 bg-gradient-to-b from-[#FAF9F5] via-white to-[#FFF7ED] border-t border-[#F4D391]/60"
+      ref={sectionRootRef}
+      id={embedded ? 'bva-membership-inline' : 'bva-membership'}
+      aria-labelledby={embedded ? 'heading-digital-membership' : 'bjp-vv-membership-heading'}
+      className={
+        embedded
+          ? 'relative overflow-x-clip'
+          : 'relative overflow-x-clip scroll-mt-20 py-6 sm:py-8 bg-[#FAF8F3] border-t border-[#E6DFD3]'
+      }
     >
-      {/* Subtle low-opacity official BJP Lotus background watermark */}
-      <img
-        src="/bjp_logo.svg"
-        alt=""
-        aria-hidden="true"
-        className="pointer-events-none select-none absolute -right-24 top-16 w-[440px] h-[440px] object-contain opacity-[0.035]"
-      />
-
-      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-        {/* Standardised Clean Centred Section Heading */}
-        <div className="max-w-3xl mx-auto text-center">
-          <div className="inline-flex items-center justify-center gap-2 text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.15em] text-[#B44300] mb-2">
-            <img
-              src="/bjp_logo.svg"
-              alt="BJP Lotus"
-              className="w-5 h-5 object-contain"
-            />
-            <span>
+      <div className={embedded ? 'relative space-y-5' : 'relative bva-container space-y-4'}>
+        {/* Standardised Clean Centred Section Heading (suppressed when embedded to prevent duplicate headings) */}
+        {!embedded && (
+          <div className="bva-section-header">
+            <div className="bva-section-eyebrow mb-1.5">
               {tr(
                 'BJP Vasai-Virar District Organisation · Palghar',
                 'भारतीय जनता पक्ष – वसई-विरार जिल्हा संघटना · पालघर',
                 'भारतीय जनता पार्टी – वसई-विरार जिला संगठन · पालघर'
               )}
-            </span>
-          </div>
+            </div>
 
-          <h2
-            id="bjp-vv-membership-heading"
-            className="text-2xl sm:text-3xl lg:text-[2.15rem] font-extrabold tracking-tight text-[#1E293B] leading-[1.2] font-marathi"
-          >
-            {tr(
-              'BJP Vasai-Virar Local Membership Card',
-              'भाजप वसई-विरार स्थानिक सदस्यत्व ओळखपत्र',
-              'भाजपा वसई-विरार स्थानीय सदस्यता पहचान पत्र'
-            )}
-          </h2>
-
-          <p className="mt-2.5 text-sm sm:text-[15.5px] text-[#64748B] leading-relaxed font-marathi">
-            {tr(
-              'Digital and ISO CR80 print-ready local membership card for Vasai, Virar, Nalasopara, Naigaon, and verified VVCMC wards — with offline saved card access, QR verification, and Marathi / English / Hindi support.',
-              'वसई, विरार, नालासोपारा, नायगाव आणि सत्यापित VVCMC प्रभागांतील नागरिकांसाठी डिजिटल व ISO CR80 प्रिंट-रेडी स्थानिक सदस्यत्व ओळखपत्र — ऑफलाइन कार्ड, QR पडताळणी आणि मराठी / इंग्रजी / हिंदी भाषेत उपलब्ध.',
-              'वसई, विरार, नालासोपारा, नायगांव और सत्यापित VVCMC वार्डों के नागरिकों के लिए डिजिटल व ISO CR80 प्रिंट-रेडी स्थानीय सदस्यता पहचान पत्र — ऑफ़लाइन कार्ड, QR सत्यापन और मराठी / अंग्रेजी / हिंदी में उपलब्ध।'
-            )}
-          </p>
-
-          <p className="mt-2 text-xs text-slate-500 leading-relaxed">
-            {tr(
-              'Local Organisational Scope (Approved by MLA Rajan Balkrishna Naik — Nalasopara & MLA Adv. Sneha Dube Pandit — Vasai). Does not replace national BJP membership (bjp.org). Never collects Aadhaar, PAN, Voter ID, or banking data.',
-              'स्थानिक संघटना व्याप्ती (आ. राजन बाळकृष्ण नाईक — नालासोपारा व आ. अ‍ॅड. स्नेहा दुबे पंडित — वसई यांच्या मान्यतेने). हे राष्ट्रीय भाजपा सदस्यत्वाचा (bjp.org) पर्याय नाही. आधार, पॅन किंवा बँक माहिती घेतली जात नाही.',
-              'स्थानीय संगठन दायरा (विधायक राजन बालकृष्ण नाइक — नालासोपारा व विधायक एड. स्नेहा दुबे पंडित — वसई की स्वीकृति से)। राष्ट्रीय भाजपा सदस्यता (bjp.org) का विकल्प नहीं है। आधार, पैन या बैंक विवरण नहीं लिया जाता।'
-            )}{' '}
-            <a
-              href={OFFICIAL_BJP_MEMBERSHIP_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-bold text-[#B44300] underline hover:text-[#FF6B00]"
-            >
-              bjp.org
-            </a>
-            {' · '}
-            <button
-              type="button"
-              data-testid="membership-terms-trigger"
-              onClick={() => setShowTermsModal(true)}
-              className="font-bold text-[#075A39] underline hover:text-[#111827] cursor-pointer"
+            <h2
+              id="bjp-vv-membership-heading"
+              className="bva-section-title"
             >
               {tr(
-                'Membership Terms & Privacy Policy',
-                'सदस्यत्व अटी व गोपनीयता धोरण',
-                'सदस्यता शर्तें एवं गोपनीयता नीति'
+                'BJP Vasai-Virar Local Membership Card',
+                'भाजप वसई-विरार स्थानिक सदस्यत्व ओळखपत्र',
+                'भाजपा वसई-विरार स्थानीय सदस्यता पहचान पत्र'
               )}
-            </button>
-          </p>
-        </div>
+            </h2>
+
+            <p className="bva-section-summary mt-2">
+              {tr(
+                'Digital and ISO CR80 print-ready local membership card for Vasai, Virar, Nalasopara, Naigaon, and verified VVCMC wards — with offline saved card access, QR verification, and Marathi / English / Hindi support.',
+                'वसई, विरार, नालासोपारा, नायगाव आणि सत्यापित VVCMC प्रभागांतील नागरिकांसाठी डिजिटल व ISO CR80 प्रिंट-रेडी स्थानिक सदस्यत्व ओळखपत्र — ऑफलाइन कार्ड, QR पडताळणी आणि मराठी / इंग्रजी / हिंदी भाषेत उपलब्ध.',
+                'वसई, विरार, नालासोपारा, नायगांव और सत्यापित VVCMC वार्डों के नागरिकों के लिए डिजिटल व ISO CR80 प्रिंट-रेडी स्थानीय सदस्यता पहचान पत्र — ऑफ़लाइन कार्ड, QR सत्यापन और मराठी / अंग्रेजी / हिंदी में उपलब्ध।'
+              )}
+            </p>
+          </div>
+        )}
+
+        <p className="max-w-3xl mx-auto text-center text-xs text-slate-600 leading-relaxed">
+          {tr(
+            'Local Organisational Scope (Approved by MLA Rajan Balkrishna Naik — Nalasopara & MLA Adv. Sneha Dube Pandit — Vasai). Does not replace national BJP membership (bjp.org). Never collects Aadhaar, PAN, Voter ID, or banking data.',
+            'स्थानिक संघटना व्याप्ती (आ. राजन बाळकृष्ण नाईक — नालासोपारा व आ. अ‍ॅड. स्नेहा दुबे पंडित — वसई यांच्या मान्यतेने). हे राष्ट्रीय भाजपा सदस्यत्वाचा (bjp.org) पर्याय नाही. आधार, पॅन किंवा बँक माहिती घेतली जात नाही.',
+            'स्थानीय संगठन दायरा (विधायक राजन बालकृष्ण नाइक — नालासोपारा व विधायक एड. स्नेहा दुबे पंडित — वसई की स्वीकृति से)। राष्ट्रीय भाजपा सदस्यता (bjp.org) का विकल्प नहीं है। आधार, पैन या बैंक विवरण नहीं लिया जाता।'
+          )}{' '}
+          <a
+            href={OFFICIAL_BJP_MEMBERSHIP_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-bold text-[#B44300] underline hover:text-[#FF6B00]"
+          >
+            bjp.org
+          </a>
+          {' · '}
+          <button
+            type="button"
+            data-testid="membership-terms-trigger"
+            onClick={() => setShowTermsModal(true)}
+            className="font-bold text-[#075A39] underline hover:text-[#111827] cursor-pointer"
+          >
+            {tr(
+              'Membership Terms & Privacy Policy',
+              'सदस्यत्व अटी व गोपनीयता धोरण',
+              'सदस्यता शर्तें एवं गोपनीयता नीति'
+            )}
+          </button>
+        </p>
 
         {/* Toast notification */}
         {toastMessage && (
@@ -1072,26 +1121,26 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
           sectionRef={pinnedBoxRef}
         />
 
-        {/* MAIN 2-TAB MEMBERSHIP PORTAL */}
-        <div className="rounded-3xl bg-white border border-[#F4D391]/80 shadow-[0_18px_50px_-24px_rgba(180,67,0,0.18)] overflow-hidden">
+        {/* MAIN 2-TAB MEMBERSHIP PORTAL (overflow-x-clip preserves desktop sticky live card preview) */}
+        <div className="rounded-2xl bg-white border border-[#E2D9C9] shadow-[0_12px_36px_rgba(23,29,26,0.06)] overflow-x-clip">
           {/* Tab Switcher */}
           <div
             role="tablist"
             aria-label={tr('Membership Actions', 'सदस्यत्व पर्याय', 'सदस्यता विकल्प')}
-            className="grid grid-cols-1 sm:grid-cols-2 border-b border-slate-200 bg-[#FAF9F5]"
+            className="grid grid-cols-1 sm:grid-cols-2 border-b border-[#E6DFD3] bg-[#F4EFE6] rounded-t-2xl overflow-hidden"
           >
             <button
               type="button"
               role="tab"
               aria-selected={activeTab === 'register'}
               onClick={() => setActiveTab('register')}
-              className={`flex items-center justify-center gap-2.5 px-5 py-4 min-h-[56px] text-sm sm:text-base font-extrabold transition-all cursor-pointer border-b-2 ${
+              className={`flex items-center justify-center gap-2.5 px-5 py-4 min-h-[56px] text-sm sm:text-base font-bold transition-all cursor-pointer border-b-2 ${
                 activeTab === 'register'
-                  ? 'bg-white text-[#B44300] border-[#FF6B00]'
-                  : 'text-slate-600 border-transparent hover:text-slate-900 hover:bg-white/60'
+                  ? 'bg-white text-[#171D1A] border-[#F28B32]'
+                  : 'text-[#4D5752] border-transparent hover:text-[#171D1A] hover:bg-white/60'
               }`}
             >
-              <UserPlus className="w-4 h-4 shrink-0" />
+              <UserPlus className="w-4 h-4 shrink-0 text-[#B8570E]" />
               <span>{tabLabels.register}</span>
             </button>
 
@@ -1100,13 +1149,13 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
               role="tab"
               aria-selected={activeTab === 'lookup'}
               onClick={() => setActiveTab('lookup')}
-              className={`flex items-center justify-center gap-2.5 px-5 py-4 min-h-[56px] text-sm sm:text-base font-extrabold transition-all cursor-pointer border-b-2 ${
+              className={`flex items-center justify-center gap-2.5 px-5 py-4 min-h-[56px] text-sm sm:text-base font-bold transition-all cursor-pointer border-b-2 ${
                 activeTab === 'lookup'
-                  ? 'bg-white text-[#075A39] border-[#075A39]'
-                  : 'text-slate-600 border-transparent hover:text-slate-900 hover:bg-white/60'
+                  ? 'bg-white text-[#174F3B] border-[#174F3B]'
+                  : 'text-[#4D5752] border-transparent hover:text-[#171D1A] hover:bg-white/60'
               }`}
             >
-              <IdCard className="w-4 h-4 shrink-0" />
+              <IdCard className="w-4 h-4 shrink-0 text-[#174F3B]" />
               <span>{tabLabels.lookup}</span>
             </button>
           </div>
@@ -1280,9 +1329,9 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                   </div>
                 </div>
               ) : (
-                /* SPLIT-SCREEN REGISTRATION FORM + LIVE CARD PREVIEW */
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-                  {/* LEFT: 15-FIELD REGISTRATION FORM */}
+                /* DESKTOP 55% FORM / 45% STICKY LIVE CARD PREVIEW SPLIT */
+                <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.22fr)_minmax(0,1fr)] gap-8 items-start">
+                  {/* LEFT (55%): SOLID REGISTRATION FORM */}
                   <form
                     onSubmit={handleRegistrationSubmit}
                     onFocusCapture={() => setIsFormFocused(true)}
@@ -1292,7 +1341,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                       }
                     }}
                     noValidate
-                    className="lg:col-span-7 space-y-6"
+                    className="space-y-6"
                   >
                     {submitError && (
                       <div
@@ -2236,11 +2285,11 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                       )}
                     </div>
 
-                    {/* Submit CTA */}
+                    {/* Submit CTA — High-Contrast Saffron (#F28B32) + Deep Charcoal Ink (#171D1A) */}
                     <button
                       type="submit"
                       disabled={submitBusy}
-                      className="w-full inline-flex items-center justify-center gap-2.5 px-6 py-3.5 min-h-[52px] rounded-2xl bg-gradient-to-r from-[#FF6B00] to-[#B44300] hover:from-[#F47216] hover:to-[#9A3800] disabled:opacity-60 text-white text-sm sm:text-base font-extrabold shadow-lg cursor-pointer transition-all"
+                      className="w-full bjp-btn-primary !py-4 !rounded-xl !text-sm sm:!text-base disabled:opacity-60"
                     >
                       {submitBusy ? (
                         <>
@@ -2268,37 +2317,37 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                     </button>
                   </form>
 
-                  {/* RIGHT: STICKY LIVE FRONT & BACK CARD PREVIEW */}
-                  <div className="lg:col-span-5 lg:sticky lg:top-24 space-y-4">
-                    <div className="rounded-2xl border border-[#F4D391]/90 bg-[#FAF9F5] p-4 space-y-3.5">
+                  {/* RIGHT (45%): STICKY FROSTED-GLASS LIVE FRONT & BACK CARD PREVIEW (Desktop) */}
+                  <div className="hidden lg:block lg:sticky lg:top-24 space-y-4">
+                    <div className="bjp-glass-panel rounded-2xl p-5 space-y-4">
                       <div className="flex items-center justify-between gap-2">
                         <div>
-                          <p className="text-xs font-extrabold uppercase tracking-wider text-[#B44300]">
-                            {tr('Live Card Preview', 'थेट ओळखपत्र प्रिव्ह्यू', 'लाइव कार्ड प्रीव्यू')}
+                          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#B8570E]">
+                            {tr('Live Card Preview · Application Draft', 'थेट ओळखपत्र प्रिव्ह्यू · अर्ज मसुदा', 'लाइव कार्ड प्रीव्यू · आवेदन ड्राफ्ट')}
                           </p>
-                          <p className="text-[11px] text-slate-500">
+                          <p className="text-xs text-[#4D5752] mt-0.5">
                             {tr(
-                              'Draft stays strictly on your device until you submit.',
-                              'सबमिट करेपर्यंत मसुदा फक्त तुमच्या उपकरणावर राहतो.',
-                              'सबमिट करने तक ड्राफ्ट केवल आपके डिवाइस पर रहता है।'
+                              'Updates live as you type. Draft stays on your device until you submit.',
+                              'टाइप करताच थेट अद्ययावत होते. सबमिट करेपर्यंत मसुदा तुमच्या डिव्हाइसवर राहतो.',
+                              'टाइप करते ही अपडेट होता है। सबमिट करने तक ड्राफ्ट आपके डिवाइस पर रहता है।'
                             )}
                           </p>
                         </div>
 
-                        <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shrink-0">
+                        <div className="inline-flex rounded-lg border border-[#D8CFC0] bg-white p-1 shrink-0">
                           <button
                             type="button"
                             onClick={() => {
                               setPreviewSide('front');
                               setPreviewManualOverride(true);
                             }}
-                            className={`px-3 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer ${
+                            className={`px-3 py-1.5 rounded-md text-xs font-bold cursor-pointer transition-colors ${
                               previewSide === 'front'
-                                ? 'bg-[#FF6B00] text-white'
-                                : 'text-slate-600 hover:text-slate-900'
+                                ? 'bg-[#F28B32] text-[#171D1A]'
+                                : 'text-[#4D5752] hover:text-[#171D1A]'
                             }`}
                           >
-                            {tr('Front', 'पुढील', 'सामने')}
+                            {tr('Front (4)', 'पुढील (४)', 'सामने (4)')}
                           </button>
                           <button
                             type="button"
@@ -2306,29 +2355,31 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                               setPreviewSide('back');
                               setPreviewManualOverride(true);
                             }}
-                            className={`px-3 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer ${
+                            className={`px-3 py-1.5 rounded-md text-xs font-bold cursor-pointer transition-colors ${
                               previewSide === 'back'
-                                ? 'bg-[#075A39] text-white'
-                                : 'text-slate-600 hover:text-slate-900'
+                                ? 'bg-[#174F3B] text-[#FAF8F3]'
+                                : 'text-[#4D5752] hover:text-[#171D1A]'
                             }`}
                           >
-                            {tr('Back', 'मागील', 'पीछे')}
+                            {tr('Back (3)', 'मागील (३)', 'पीछे (3)')}
                           </button>
                         </div>
                       </div>
 
-                      <MembershipCardPreview
-                        model={livePreviewModel}
-                        activeSide={previewSide}
-                        isFormFocused={isFormFocused || Boolean(exportBusy) || showScanner}
-                        prefersReducedMotion={prefersReducedMotion}
-                      />
+                      <div className="rounded-xl overflow-hidden shadow-[0_14px_34px_rgba(23,29,26,0.12)]">
+                        <MembershipCardPreview
+                          model={livePreviewModel}
+                          activeSide={previewSide}
+                          isFormFocused={isFormFocused || Boolean(exportBusy) || showScanner}
+                          prefersReducedMotion={prefersReducedMotion}
+                        />
+                      </div>
 
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] font-semibold text-slate-600 border-t border-slate-200/80">
-                        <span>
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-[11px] font-semibold text-[#4D5752] border-t border-[#E6DFD3]">
+                        <span className="font-mono">
                           ISO CR80 · {CARD_WIDTH_MM.toFixed(2)} × {CARD_HEIGHT_MM.toFixed(2)} mm
                         </span>
-                        <span className="text-[#075A39]">
+                        <span className="text-[#174F3B]">
                           {tr('600 DPI Print Ready', '६०० DPI प्रिंट-रेडी', '600 DPI प्रिंट-रेडी')}
                         </span>
                       </div>
@@ -2367,7 +2418,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
 
                     <div className="flex flex-col sm:flex-row gap-2.5">
                       <div className="relative flex-1">
-                        <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <Search className="w-4 h-4 text-[#6B7470] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                         <input
                           ref={lookupInputRef}
                           id="bjp-lookup-input"
@@ -2379,14 +2430,31 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                             'उदा. BJPVV-7K9M2 किंवा 98XXXXXXXX',
                             'उदा. BJPVV-7K9M2 या 98XXXXXXXX'
                           )}
-                          className="w-full rounded-xl border border-slate-300 bg-white pl-10 pr-3.5 py-2.5 text-sm font-mono font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#075A39]/35 focus:border-[#075A39]"
+                          className="w-full rounded-xl border border-[#D8CFC0] bg-white pl-10 pr-3.5 py-2.5 text-sm font-mono font-semibold text-[#171D1A] focus:outline-none focus:ring-2 focus:ring-[#174F3B]/25 focus:border-[#174F3B]"
                         />
                       </div>
+
+                      {detectSavedCardLookupInput(lookupInput).kind === 'mobile' && (
+                        <div className="sm:w-44 shrink-0">
+                          <label htmlFor="bjp-lookup-dob" className="sr-only">
+                            {tr('Registered Date of Birth', 'नोंदणीकृत जन्मतारीख', 'पंजीकृत जन्म तिथि')}
+                          </label>
+                          <input
+                            id="bjp-lookup-dob"
+                            data-testid="lookup-dob-input"
+                            type="date"
+                            value={lookupDob}
+                            onChange={(e) => setLookupDob(e.target.value)}
+                            aria-label={tr('Registered Date of Birth', 'नोंदणीकृत जन्मतारीख', 'पंजीकृत जन्म तिथि')}
+                            className="w-full rounded-xl border border-[#D8CFC0] bg-white px-3 py-2.5 text-sm text-[#171D1A] focus:outline-none focus:ring-2 focus:ring-[#174F3B]/25 focus:border-[#174F3B]"
+                          />
+                        </div>
+                      )}
 
                       <button
                         type="submit"
                         disabled={lookupBusy || !lookupInput.trim()}
-                        className="inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[44px] rounded-xl bg-[#075A39] hover:bg-[#05452B] disabled:opacity-50 text-white text-xs sm:text-sm font-extrabold cursor-pointer shrink-0 transition-colors"
+                        className="bjp-btn-forest !py-2.5 !px-5 !text-xs sm:!text-sm disabled:opacity-50 shrink-0"
                       >
                         {lookupBusy ? (
                           <Loader2 className="w-4 h-4 animate-spin" />
@@ -2396,6 +2464,15 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                         <span>{tr('Find Card', 'ओळखपत्र शोधा', 'कार्ड खोजें')}</span>
                       </button>
                     </div>
+                    {detectSavedCardLookupInput(lookupInput).kind === 'mobile' && (
+                      <p className="text-[11px] font-medium text-[#174F3B]">
+                        {tr(
+                          '2-Factor Privacy Check: Enter your registered Date of Birth alongside your 10-digit mobile number.',
+                          'दुहेरी गोपनीयता तपासणी: १०-अंकी मोबाईल क्रमांकासोबत तुमची नोंदणीकृत जन्मतारीख प्रविष्ट करा.',
+                          '2-फ़ैक्टर गोपनीयता जांच: 10-अंकीय मोबाइल नंबर के साथ अपनी पंजीकृत जन्म तिथि दर्ज करें।'
+                        )}
+                      </p>
+                    )}
 
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                       <span className="text-[11px] text-slate-500">
@@ -2915,6 +2992,113 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
           </div>
         </div>
       )}
+
+      {/* Mobile Persistent "Show Live Card" Trigger (Scoped to section viewport, left-aligned away from Back-to-Top) */}
+      {activeTab === 'register' && !issuedRecord && isOnline && sectionInViewport && (
+        <div className="lg:hidden fixed bottom-[76px] left-3.5 z-40 pointer-events-none">
+          <button
+            type="button"
+            data-testid="mobile-show-live-card-btn"
+            onClick={() => setMobileCardSheetOpen(true)}
+            className="pointer-events-auto inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#174F3B] text-[#FAF8F3] border border-[#C7A36C]/70 shadow-[0_10px_28px_rgba(16,56,46,0.34)] text-xs font-bold tracking-wide cursor-pointer"
+          >
+            <IdCard className="w-4 h-4 text-[#F28B32]" />
+            <span>{tr('Show Live Card', 'थेट कार्ड पहा', 'लाइव कार्ड देखें')}</span>
+          </button>
+        </div>
+      )}
+
+      {/* Mobile Portalled Accessible Live Card Preview Sheet (z-[70], preserves all form state & scroll) */}
+      {mobileCardSheetOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={tr('Live Card Preview', 'थेट ओळखपत्र प्रिव्ह्यू', 'लाइव कार्ड प्रीव्यू')}
+            data-testid="mobile-live-card-sheet"
+            className="fixed inset-0 z-[70] bg-[#171D1A]/70 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+            onClick={() => setMobileCardSheetOpen(false)}
+          >
+            <div
+              className="w-full sm:max-w-lg bg-[#FAF8F3] rounded-t-2xl sm:rounded-2xl border-t sm:border border-[#DFD6C7] shadow-2xl p-4 sm:p-5 space-y-4 max-h-[88vh] overflow-y-auto"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#E6DFD3]">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#B8570E]">
+                    {tr('Live Card Preview', 'थेट ओळखपत्र प्रिव्ह्यू', 'लाइव कार्ड प्रीव्यू')}
+                  </p>
+                  <p className="text-xs text-[#4D5752]">
+                    {tr(
+                      'Application Preview · Form inputs remain saved',
+                      'अर्ज पूर्वावलोकन · भरलेला तपशील सुरक्षित आहे',
+                      'आवेदन प्रीव्यू · आपका फ़ॉर्म सुरक्षित है'
+                    )}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  data-testid="mobile-live-card-sheet-close"
+                  onClick={() => setMobileCardSheetOpen(false)}
+                  aria-label="Close live card preview"
+                  className="w-9 h-9 rounded-lg border border-[#D8CFC0] bg-white text-[#171D1A] flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreviewSide('front');
+                    setPreviewManualOverride(true);
+                  }}
+                  className={`flex-1 py-2 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                    previewSide === 'front'
+                      ? 'bg-[#F28B32] text-[#171D1A] border-[#D46A18]'
+                      : 'bg-white text-[#4D5752] border-[#D8CFC0]'
+                  }`}
+                >
+                  {tr('Front Side (4 Leaders)', 'पुढील बाजू (४ नेते)', 'सामने का भाग (4 नेता)')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreviewSide('back');
+                    setPreviewManualOverride(true);
+                  }}
+                  className={`flex-1 py-2 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                    previewSide === 'back'
+                      ? 'bg-[#174F3B] text-[#FAF8F3] border-[#174F3B]'
+                      : 'bg-white text-[#4D5752] border-[#D8CFC0]'
+                  }`}
+                >
+                  {tr('Back Side (3 Leaders)', 'मागील बाजू (३ नेते)', 'पीछे का भाग (3 नेता)')}
+                </button>
+              </div>
+
+              <div className="rounded-xl overflow-hidden shadow-lg">
+                <MembershipCardPreview
+                  model={livePreviewModel}
+                  activeSide={previewSide}
+                  prefersReducedMotion={prefersReducedMotion}
+                  compact
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setMobileCardSheetOpen(false)}
+                className="w-full py-3 rounded-xl bg-[#174F3B] text-[#FAF8F3] text-xs font-bold cursor-pointer"
+              >
+                {tr('Return to Form', 'अर्जाकडे परत जा', 'फ़ॉर्म पर लौटें')}
+              </button>
+            </div>
+          </div>,
+          document.body
+        )}
     </section>
   );
 };

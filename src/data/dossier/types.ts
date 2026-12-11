@@ -36,6 +36,7 @@ export type RouteId =
   | 'publications'
   | 'explore'
   | 'contact'
+  | 'membership'
   | 'ops'
   | 'event';
 

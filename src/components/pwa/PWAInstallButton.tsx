@@ -231,9 +231,9 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         data-testid="pwa-install-header-btn"
         onClick={handleTrigger}
         aria-label={copy.drawerTitle}
-        className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[38px] rounded-lg bg-[#FF6B00] hover:bg-[#B44300] text-white text-[11.5px] font-extrabold tracking-tight transition-colors cursor-pointer whitespace-nowrap shrink-0"
+        className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[42px] rounded-xl border border-[#DCD6CB] bg-white hover:border-[#174F3B] hover:bg-[#FAF8F3] text-[#171D1A] text-xs font-bold tracking-tight transition-colors cursor-pointer whitespace-nowrap shrink-0"
       >
-        <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+        <Download className="w-3.5 h-3.5 text-[#174F3B] shrink-0" aria-hidden="true" />
         <span className="font-marathi">{copy.buttonShort}</span>
       </button>
       {guideModal}

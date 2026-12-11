@@ -173,25 +173,29 @@ test('Verified user-supplied BJP leader portraits and 14 central & state governm
 });
 
 test('Navbar scroll-spy resolves active section accurately and segmentDevanagariGraphemes keeps Marathi matras intact', () => {
-  assert.equal(getHomeSectionIdForRoute('about'), 'home-about');
-  assert.equal(getHomeSectionIdForRoute('explore'), 'home-explore');
+  assert.equal(getHomeSectionIdForRoute('leadership'), 'home-leadership');
+  assert.equal(getHomeSectionIdForRoute('jansampark-karyalay'), 'home-offices');
+  assert.equal(getHomeSectionIdForRoute('elections'), 'home-elections');
+  assert.equal(getHomeSectionIdForRoute('development'), 'home-development');
+  assert.equal(getHomeSectionIdForRoute('membership'), 'home-membership');
+  assert.equal(getHomeSectionIdForRoute('work'), 'home-national-schemes');
 
   const samples = [
     { route: 'home' as const, top: -900, bottom: -100 },
-    { route: 'about' as const, top: -100, bottom: 500 },
-    { route: 'leadership' as const, top: 500, bottom: 1600 },
-    { route: 'work' as const, top: 1600, bottom: 2400 }
+    { route: 'leadership' as const, top: -100, bottom: 500 },
+    { route: 'jansampark-karyalay' as const, top: 500, bottom: 1600 },
+    { route: 'elections' as const, top: 1600, bottom: 2400 }
   ];
   assert.equal(detectActiveHomeSection(samples, 220, 40), 'home');
-  assert.equal(detectActiveHomeSection(samples, 220, 950), 'about');
+  assert.equal(detectActiveHomeSection(samples, 220, 950), 'leadership');
 
-  const scrolledToWork = [
+  const scrolledToElections = [
     { route: 'home' as const, top: -2500, bottom: -1700 },
-    { route: 'about' as const, top: -1700, bottom: -900 },
-    { route: 'leadership' as const, top: -900, bottom: 100 },
-    { route: 'work' as const, top: 100, bottom: 900 }
+    { route: 'leadership' as const, top: -1700, bottom: -900 },
+    { route: 'jansampark-karyalay' as const, top: -900, bottom: 100 },
+    { route: 'elections' as const, top: 100, bottom: 900 }
   ];
-  assert.equal(detectActiveHomeSection(scrolledToWork, 220, 2600), 'work');
+  assert.equal(detectActiveHomeSection(scrolledToElections, 220, 2600), 'elections');
 
   const graphemes = segmentDevanagariGraphemes('भारतीय!');
   assert.deepEqual(graphemes, ['भा', 'र', 'ती', 'य', '!']);

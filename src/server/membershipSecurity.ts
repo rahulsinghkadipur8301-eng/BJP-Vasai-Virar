@@ -258,7 +258,8 @@ export interface MembershipRepository {
 
   lookupMembershipsByMobile(
     rawMobile: string,
-    publicOrigin: string
+    publicOrigin: string,
+    dateOfBirth: string
   ): Promise<MobileLookupResult>;
 
   unlockPersonalMembership(params: {

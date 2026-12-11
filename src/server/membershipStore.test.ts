@@ -456,8 +456,8 @@ test('MembershipStore enforces strict one active registration per mobile number 
     });
     assert.equal(otherSameLast4.ok, true);
 
-    // Lookup Asha's mobile -> returns ONLY Asha Patil, never Sneha Joshi, and never leaks DOB/address
-    const ashaRes = await store.lookupMembershipsByMobile('9820554321', publicOrigin);
+    // Lookup Asha's mobile + DOB -> returns ONLY Asha Patil, never Sneha Joshi, and never leaks DOB/address
+    const ashaRes = await store.lookupMembershipsByMobile('9820554321', publicOrigin, '1988-05-12');
     assert.equal(ashaRes.ok, true);
     if (ashaRes.ok) {
       assert.equal(ashaRes.records.length, 1);
@@ -467,8 +467,18 @@ test('MembershipStore enforces strict one active registration per mobile number 
       assert.equal('address' in ashaRes.records[0], false);
     }
 
-    // Lookup Sneha's mobile -> returns ONLY Sneha
-    const singleRes = await store.lookupMembershipsByMobile('09765004321', publicOrigin);
+    // Wrong DOB for Asha's mobile -> 404 (prevents enumeration)
+    const wrongDobRes = await store.lookupMembershipsByMobile('9820554321', publicOrigin, '1999-01-01');
+    assert.equal(wrongDobRes.ok, false);
+    if (!wrongDobRes.ok) assert.equal(wrongDobRes.status, 404);
+
+    // Missing/invalid DOB -> 400
+    const missingDobRes = await store.lookupMembershipsByMobile('9820554321', publicOrigin, '');
+    assert.equal(missingDobRes.ok, false);
+    if (!missingDobRes.ok) assert.equal(missingDobRes.status, 400);
+
+    // Lookup Sneha's mobile + DOB -> returns ONLY Sneha
+    const singleRes = await store.lookupMembershipsByMobile('09765004321', publicOrigin, '1992-01-15');
     assert.equal(singleRes.ok, true);
     if (singleRes.ok) {
       assert.equal(singleRes.records.length, 1);
@@ -476,12 +486,12 @@ test('MembershipStore enforces strict one active registration per mobile number 
     }
 
     // Unregistered mobile with same last 4 -> 404
-    const missingRes = await store.lookupMembershipsByMobile('9911004321', publicOrigin);
+    const missingRes = await store.lookupMembershipsByMobile('9911004321', publicOrigin, '1992-01-15');
     assert.equal(missingRes.ok, false);
     if (!missingRes.ok) assert.equal(missingRes.status, 404);
 
     // Invalid mobile format -> 400
-    const invalidRes = await store.lookupMembershipsByMobile('12345', publicOrigin);
+    const invalidRes = await store.lookupMembershipsByMobile('12345', publicOrigin, '1992-01-15');
     assert.equal(invalidRes.ok, false);
     if (!invalidRes.ok) assert.equal(invalidRes.status, 400);
   } finally {
@@ -547,7 +557,7 @@ test('legacy records without mobile_number_encrypted auto-backfill on verified l
       rawDb.close();
     }
 
-    const lookupRes = await store.lookupMembershipsByMobile('9820771122', publicOrigin);
+    const lookupRes = await store.lookupMembershipsByMobile('9820771122', publicOrigin, '1988-02-14');
     assert.equal(lookupRes.ok, true);
 
     const unlockRes = await store.unlockPersonalMembership({

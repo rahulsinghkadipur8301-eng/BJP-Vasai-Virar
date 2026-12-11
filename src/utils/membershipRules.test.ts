@@ -52,10 +52,10 @@ test('card geometry, slogans, and exact bilingual tab labels match specification
   assert.ok(Math.abs(CARD_LOGICAL_WIDTH / CARD_LOGICAL_HEIGHT - exactRatio) < 0.0005);
   assert.ok(Math.abs(CARD_EXPORT_PNG_WIDTH / CARD_EXPORT_PNG_HEIGHT - exactRatio) < 0.0005);
 
-  assert.equal(MEMBERSHIP_TAB_LABELS.en.register, 'Become a BJP Vasai-Virar Member');
-  assert.equal(MEMBERSHIP_TAB_LABELS.en.lookup, 'My BJP Vasai-Virar Card');
-  assert.equal(MEMBERSHIP_TAB_LABELS.mr.register, 'भाजप वसई-विरार सदस्य व्हा');
-  assert.equal(MEMBERSHIP_TAB_LABELS.mr.lookup, 'माझे भाजप वसई-विरार ओळखपत्र');
+  assert.equal(MEMBERSHIP_TAB_LABELS.en.register, 'Apply for membership');
+  assert.equal(MEMBERSHIP_TAB_LABELS.en.lookup, 'Find my card');
+  assert.equal(MEMBERSHIP_TAB_LABELS.mr.register, 'सदस्यत्वासाठी अर्ज करा');
+  assert.equal(MEMBERSHIP_TAB_LABELS.mr.lookup, 'माझे कार्ड शोधा');
 
   assert.equal(PARTY_TAGLINE_MR, 'सबका साथ · सबका विकास · सबका विश्वास · सबका प्रयास');
   assert.equal(APPA_REVERSE_LINE_MR, 'भाजप वसई-विरार जिल्हा संघटना · पालघर');

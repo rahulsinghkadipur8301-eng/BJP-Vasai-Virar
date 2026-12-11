@@ -12,13 +12,14 @@ import {
   type MembershipCardModel
 } from './membershipRules';
 import { injectPngPhysicalDimensions } from './pngPhysicalMetadata';
+import {
+  BACK_CARD_LEADERS,
+  FRONT_CARD_LEADERS,
+  computeHeaderPortraitFrames
+} from './cardPortraitCalibration';
 
 const ASSET_URLS = {
-  lotusMark: '/bjp_logo_transparent.png',
-  modiShah: '/images/leaders/modi_shah_cutout.png',
-  fadnavis: '/images/leaders/devendra_fadnavis.png',
-  rajanNaik: '/images/leaders/rajan_naik.png',
-  snehaDube: '/images/leaders/sneha_dube_pandit.png'
+  lotusMark: '/bjp_logo_transparent.png'
 } as const;
 
 const imageCache = new Map<string, Promise<HTMLImageElement>>();
@@ -65,23 +66,24 @@ function drawRoundedRectPath(
   ctx.closePath();
 }
 
-function drawImageContainBottom(
+function drawImageCoverFocal(
   ctx: CanvasRenderingContext2D,
   img: HTMLImageElement,
   boxX: number,
   boxY: number,
   boxW: number,
-  boxH: number
+  boxH: number,
+  focalX: number,
+  focalY: number,
+  zoom = 1
 ) {
-  const aspect = (img.naturalWidth || 1) / (img.naturalHeight || 1);
-  let dw = boxW;
-  let dh = boxW / aspect;
-  if (dh > boxH) {
-    dh = boxH;
-    dw = boxH * aspect;
-  }
-  const dx = boxX + (boxW - dw) / 2;
-  const dy = boxY + (boxH - dh);
+  const natW = img.naturalWidth || 1;
+  const natH = img.naturalHeight || 1;
+  const scale = Math.max(boxW / natW, boxH / natH) * zoom;
+  const dw = natW * scale;
+  const dh = natH * scale;
+  const dx = boxX - (dw - boxW) * focalX;
+  const dy = boxY - (dh - boxH) * focalY;
   ctx.drawImage(img, dx, dy, dw, dh);
 }
 
@@ -148,11 +150,11 @@ async function drawSharedCardChrome(
   ctx.clip();
 
   // Warm Ivory body surface
-  ctx.fillStyle = '#FAF9F5';
+  ctx.fillStyle = '#FAF8F3';
   ctx.fillRect(0, 0, W, H);
 
   // Subtle curved decorative background graphics on warm ivory body
-  ctx.fillStyle = 'rgba(255, 107, 0, 0.07)';
+  ctx.fillStyle = 'rgba(242, 139, 50, 0.08)';
   ctx.beginPath();
   ctx.moveTo(0, headerBottom);
   ctx.quadraticCurveTo(340, 242, 740, 198);
@@ -161,7 +163,7 @@ async function drawSharedCardChrome(
   ctx.closePath();
   ctx.fill();
 
-  ctx.fillStyle = 'rgba(7, 90, 57, 0.055)';
+  ctx.fillStyle = 'rgba(23, 79, 59, 0.055)';
   ctx.beginPath();
   ctx.moveTo(0, footerTop);
   ctx.quadraticCurveTo(360, 515, 760, 552);
@@ -186,20 +188,20 @@ async function drawSharedCardChrome(
     // ignore watermark fallback
   }
 
-  // Saffron Header Band (#B44300 -> #FF6B00 -> #F47216)
+  // Refined Saffron Header Band (#9E3E04 -> #D46A18 -> #F28B32)
   const headerGrad = ctx.createLinearGradient(0, 0, W, headerBottom);
-  headerGrad.addColorStop(0, '#B44300');
-  headerGrad.addColorStop(0.54, '#FF6B00');
-  headerGrad.addColorStop(1, '#F47216');
+  headerGrad.addColorStop(0, '#9E3E04');
+  headerGrad.addColorStop(0.48, '#D46A18');
+  headerGrad.addColorStop(1, '#F28B32');
   ctx.fillStyle = headerGrad;
   ctx.fillRect(0, 0, W, headerBottom);
 
   // Decorative curved highlight inside header
-  ctx.fillStyle = 'rgba(180, 67, 0, 0.24)';
+  ctx.fillStyle = 'rgba(158, 62, 4, 0.28)';
   ctx.beginPath();
   ctx.moveTo(0, 0);
-  ctx.lineTo(660, 0);
-  ctx.quadraticCurveTo(590, 120, 420, headerBottom);
+  ctx.lineTo(640, 0);
+  ctx.quadraticCurveTo(570, 120, 400, headerBottom);
   ctx.lineTo(0, headerBottom);
   ctx.closePath();
   ctx.fill();
@@ -215,7 +217,7 @@ async function drawSharedCardChrome(
 
   // Official BJP Lotus Emblem Medallion (top-left)
   ctx.save();
-  drawRoundedRectPath(ctx, 34, 38, 96, 96, 20);
+  drawRoundedRectPath(ctx, 28, 42, 88, 88, 18);
   ctx.fillStyle = '#FFFFFF';
   ctx.fill();
   ctx.strokeStyle = '#F4D391';
@@ -223,97 +225,97 @@ async function drawSharedCardChrome(
   ctx.stroke();
   try {
     const lotusImg = await loadImageCached(ASSET_URLS.lotusMark);
-    ctx.drawImage(lotusImg, 42, 46, 80, 80);
+    ctx.drawImage(lotusImg, 36, 50, 72, 72);
   } catch {
-    ctx.fillStyle = '#FF6B00';
-    ctx.font = `800 28px ${latinFont}`;
+    ctx.fillStyle = '#D46A18';
+    ctx.font = `800 26px ${latinFont}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('BJP', 82, 86);
+    ctx.fillText('BJP', 72, 86);
   }
   ctx.restore();
 
-  // Party Name 3-Line Lockup (zero truncation)
+  // Party Name 3-Line Lockup
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
   ctx.fillStyle = '#FFFFFF';
   ctx.font =
     model.cardLanguage === 'en'
-      ? `800 32px ${latinFont}`
-      : `800 33px ${devFont}`;
-  ctx.fillText(model.labels.partyPrimary, 148, 34, 540);
+      ? `800 28px ${latinFont}`
+      : `800 30px ${devFont}`;
+  ctx.fillText(model.labels.partyPrimary, 132, 34, 510);
 
   ctx.fillStyle = '#FFF8EB';
   ctx.font =
     model.cardLanguage === 'en'
-      ? `600 18px ${latinFont}`
-      : `600 18px ${devFont}`;
-  ctx.fillText(model.labels.partySecondary, 148, 76, 540);
+      ? `600 16.5px ${latinFont}`
+      : `600 16.5px ${devFont}`;
+  ctx.fillText(model.labels.partySecondary, 132, 72, 510);
 
-  // Heading Pill Badge inside header
-  const badgeFont = model.cardLanguage === 'en' ? `700 15px ${latinFont}` : `700 15px ${devFont}`;
+  // Heading Badge + Status Stamp inside header
+  const badgeFont = model.cardLanguage === 'en' ? `700 13.5px ${latinFont}` : `700 13.5px ${devFont}`;
   ctx.font = badgeFont;
-  const badgeTextW = Math.min(ctx.measureText(model.labels.cardHeading).width, 420);
+  const badgeTextW = Math.min(ctx.measureText(model.labels.cardHeading).width, 320);
   ctx.save();
-  drawRoundedRectPath(ctx, 148, 108, badgeTextW + 24, 30, 8);
-  ctx.fillStyle = 'rgba(7, 90, 57, 0.9)';
+  drawRoundedRectPath(ctx, 132, 104, badgeTextW + 20, 26, 6);
+  ctx.fillStyle = 'rgba(16, 56, 46, 0.94)';
   ctx.fill();
   ctx.strokeStyle = '#F4D391';
   ctx.lineWidth = 1.2;
   ctx.stroke();
   ctx.fillStyle = '#F4D391';
   ctx.textBaseline = 'middle';
-  ctx.fillText(model.labels.cardHeading, 160, 123, 420);
+  ctx.fillText(model.labels.cardHeading, 142, 117, 320);
+
+  const stampText = model.isIssued ? 'ISSUED LOCAL CARD' : 'APPLICATION PREVIEW';
+  ctx.font = `800 10.5px ${latinFont}`;
+  const stampW = ctx.measureText(stampText).width + 18;
+  const stampX = 132 + badgeTextW + 28;
+  drawRoundedRectPath(ctx, stampX, 104, stampW, 26, 6);
+  ctx.fillStyle = model.isIssued ? '#174F3B' : '#171D1A';
+  ctx.fill();
+  ctx.strokeStyle = model.isIssued ? '#9AE6B4' : '#F4D391';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = model.isIssued ? '#FAF8F3' : '#F4D391';
+  ctx.fillText(stampText, stampX + 9, 117);
   ctx.restore();
 
-  // Top-right real Leadership Cutouts
-  if (side === 'front') {
-    const [modiShahImg, fadnavisImg] = await Promise.all([
-      loadImageCached(ASSET_URLS.modiShah).catch(() => null),
-      loadImageCached(ASSET_URLS.fadnavis).catch(() => null)
-    ]);
-    if (modiShahImg) {
-      drawImageContainBottom(ctx, modiShahImg, 720, 12, 222, 159);
-    }
-    if (fadnavisImg) {
-      drawImageContainBottom(ctx, fadnavisImg, 926, 20, 132, 151);
-    }
-  } else {
-    const [rajanImg, snehaImg] = await Promise.all([
-      loadImageCached(ASSET_URLS.rajanNaik).catch(() => null),
-      loadImageCached(ASSET_URLS.snehaDube).catch(() => null)
-    ]);
-    if (rajanImg) {
-      drawImageContainBottom(ctx, rajanImg, 718, 10, 140, 134);
-    }
-    if (snehaImg) {
-      drawImageContainBottom(ctx, snehaImg, 892, 10, 140, 134);
-    }
-    // Crisp MLA nameplates
-    const drawPlate = (x: number, w: number, text: string) => {
-      ctx.save();
-      drawRoundedRectPath(ctx, x, 143, w, 22, 6);
-      ctx.fillStyle = 'rgba(17, 24, 39, 0.8)';
-      ctx.fill();
-      ctx.strokeStyle = '#F4D391';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-      ctx.fillStyle = '#FFFFFF';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.font = `700 10.5px ${latinFont}`;
-      ctx.fillText(text, x + w / 2, 154, w - 8);
-      ctx.restore();
-    };
-    drawPlate(708, 164, 'MLA Rajan Naik · Nalasopara');
-    drawPlate(882, 174, 'MLA Sneha Dube Pandit · Vasai');
-  }
+  // Top-right Frameless Zero-Gap Leadership Portraits (4 Front / 3 Centred Back — portraits only, no boxes/names)
+  const leaders = side === 'front' ? FRONT_CARD_LEADERS : BACK_CARD_LEADERS;
+  const frames = computeHeaderPortraitFrames(side === 'front' ? 4 : 3);
+  const loadedPortraits = await Promise.all(
+    leaders.map((leader) =>
+      leader.imageSrc ? loadImageCached(leader.imageSrc).catch(() => null) : Promise.resolve(null)
+    )
+  );
 
-  // Deep-Green Footer Band (#075A39)
+  leaders.forEach((leader, idx) => {
+    const rect = frames[idx];
+    const img = loadedPortraits[idx];
+    if (!img) return;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(rect.x, rect.y, rect.width, rect.height);
+    ctx.clip();
+
+    const natW = img.naturalWidth || 1;
+    const natH = img.naturalHeight || 1;
+    const fitScale = Math.min(rect.width / natW, rect.height / natH) * leader.zoom;
+    const dw = natW * fitScale;
+    const dh = natH * fitScale;
+    const dx = rect.x + (rect.width - dw) * leader.focalX;
+    const dy = rect.y + (rect.height - dh);
+    ctx.drawImage(img, dx, dy, dw, dh);
+    ctx.restore();
+  });
+
+  // Deep Forest-Green Footer Band (#10382E -> #174F3B)
   const footerGrad = ctx.createLinearGradient(0, footerTop, W, H);
-  footerGrad.addColorStop(0, '#075A39');
-  footerGrad.addColorStop(0.5, '#0A6F46');
-  footerGrad.addColorStop(1, '#075A39');
+  footerGrad.addColorStop(0, '#10382E');
+  footerGrad.addColorStop(0.5, '#174F3B');
+  footerGrad.addColorStop(1, '#10382E');
   ctx.fillStyle = footerGrad;
   ctx.fillRect(0, footerTop, W, H - footerTop);
 

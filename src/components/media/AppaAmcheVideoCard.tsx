@@ -17,7 +17,7 @@ interface AppaAmcheVideoCardProps {
  */
 export const AppaAmcheVideoCard: React.FC<AppaAmcheVideoCardProps> = ({
   currentLang,
-  src = '/videos/appa_amche_bva.mp4',
+  src = '/videos/bjp_hero_bg_1.mp4',
   ariaLabel,
   testId = 'appa-amche-video-card',
   className = ''

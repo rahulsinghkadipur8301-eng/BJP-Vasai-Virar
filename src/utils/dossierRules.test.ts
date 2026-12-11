@@ -101,7 +101,7 @@ test('filterDossierMedia and PRINCIPAL_LEADERS reflect verified BJP Vasai-Virar-
   const hemant = PRINCIPAL_LEADERS.find((l) => l.id === 'hemant-savara');
   assert.ok(sneha?.portraitSrc === '/images/leaders/sneha_dube_pandit.png');
   assert.ok(rajan?.portraitSrc === '/images/leaders/rajan_naik.png');
-  assert.ok(hemant && !hemant.portraitSrc, 'Leaders without real photos must not have fabricated images');
+  assert.ok(hemant?.portraitSrc === '/images/leaders/hemant_savara.png');
 });
 
 test('filterFutureProposals enforces honest non-completed statuses across vision topics', () => {

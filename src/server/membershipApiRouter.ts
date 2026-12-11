@@ -404,9 +404,14 @@ export function createMembershipApiRouter(options?: {
 
       const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
       const mobileNumber = typeof body.mobileNumber === 'string' ? body.mobileNumber : '';
+      const dateOfBirth = typeof body.dateOfBirth === 'string' ? body.dateOfBirth : '';
 
       try {
-        const result = await store.lookupMembershipsByMobile(mobileNumber, publicOrigin);
+        const result = await store.lookupMembershipsByMobile(
+          mobileNumber,
+          publicOrigin,
+          dateOfBirth
+        );
         if (!result.ok) {
           return res.status(result.status).json({
             code: result.code,

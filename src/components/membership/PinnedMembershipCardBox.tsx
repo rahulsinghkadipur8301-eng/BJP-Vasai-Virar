@@ -61,7 +61,9 @@ export const PinnedMembershipCardBox: React.FC<PinnedMembershipCardBoxProps> = (
   sectionRef
 }) => {
   const [editing, setEditing] = useState<boolean>(false);
+  const [expandedEmpty, setExpandedEmpty] = useState<boolean>(false);
   const [numberInput, setNumberInput] = useState<string>('');
+  const [dobInput, setDobInput] = useState<string>('');
   const [busy, setBusy] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [matches, setMatches] = useState<PublicMembershipCardRecord[]>([]);
@@ -178,15 +180,29 @@ export const PinnedMembershipCardBox: React.FC<PinnedMembershipCardBoxProps> = (
 
     try {
       if (detected.kind === 'mobile') {
-        const res = await lookupMembershipRecordsByMobile(detected.normalized, controller.signal);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dobInput.trim())) {
+          setErrorMsg(
+            tr(
+              'For your privacy, enter your registered Date of Birth along with your 10-digit mobile number.',
+              'गोपनीयतेसाठी, तुमच्या १०-अंकी मोबाईल क्रमांकासोबत नोंदणीकृत जन्मतारीख प्रविष्ट करा.',
+              'गोपनीयता के लिए, 10-अंकीय मोबाइल नंबर के साथ अपनी पंजीकृत जन्म तिथि दर्ज करें।'
+            )
+          );
+          return;
+        }
+        const res = await lookupMembershipRecordsByMobile(
+          detected.normalized,
+          dobInput.trim(),
+          controller.signal
+        );
         if (!res.ok) {
           if (res.code === 'ABORTED') return;
           setErrorMsg(
             res.status === 404
               ? tr(
-                  'No active membership card found for this 10-digit mobile number.',
-                  'या १०-अंकी मोबाईल क्रमांकासाठी कोणतेही सक्रिय ओळखपत्र सापडले नाही.',
-                  'इस 10-अंकीय मोबाइल नंबर के लिए कोई सक्रिय सदस्य कार्ड नहीं मिला।'
+                  'No active membership card matches this mobile number and date of birth.',
+                  'या मोबाईल क्रमांक व जन्मतारखेशी जुळणारे कोणतेही सक्रिय ओळखपत्र सापडले नाही.',
+                  'इस मोबाइल नंबर और जन्म तिथि से मेल खाने वाला कोई सक्रिय सदस्य कार्ड नहीं मिला।'
                 )
               : !navigator.onLine
               ? offlineCopy.membershipTitle
@@ -341,71 +357,87 @@ export const PinnedMembershipCardBox: React.FC<PinnedMembershipCardBoxProps> = (
   };
 
   const showPinnedCardView = Boolean(pinnedCard && pinnedCardModel && !editing);
+  const showCompactEmptyBar = !showPinnedCardView && !editing && !expandedEmpty && isOnline;
+  const detectedEmptyKind = detectSavedCardLookupInput(numberInput).kind;
 
   return (
     <div
       ref={sectionRef}
       id="bva-my-saved-card"
       data-testid="fixed-saved-card-section"
-      className="rounded-2xl border border-[#FF6B00]/30 bg-white p-4 sm:p-6 shadow-[0_10px_28px_rgba(180,67,0,0.08)] space-y-4"
+      className="rounded-2xl border border-[#DFD6C7] bg-white p-4 sm:p-5 shadow-[0_6px_22px_rgba(23,29,26,0.05)] space-y-4"
     >
       {/* Header Row */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-slate-200/80">
+      <div
+        className={`flex flex-wrap items-center justify-between gap-2.5 ${
+          showCompactEmptyBar ? '' : 'pb-3 border-b border-[#EFEAE0]'
+        }`}
+      >
         <div className="flex items-center gap-2.5 min-w-0">
-          <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#FF6B00] to-[#B44300] text-[#F4D391] flex items-center justify-center shrink-0 shadow-xs">
+          <span className="w-9 h-9 rounded-xl bg-[#174F3B] text-[#F4D391] flex items-center justify-center shrink-0">
             <IdCard className="w-5 h-5" aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <h3 className="text-base sm:text-lg font-extrabold text-[#111827] font-marathi leading-tight">
-              {tr('My Saved Card', 'माझे जतन ओळखपत्र', 'मेरा सहेजा गया कार्ड')}
+            <h3 className="text-base font-bold text-[#171D1A] font-heading leading-tight">
+              {tr('My Saved Card (Offline Ready)', 'माझे जतन ओळखपत्र (ऑफलाइन उपलब्ध)', 'मेरा सहेजा गया कार्ड (ऑफ़लाइन तैयार)')}
             </h3>
-            <p className="text-xs text-slate-600 font-marathi leading-snug">
+            <p className="text-xs text-[#4D5752] leading-snug">
               {showPinnedCardView
                 ? !isOnline
                   ? offlineCopy.pinnedOfflineBanner
                   : tr(
-                      'Fixed on this device · Always visible even in Offline Mode',
+                      'Pinned on this device · Always visible even in Offline Mode',
                       'या डिव्हाइसवर कायम जतन · ऑफलाइन मोडमध्येही नेहमी उपलब्ध',
                       'इस डिवाइस पर स्थायी रूप से सहेजा गया · ऑफ़लाइन मोड में भी उपलब्ध'
                     )
                 : tr(
-                    'Enter your Membership or Mobile Number once to keep your card fixed here offline',
-                    'तुमचे ओळखपत्र ऑफलाइन कायम दिसण्यासाठी एकदा सदस्य किंवा मोबाईल क्रमांक प्रविष्ट करा',
-                    'अपना कार्ड ऑफ़लाइन स्थायी रूप से देखने के लिए एक बार सदस्य या मोबाइल नंबर दर्ज करें'
+                    'Already a member? Pin your card to this device for instant offline QR access.',
+                    'आधीच सदस्य आहात का? ऑफलाइन QR साठी तुमचे ओळखपत्र या डिव्हाइसवर जतन करा.',
+                    'पहले से सदस्य हैं? ऑफ़लाइन QR के लिए अपना कार्ड इस डिवाइस पर सहेजें।'
                   )}
             </p>
           </div>
         </div>
 
-        {/* Clean Unboxed Status Metadata */}
-        <div className="flex items-center gap-1.5 text-xs font-bold shrink-0">
-          {!isOnline ? (
+        {/* Clean Unboxed Status / Expand Trigger */}
+        <div className="flex items-center gap-2 text-xs font-bold shrink-0">
+          {showCompactEmptyBar ? (
+            <button
+              type="button"
+              onClick={() => setExpandedEmpty(true)}
+              data-testid="fixed-card-expand-btn"
+              className="px-3.5 py-2 rounded-lg border border-[#D8CFC0] bg-[#FAF8F3] hover:border-[#174F3B] text-[#174F3B] text-xs font-bold cursor-pointer transition-colors"
+            >
+              {tr('Pin Saved Card', 'जतन कार्ड जोडा', 'कार्ड पिन करें')}
+            </button>
+          ) : !isOnline ? (
             <span
               data-testid="fixed-card-offline-status"
               className="inline-flex items-center gap-1.5 text-amber-800"
             >
               <WifiOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span className="font-marathi">
+              <span>
                 {tr('Offline Mode', 'ऑफलाइन मोड', 'ऑफ़लाइन मोड')}
               </span>
             </span>
           ) : showPinnedCardView ? (
             <span
               data-testid="fixed-card-saved-status"
-              className="inline-flex items-center gap-1.5 text-[#075A39]"
+              className="inline-flex items-center gap-1.5 text-[#174F3B]"
             >
               <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span className="font-marathi">
+              <span>
                 {tr('Saved Offline Ready', 'ऑफलाइन उपलब्ध', 'ऑफ़लाइन तैयार')}
               </span>
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 text-[#B44300]">
-              <Pin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span className="font-marathi">
-                {tr('Fixed Card Slot', 'कायमचे कार्ड स्थान', 'स्थायी कार्ड स्थान')}
-              </span>
-            </span>
+            <button
+              type="button"
+              onClick={() => setExpandedEmpty(false)}
+              className="text-xs font-semibold text-[#6B7470] hover:text-[#171D1A] cursor-pointer"
+            >
+              {tr('Hide', 'लपवा', 'छिपाएं')}
+            </button>
           )}
         </div>
       </div>
@@ -728,7 +760,7 @@ export const PinnedMembershipCardBox: React.FC<PinnedMembershipCardBoxProps> = (
             </div>
           </div>
         </div>
-      ) : (
+      ) : showCompactEmptyBar ? null : (
         /* STATE B: ENTER NUMBER TO FIX YOUR CARD HERE */
         <div data-testid="fixed-saved-card-setup" className="space-y-3">
           {!isOnline ? (
@@ -774,9 +806,29 @@ export const PinnedMembershipCardBox: React.FC<PinnedMembershipCardBoxProps> = (
                     )}
                     autoCapitalize="characters"
                     spellCheck={false}
-                    className="w-full px-4 py-3 min-h-[48px] rounded-xl border border-slate-300 bg-[#FAF9F5] focus:bg-white font-mono text-base sm:text-sm text-[#111827] placeholder:font-sans placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#FF6B00]/30 focus:border-[#FF6B00]"
+                    className="w-full px-4 py-3 min-h-[48px] rounded-xl border border-[#D8CFC0] bg-white font-mono text-base sm:text-sm text-[#171D1A] placeholder:font-sans placeholder:text-[#78807C] focus:outline-none focus:ring-2 focus:ring-[#174F3B]/20 focus:border-[#174F3B]"
                   />
                 </div>
+
+                {detectedEmptyKind === 'mobile' && (
+                  <div className="sm:w-48 shrink-0">
+                    <label htmlFor="bva-fixed-card-dob" className="sr-only">
+                      {tr('Registered Date of Birth', 'नोंदणीकृत जन्मतारीख', 'पंजीकृत जन्म तिथि')}
+                    </label>
+                    <input
+                      id="bva-fixed-card-dob"
+                      data-testid="fixed-card-dob-input"
+                      type="date"
+                      value={dobInput}
+                      onChange={(e) => {
+                        setDobInput(e.target.value);
+                        if (errorMsg) setErrorMsg('');
+                      }}
+                      aria-label={tr('Registered Date of Birth', 'नोंदणीकृत जन्मतारीख', 'पंजीकृत जन्म तिथि')}
+                      className="w-full px-3.5 py-3 min-h-[48px] rounded-xl border border-[#D8CFC0] bg-white text-sm text-[#171D1A] focus:outline-none focus:ring-2 focus:ring-[#174F3B]/20 focus:border-[#174F3B]"
+                    />
+                  </div>
+                )}
 
                 <div className="flex items-center gap-2 shrink-0">
                   <button

@@ -352,6 +352,7 @@ export async function fetchMembershipRecordByCode(
 
 export async function lookupMembershipRecordsByMobile(
   mobileNumber: string,
+  dateOfBirth: string,
   signal?: AbortSignal
 ): Promise<MembershipMobileLookupSuccess | MembershipApiError> {
   try {
@@ -362,7 +363,7 @@ export async function lookupMembershipRecordsByMobile(
         Accept: 'application/json'
       },
       cache: 'no-store',
-      body: JSON.stringify({ mobileNumber }),
+      body: JSON.stringify({ mobileNumber, dateOfBirth }),
       signal
     });
     const payload = (await res.json().catch(() => null)) as {

@@ -457,7 +457,8 @@ export class MembershipStore implements MembershipRepository {
 
   public async lookupMembershipsByMobile(
     rawMobile: string,
-    publicOrigin: string
+    publicOrigin: string,
+    dateOfBirth: string
   ): Promise<MobileLookupResult> {
     if (!isValidIndianMobileFormat(rawMobile)) {
       return {
@@ -465,6 +466,16 @@ export class MembershipStore implements MembershipRepository {
         status: 400,
         code: 'INVALID_MOBILE',
         message: 'Enter a valid 10-digit Indian mobile number.'
+      };
+    }
+
+    const cleanDob = (dateOfBirth || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDob)) {
+      return {
+        ok: false,
+        status: 400,
+        code: 'INVALID_DOB',
+        message: 'Enter your registered Date of Birth (YYYY-MM-DD) to retrieve your card.'
       };
     }
 
@@ -488,10 +499,11 @@ export class MembershipStore implements MembershipRepository {
           | 'owner_firebase_uid'
           | 'mobile_number_hash'
           | 'mobile_number_encrypted'
+          | 'date_of_birth'
         >
       >(
         `SELECT membership_code, full_name, station_town, locality, ward_jurisdiction, residential_ward_number,
-                card_language, photo_object_key, issued_at, owner_firebase_uid, mobile_number_hash, mobile_number_encrypted
+                card_language, photo_object_key, issued_at, owner_firebase_uid, mobile_number_hash, mobile_number_encrypted, date_of_birth
          FROM bva_memberships_v3
          WHERE mobile_last4 = ? AND record_status = 'active'
          ORDER BY issued_at DESC
@@ -501,7 +513,10 @@ export class MembershipStore implements MembershipRepository {
 
     const matches: PublicMembershipCardRecord[] = [];
     for (const row of candidates) {
-      if (await verifyMobileNumberHashAsync(cleanMobile, row.mobile_number_hash)) {
+      if (
+        row.date_of_birth === cleanDob &&
+        (await verifyMobileNumberHashAsync(cleanMobile, row.mobile_number_hash))
+      ) {
         if (!row.mobile_number_encrypted) {
           try {
             this.db
@@ -521,7 +536,7 @@ export class MembershipStore implements MembershipRepository {
         ok: false,
         status: 404,
         code: 'NOT_FOUND',
-        message: 'No active saved membership card matches this mobile number.'
+        message: 'No active saved membership card matches this mobile number and date of birth.'
       };
     }
 

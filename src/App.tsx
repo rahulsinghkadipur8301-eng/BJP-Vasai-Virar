@@ -2,19 +2,22 @@ import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { ArrowLeft, ArrowUp } from 'lucide-react';
+import { useReducedMotion } from 'motion/react';
 
 gsap.registerPlugin(ScrollTrigger);
+
 import { ScrollProgress } from './components/ScrollProgress';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { OfflineIndicator } from './components/pwa/OfflineIndicator';
 import { AppErrorBoundary } from './components/common/AppErrorBoundary';
+import { EditorialBackground } from './components/common/EditorialBackground';
 import { HomeView } from './views/HomeView';
 import { Lang, RouteId } from './data/dossier/types';
 
-const BVA3DBackground = lazy(() =>
-  import('./components/bva3d/BVA3DBackground').then((m) => ({ default: m.BVA3DBackground }))
+const MembershipView = lazy(() =>
+  import('./views/MembershipView').then((m) => ({ default: m.MembershipView }))
 );
 const AboutHistoryView = lazy(() =>
   import('./views/AboutHistoryView').then((m) => ({ default: m.AboutHistoryView }))
@@ -50,6 +53,7 @@ const OperationsCentreView = lazy(() =>
   import('./views/OperationsCentreView').then((m) => ({ default: m.OperationsCentreView }))
 );
 const EventPortalView = lazy(() => import('./views/EventPortalView'));
+
 import {
   HOME_SECTION_LABELS,
   NavigationHistoryEntry,
@@ -69,25 +73,28 @@ import { useCinematicRouteAndScroll } from './hooks/useCinematicRouteAndScroll';
 const ROUTE_TITLES: Record<RouteId, { mr: string; en: string; hi: string }> = {
   home: { mr: 'मुख्यपृष्ठ', en: 'Home', hi: 'मुखपृष्ठ' },
   about: { mr: 'भाजप परिचय व इतिहास', en: 'About BJP & History', hi: 'भाजपा परिचय एवं इतिहास' },
-  leadership: { mr: 'नेतृत्व व नगरसेवक', en: 'Leadership & Corporators', hi: 'नेतृत्व एवं पार्षद' },
-  organisation: { mr: 'संघटना रचना', en: 'Organisation', hi: 'संगठन संरचना' },
+  leadership: { mr: 'आमचे नेतृत्व व नगरसेवक', en: 'Our Leaders & Corporators', hi: 'हमारे नेता एवं पार्षद' },
+  organisation: { mr: 'जिल्हा संघटना रचना', en: 'District Organisation', hi: 'जिला संगठन संरचना' },
   'jansampark-karyalay': { mr: 'जनसंपर्क कार्यालये', en: 'Jansampark Offices', hi: 'जनसंपर्क कार्यालय' },
-  work: { mr: 'उपक्रम व शासकीय योजना', en: 'Initiatives & Schemes', hi: 'उपक्रम एवं सरकारी योजनाएँ' },
-  development: { mr: 'विकास व पायाभूत सुविधा', en: 'Development & Infrastructure', hi: 'विकास एवं अवसंरचना' },
-  vision: { mr: 'प्रादेशिक प्राधान्ये व दृष्टिकोन', en: 'Regional Priorities & Vision', hi: 'क्षेत्रीय प्राथमिकताएँ एवं दृष्टिकोण' },
-  elections: { mr: 'निवडणूक अभिलेख', en: 'Elections & Records', hi: 'चुनाव अभिलेख' },
-  news: { mr: 'बातम्या व अद्यतने', en: 'News & Updates', hi: 'समाचार एवं अद्यतन' },
-  media: { mr: 'व्हिडिओ व माध्यम संग्रह', en: 'Media & Videos', hi: 'मीडिया एवं वीडियो' },
-  publications: { mr: 'अधिकृत संदर्भ व दस्तऐवज', en: 'Official References & Documents', hi: 'आधिकारिक संदर्भ एवं दस्तावेज़' },
-  explore: { mr: 'वसई–विरार–पालघर नकाशा', en: 'Explore Vasai–Virar–Palghar', hi: 'वसई–विरार–पालघर मानचित्र' },
+  work: { mr: 'शासकीय योजना व उपक्रम', en: 'Government Schemes', hi: 'सरकारी योजनाएँ' },
+  development: { mr: 'आमचे कार्य व विकास प्रकल्प', en: 'Our Work & Projects', hi: 'हमारा कार्य एवं प्रकल्प' },
+  vision: { mr: 'प्रादेशिक प्राधान्ये', en: 'Regional Priorities', hi: 'क्षेत्रीय प्राथमिकताएँ' },
+  elections: { mr: 'निवडणुका व ४३ नगरसेवक', en: 'Elections & 43 Corporators', hi: 'चुनाव एवं 43 पार्षद' },
+  news: { mr: 'बातम्या व अद्यतने', en: 'Updates & News', hi: 'अपडेट एवं समाचार' },
+  media: { mr: 'माध्यम व चित्रफिती', en: 'Media & Videos', hi: 'मीडिया एवं वीडियो' },
+  publications: { mr: 'अधिकृत संदर्भ स्रोत', en: 'Official Sources', hi: 'आधिकारिक स्रोत' },
+  explore: { mr: 'वसई–विरार–पालघर नकाशा', en: 'Explore Region', hi: 'क्षेत्रीय मानचित्र' },
   contact: { mr: 'संपर्क व हेल्पलाइन', en: 'Contact & Helplines', hi: 'संपर्क एवं हेल्पलाइन' },
-  ops: { mr: 'भाजप वसई-विरार-पालघर संचालन केंद्र (डेमो)', en: 'BJP VVP Operations Centre (Demo)', hi: 'भाजपा संचालन केंद्र (डेमो)' },
-  event: { mr: 'भाजप कार्यक्रम माहिती पोर्टल (डेमो)', en: 'BJP Event Information Portal (Demo)', hi: 'भाजपा कार्यक्रम सूचना पोर्टल (डेमो)' }
+  membership: { mr: 'स्थानिक सदस्यत्व व ओळखपत्र', en: 'Local Membership Card', hi: 'स्थानीय सदस्यता कार्ड' },
+  ops: { mr: 'संचालन केंद्र', en: 'Operations Centre', hi: 'संचालन केंद्र' },
+  event: { mr: 'कार्यक्रम पोर्टल', en: 'Event Portal', hi: 'कार्यक्रम पोर्टल' }
 };
 
 const LANG_STORAGE_KEY = 'bjp_vvp_language_preference';
 
 export default function App() {
+  const prefersReduced = Boolean(useReducedMotion());
+
   const [currentLang, setCurrentLang] = useState<Lang>(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
@@ -96,7 +103,7 @@ export default function App() {
       const saved = localStorage.getItem(LANG_STORAGE_KEY);
       if (saved === 'en' || saved === 'mr' || saved === 'hi') return saved;
     }
-    return 'mr';
+    return 'en';
   });
 
   const initialParsed =
@@ -123,9 +130,7 @@ export default function App() {
   useCinematicRouteAndScroll(mainRef, routeTransitionKey);
 
   useEffect(() => {
-    const onScrollTopCheck = () => {
-      setShowBackToTop(window.scrollY > 520);
-    };
+    const onScrollTopCheck = () => setShowBackToTop(window.scrollY > 520);
     window.addEventListener('scroll', onScrollTopCheck, { passive: true });
     onScrollTopCheck();
     return () => window.removeEventListener('scroll', onScrollTopCheck);
@@ -142,9 +147,9 @@ export default function App() {
     if (navState.route !== 'ops' && navState.route !== 'event') {
       document.title =
         currentLang === 'mr'
-          ? 'भारतीय जनता पक्ष – वसई विरार पालघर | BJP Vasai Virar Palghar'
+          ? 'भाजप वसई–विरार, पालघर | भारतीय जनता पक्ष'
           : currentLang === 'hi'
-          ? 'भारतीय जनता पार्टी – वसई विरार पालघर | BJP Vasai Virar Palghar'
+          ? 'भाजपा वसई–विरार, पालघर | भारतीय जनता पार्टी'
           : 'BJP Vasai Virar Palghar | Bharatiya Janata Party';
     }
   }, [currentLang, navState.route]);
@@ -164,10 +169,10 @@ export default function App() {
   }, []);
 
   const scrollToElementById = useCallback((sectionId: string, immediate = false) => {
-    const prefersReduced =
+    const reduced =
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const behavior: ScrollBehavior = immediate || prefersReduced ? 'auto' : 'smooth';
+    const behavior: ScrollBehavior = immediate || reduced ? 'auto' : 'smooth';
 
     if (sectionId === 'home-hero') {
       window.scrollTo({ top: 0, behavior });
@@ -175,7 +180,7 @@ export default function App() {
     }
     const target = document.getElementById(sectionId);
     if (!target) return;
-    const headerOffset = window.innerWidth < 640 ? 72 : 82;
+    const headerOffset = window.innerWidth < 640 ? 68 : 78;
     const align = (mode: ScrollBehavior) => {
       const el = document.getElementById(sectionId);
       if (!el) return;
@@ -259,9 +264,7 @@ export default function App() {
     window.addEventListener('resize', scheduleMeasure, { passive: true });
     scheduleMeasure();
 
-    const refreshTimer = window.setTimeout(() => {
-      scheduleMeasure();
-    }, 180);
+    const refreshTimer = window.setTimeout(scheduleMeasure, 180);
 
     return () => {
       window.removeEventListener('scroll', scheduleMeasure);
@@ -369,13 +372,8 @@ export default function App() {
   );
 
   const handleJumpToNagarsevakRoster = useCallback(() => {
-    const targetId = 'nagarsevak-roster';
-    if (navState.route === 'home') {
-      const rosterUrl = buildHashFromRoute('home', undefined, targetId);
-      window.history.replaceState({ returnSectionId: targetId }, '', rosterUrl);
-      scrollToElementById(targetId, false);
-    } else if (document.getElementById(targetId)) {
-      scrollToElementById(targetId, false);
+    if (navState.route === 'home' && document.getElementById('home-elections')) {
+      scrollToElementById('home-elections', false);
     } else {
       handleNavigate('elections', 'nagarsevaks');
     }
@@ -418,7 +416,9 @@ export default function App() {
       : { route: 'home', returnSectionId: fallbackSectionId || undefined };
 
   const previousRouteLabel =
-    previousRouteEntry.route === 'home' && isHomeSectionId(previousRouteEntry.returnSectionId)
+    routeHistory.length === 0
+      ? ROUTE_TITLES.home[currentLang]
+      : previousRouteEntry.route === 'home' && isHomeSectionId(previousRouteEntry.returnSectionId)
       ? HOME_SECTION_LABELS[previousRouteEntry.returnSectionId][currentLang]
       : ROUTE_TITLES[previousRouteEntry.route][currentLang];
 
@@ -430,6 +430,13 @@ export default function App() {
             currentLang={currentLang}
             onNavigate={handleNavigate}
             onJumpToNagarsevakRoster={handleJumpToNagarsevakRoster}
+          />
+        );
+      case 'membership':
+        return (
+          <MembershipView
+            currentLang={currentLang}
+            initialSubTab={navState.subTab}
           />
         );
       case 'about':
@@ -518,10 +525,10 @@ export default function App() {
       <AppErrorBoundary>
         <Suspense
           fallback={
-            <div className="min-h-[100dvh] bg-[#FAF9F5] text-[#111827] flex flex-col items-center justify-center p-6 text-center">
-              <div className="w-10 h-10 rounded-full border-3 border-[#FF6B00] border-t-transparent animate-spin mb-3" />
+            <div className="min-h-[100dvh] bg-[#FAF8F3] text-[#171D1A] flex flex-col items-center justify-center p-6 text-center">
+              <div className="w-10 h-10 rounded-full border-3 border-[#F28B32] border-t-transparent animate-spin mb-3" />
               <p className="text-sm font-bold tracking-wide">
-                Loading BJP Vasai Virar Palghar Operations Centre…
+                Loading BJP Vasai–Virar Operations Centre…
               </p>
             </div>
           }
@@ -542,10 +549,10 @@ export default function App() {
       <AppErrorBoundary>
         <Suspense
           fallback={
-            <div className="min-h-[100dvh] bg-[#111827] text-white flex flex-col items-center justify-center p-6 text-center">
-              <div className="w-10 h-10 rounded-full border-3 border-[#FF6B00] border-t-transparent animate-spin mb-3" />
-              <p className="text-sm font-bold tracking-wide text-[#F47216]">
-                Loading BJP Event Information Portal…
+            <div className="min-h-[100dvh] bg-[#10382E] text-[#FAF8F3] flex flex-col items-center justify-center p-6 text-center">
+              <div className="w-10 h-10 rounded-full border-3 border-[#F28B32] border-t-transparent animate-spin mb-3" />
+              <p className="text-sm font-bold tracking-wide text-[#F28B32]">
+                Loading BJP Event Portal…
               </p>
             </div>
           }
@@ -563,26 +570,23 @@ export default function App() {
 
   return (
     <AppErrorBoundary>
-      <div className="relative min-h-[100dvh] bg-[#FAF9F5] text-[#1E293B] flex flex-col font-sans selection:bg-[#FF6B00]/20 selection:text-[#111827]">
-        {/* Persistent Full-Viewport 3D BJP Lotus & Regional Background */}
-        <Suspense fallback={null}>
-          <BVA3DBackground routeKey={buildRouteTransitionKey(navState.route, navState.subTab)} />
-        </Suspense>
+      <div className="relative min-h-[100dvh] bg-[#FAF8F3] text-[#171D1A] flex flex-col font-sans selection:bg-[#F28B32]/25 selection:text-[#171D1A]">
+        {/* Cohesive Full-Page Warm Ivory + Palghar Contour + Software-WebGL-Safe Three.js Backdrop */}
+        <EditorialBackground prefersReducedMotion={prefersReduced} />
 
-        {/* Non-intrusive Google Maps Platform Demo Key Quota Banner */}
         {mapsQuotaExceeded && (
-          <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
+          <div className="bg-amber-50 border-b border-amber-200 text-amber-950 px-4 py-2 text-xs text-center sticky top-0 z-50">
             <span>
-              Google Maps Platform quota reached. If you are the app owner, visit{' '}
+              Google Maps Platform quota reached. Visit{' '}
               <a
                 href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="underline font-semibold text-amber-950 hover:text-amber-800"
+                className="underline font-semibold"
               >
                 maps developer site
               </a>{' '}
-              for instructions to update your account.
+              for details.
             </span>
           </div>
         )}
@@ -600,26 +604,26 @@ export default function App() {
         {navState.route !== 'home' && (
           <div
             data-testid="subpage-back-bar"
-            className="relative z-10 w-full bg-[#FAF9F5]/88 border-b border-[#E5E7EB]"
+            className="relative z-10 w-full bg-[#FAF8F3]/92 border-b border-[#E8E5DE]"
           >
             <div className="bva-container py-2.5 flex items-center justify-between gap-4">
               <button
                 type="button"
                 data-testid="subpage-back-button"
                 onClick={handleGoBack}
-                className="inline-flex items-center gap-2 px-4 py-2 min-h-[40px] rounded-xl bg-white hover:bg-[#FFF4EB] text-[#111827] border border-[#E5E7EB] hover:border-[#FF6B00] text-xs font-extrabold tracking-wide transition-colors cursor-pointer group shadow-2xs"
+                className="inline-flex items-center gap-2 px-4 py-2 min-h-[40px] rounded-xl bg-white hover:bg-[#FDF3E7] text-[#171D1A] border border-[#DCD6CB] hover:border-[#D46A18] text-xs font-bold tracking-wide transition-colors cursor-pointer group"
               >
-                <ArrowLeft className="w-3.5 h-3.5 text-[#FF6B00] group-hover:-translate-x-0.5 transition-transform" />
+                <ArrowLeft className="w-3.5 h-3.5 text-[#D46A18] group-hover:-translate-x-0.5 transition-transform" />
                 <span>
                   {currentLang === 'mr'
                     ? `मागे जा · ${previousRouteLabel}`
                     : currentLang === 'hi'
-                    ? `वापस जाएं · ${previousRouteLabel}`
+                    ? `वापस जाएँ · ${previousRouteLabel}`
                     : `Back to ${previousRouteLabel}`}
                 </span>
               </button>
 
-              <span className="text-[11px] font-mono font-semibold text-[#64748B] hidden sm:inline">
+              <span className="text-xs font-semibold text-[#626B65] hidden sm:inline">
                 {ROUTE_TITLES[navState.route][currentLang]}
               </span>
             </div>
@@ -629,9 +633,9 @@ export default function App() {
         <main ref={mainRef} data-route={navState.route} className="relative z-10 flex-1 w-full">
           <Suspense
             fallback={
-              <div className="bva-container py-16 flex flex-col items-center justify-center gap-3 text-center">
-                <div className="w-9 h-9 rounded-full border-3 border-[#FF6B00] border-t-transparent animate-spin" />
-                <p className="text-sm font-bold text-[#111827] font-marathi">
+              <div className="bva-container py-20 flex flex-col items-center justify-center gap-3 text-center">
+                <div className="w-9 h-9 rounded-full border-3 border-[#F28B32] border-t-transparent animate-spin" />
+                <p className="text-sm font-bold text-[#171D1A] font-marathi">
                   {currentLang === 'mr'
                     ? 'पृष्ठ लोड होत आहे…'
                     : currentLang === 'hi'
@@ -645,24 +649,18 @@ export default function App() {
           </Suspense>
         </main>
 
-        <Footer currentLang={currentLang} onNavigate={handleNavigate} />
+        <Footer
+          currentLang={currentLang}
+          onSelectLang={handleSelectLang}
+          onNavigate={handleNavigate}
+        />
 
         <MobileBottomNav
           currentLang={currentLang}
           activeRoute={navState.route}
           activeHomeSection={activeHomeSection}
           onJumpHomeSection={handleJumpHomeSection}
-          onJumpMembership={() => {
-            if (navState.route !== 'home') {
-              pendingScrollSectionRef.current = 'bva-membership';
-              pendingScrollYRef.current = null;
-              setNavState({ route: 'home' });
-              window.history.pushState(null, '', '/#bva-membership');
-            } else {
-              window.history.replaceState(null, '', '/#bva-membership');
-              scrollToElementById('bva-membership');
-            }
-          }}
+          onJumpMembership={() => handleJumpHomeSection('membership')}
           onJumpWards={handleJumpToNagarsevakRoster}
           onNavigate={handleNavigate}
         />
@@ -672,8 +670,8 @@ export default function App() {
             type="button"
             data-testid="floating-back-to-top"
             onClick={() => {
-              const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-              window.scrollTo({ top: 0, behavior: prefersReduced ? 'auto' : 'smooth' });
+              const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+              window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
             }}
             aria-label={
               currentLang === 'mr'
@@ -682,7 +680,7 @@ export default function App() {
                 ? 'पृष्ठ के शीर्ष पर जाएँ'
                 : 'Back to top'
             }
-            className="fixed right-3.5 bottom-[76px] md:right-6 md:bottom-6 z-30 w-11 h-11 rounded-full bg-[#1E293B] hover:bg-[#FF6B00] text-white shadow-lg border border-white/20 flex items-center justify-center transition-colors cursor-pointer"
+            className="fixed right-3.5 bottom-[76px] md:right-6 md:bottom-6 z-30 w-11 h-11 rounded-full bg-[#174F3B] hover:bg-[#10382E] text-[#FAF8F3] shadow-lg border border-white/15 flex items-center justify-center transition-colors cursor-pointer"
           >
             <ArrowUp className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -691,18 +689,10 @@ export default function App() {
         <OfflineIndicator
           currentLang={currentLang}
           onOpenSavedCard={() => {
-            if (navState.route !== 'home') {
-              pendingScrollSectionRef.current = 'bva-membership';
-              pendingScrollYRef.current = null;
-              setNavState({ route: 'home' });
-              window.history.pushState(null, '', '/#bva-membership');
-            } else {
-              window.history.replaceState(null, '', '/#bva-membership');
-              scrollToElementById('bva-membership');
-            }
+            handleNavigate('membership', 'lookup');
             window.setTimeout(() => {
               window.dispatchEvent(new CustomEvent('bva:open-saved-card'));
-            }, 120);
+            }, 140);
           }}
         />
       </div>

@@ -26,21 +26,30 @@ export const VALID_ROUTES: RouteId[] = [
   'publications',
   'explore',
   'contact',
+  'membership',
   'ops',
   'event'
 ];
 
 export const HOME_SECTION_IDS = [
   'home-hero',
+  'home-national-leadership',
+  'home-leadership',
+  'home-offices',
+  'home-elections',
+  'home-development',
+  'home-schemes',
+  'home-national-schemes',
+  'home-maharashtra-schemes',
+  'home-news',
+  'home-membership',
+  'home-contacts',
   'home-about',
   'home-videos',
-  'home-leadership',
   'home-organisation',
   'home-history',
   'home-work',
-  'home-development',
   'home-vision',
-  'home-elections',
   'nagarsevak-roster',
   'bva-membership',
   'home-explore'
@@ -63,17 +72,37 @@ export interface NavigationHistoryEntry {
 
 export const HOME_SECTION_LABELS: Record<HomeSectionId, LocalizedText> = {
   'home-hero': { mr: 'मुख्यपृष्ठ', en: 'Home', hi: 'मुख्य पृष्ठ' },
+  'home-national-leadership': {
+    mr: 'राष्ट्रीय व राज्य नेतृत्व',
+    en: 'National & State Leadership',
+    hi: 'राष्ट्रीय एवं राज्य नेतृत्व'
+  },
+  'home-leadership': { mr: 'आमचे नेतृत्व', en: 'Leadership', hi: 'नेतृत्व' },
+  'home-offices': { mr: 'जनसंपर्क कार्यालय', en: 'Jansampark Karyalay', hi: 'जनसंपर्क कार्यालय' },
+  'home-elections': { mr: 'निवडणुका व नगरसेवक', en: 'Election Results', hi: 'चुनाव परिणाम' },
+  'home-development': { mr: 'वसई–विरार विकास कामे', en: 'Development Work', hi: 'विकास कार्य' },
+  'home-schemes': { mr: 'शासकीय योजना', en: 'Government Schemes', hi: 'सरकारी योजनाएँ' },
+  'home-national-schemes': {
+    mr: 'राष्ट्रीय शासकीय योजना',
+    en: 'National Government Schemes',
+    hi: 'राष्ट्रीय सरकारी योजनाएँ'
+  },
+  'home-maharashtra-schemes': {
+    mr: 'महाराष्ट्र शासकीय योजना',
+    en: 'Maharashtra Government Schemes',
+    hi: 'महाराष्ट्र सरकारी योजनाएँ'
+  },
+  'home-news': { mr: 'बातम्या, कार्यक्रम व माध्यम', en: 'News, Events & Media', hi: 'समाचार, कार्यक्रम एवं मीडिया' },
+  'home-membership': { mr: 'डिजिटल सदस्यत्व', en: 'Digital Membership', hi: 'डिजिटल सदस्यता' },
+  'home-contacts': { mr: 'नागरी हेल्पलाइन व संपर्क', en: 'Civic Helplines & Contacts', hi: 'नागरिक हेल्पलाइन एवं संपर्क' },
   'home-about': { mr: 'भाजप परिचय व कमळ', en: 'About BJP & Lotus', hi: 'भाजपा परिचय एवं कमल' },
   'home-videos': { mr: 'जनमाहिती चित्रफिती', en: 'Public Media Gallery', hi: 'जनसूचना वीडियो गैलरी' },
-  'home-leadership': { mr: 'प्रमुख नेतृत्व', en: 'Leadership', hi: 'प्रमुख नेतृत्व' },
   'home-organisation': { mr: 'जिल्हा संघटना', en: 'District Organisation', hi: 'जिला संगठन' },
   'home-history': { mr: 'ऐतिहासिक प्रवास', en: 'Historical Milestones', hi: 'ऐतिहासिक यात्रा' },
   'home-work': { mr: 'केंद्र व राज्य योजना', en: 'Government Schemes', hi: 'केंद्र एवं राज्य योजनाएँ' },
-  'home-development': { mr: 'पायाभूत विकास प्रकल्प', en: 'Infrastructure & Development', hi: 'बुनियादी विकास परियोजनाएँ' },
   'home-vision': { mr: 'विकास दृष्टीकोन व संकल्प', en: 'Civic Vision & Priorities', hi: 'विकास दृष्टिकोण एवं प्राथमिकताएँ' },
-  'home-elections': { mr: 'निवडणुका व कमळ चिन्ह', en: 'Elections & Mandate', hi: 'चुनाव एवं जनादेश' },
   'nagarsevak-roster': { mr: '४३ भाजप नगरसेवक', en: '43 BJP Corporators', hi: '43 भाजपा नगरसेवक' },
-  'bva-membership': { mr: 'नमुना सदस्यत्व कार्ड', en: 'Sample Membership Card', hi: 'नमूना सदस्यता कार्ड' },
+  'bva-membership': { mr: 'स्थानिक सदस्यत्व ओळखपत्र', en: 'Local Membership Card', hi: 'स्थानीय सदस्यता कार्ड' },
   'home-explore': { mr: 'वसई–विरार व पालघर नकाशा', en: 'Explore Vasai–Virar & Palghar', hi: 'वसई–विरार व पालघर मानचित्र' }
 };
 
@@ -82,7 +111,7 @@ export function isHomeSectionId(val: string | undefined): val is HomeSectionId {
 }
 
 /**
- * Parses URL hash like "#development/surya-water-supply", "#home-work", or path "/explore-vasai-virar"
+ * Parses URL hash like "#development/surya-water-supply", "#home-work", or path "/membership"
  * into a strongly typed RouteId + optional subTab + optional Homepage sectionId.
  */
 export function parseRouteFromHash(hash: string): ParsedRoute {
@@ -95,8 +124,11 @@ export function parseRouteFromHash(hash: string): ParsedRoute {
   const opsRestPath = segments.length > 1 ? segments.slice(1).join('/') : undefined;
   const normalized = rawRoute.toLowerCase();
 
-  // Direct homepage section deep-links (e.g. #home-work, #home-leadership, #bva-membership)
+  // Direct homepage section deep-links (e.g. #home-leadership, #home-schemes, #bva-membership)
   if (isHomeSectionId(normalized)) {
+    if (normalized === 'bva-membership') {
+      return { route: 'membership', subTab: rawSub || undefined };
+    }
     return { route: 'home', sectionId: normalized };
   }
 
@@ -119,7 +151,8 @@ export function parseRouteFromHash(hash: string): ParsedRoute {
   const workAliases: Record<string, string> = {
     sports: 'sports',
     'kala-krida': 'sports',
-    education: 'education'
+    education: 'education',
+    schemes: 'schemes'
   };
   if (workAliases[normalized]) {
     return { route: 'work', subTab: rawSub || workAliases[normalized] };
@@ -130,16 +163,22 @@ export function parseRouteFromHash(hash: string): ParsedRoute {
     history: 'about',
     journey: 'about',
     constituencies: 'elections',
+    corporators: 'elections',
     heritage: 'explore',
     'local-info': 'explore',
     'explore-vasai-virar': 'explore',
     tourism: 'explore',
     events: 'news',
+    updates: 'news',
     legal: 'contact',
     offices: 'jansampark-karyalay',
     karyalay: 'jansampark-karyalay',
     jansampark: 'jansampark-karyalay',
     surya: 'development',
+    'our-work': 'development',
+    'our-leaders': 'leadership',
+    'membership-card': 'membership',
+    'member-card': 'membership',
     operations: 'ops',
     'ops-centre': 'ops',
     admin: 'ops'
@@ -160,14 +199,16 @@ export function parseRouteFromHash(hash: string): ParsedRoute {
           ? opsRestPath
           : normalized === 'surya'
             ? rawSub || 'surya-water-supply'
-            : rawSub || undefined
+            : normalized === 'corporators'
+              ? rawSub || 'nagarsevaks'
+              : rawSub || undefined
     };
   }
   return { route: 'home' };
 }
 
 /**
- * Resolves either direct pathnames (e.g. "/jansampark-karyalay", "/explore-vasai-virar", "/ops/wards/VVCMC-W01") or hash routes ("#elections").
+ * Resolves either direct pathnames (e.g. "/membership", "/jansampark-karyalay", "/explore-vasai-virar") or hash routes ("#elections").
  */
 export function parseRouteFromLocation(pathname: string, hash: string): ParsedRoute {
   const cleanPath = pathname.replace(/^\/+|\/+$/g, '').trim();
@@ -187,6 +228,10 @@ export function buildHashFromRoute(
 ): string {
   if (route === 'home' && sectionId && isHomeSectionId(sectionId) && sectionId !== 'home-hero') {
     return `/#${sectionId}`;
+  }
+  if (route === 'membership') {
+    const cleanSub = (subTab || '').replace(/^\/+|\/+$/g, '');
+    return cleanSub ? `/membership/${cleanSub}` : '/membership';
   }
   if (route === 'ops') {
     const cleanSub = (subTab || '').replace(/^\/+|\/+$/g, '');

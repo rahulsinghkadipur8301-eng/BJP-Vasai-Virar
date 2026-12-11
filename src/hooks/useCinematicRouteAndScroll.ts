@@ -45,7 +45,7 @@ export function useCinematicRouteAndScroll(
 
     mainEl.setAttribute('data-transition-key', routeTransitionKey);
 
-    if (prefs.reduced) {
+    if (prefs.reduced || routeTransitionKey === 'home') {
       gsap.set(mainEl, { clearProps: 'all' });
       mainEl.setAttribute('data-transition-state', 'settled');
       ScrollTrigger.refresh();

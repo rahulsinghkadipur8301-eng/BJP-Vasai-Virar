@@ -3,26 +3,33 @@ import React from 'react';
 export interface BjpEmblemProps {
   className?: string;
   size?: number;
-  variant?: 'navbar' | 'badge' | 'full' | 'hero';
+  variant?: 'navbar' | 'badge' | 'full' | 'hero' | 'monochrome-light' | 'color';
   alt?: string;
   priority?: boolean;
 }
 
 /**
  * BJP Lotus Symbol Emblem Component
- * Renders crisp SVG saffron & lotus-green emblem assets (/bjp_lotus_mark.svg and /bjp_logo.svg)
+ * Default treatment: original full-color BJP lotus emblem across navbar, headers, and brand marks.
+ * Use variant="monochrome-light" strictly on dark navy surfaces.
  */
 export const BjpEmblem: React.FC<BjpEmblemProps> = ({
   className = '',
-  size = 52,
-  variant = 'badge',
+  size = 34,
+  variant = 'navbar',
   alt = 'BJP Lotus Symbol — Bharatiya Janata Party',
   priority = false
 }) => {
+  const filterClass =
+    variant === 'monochrome-light'
+      ? 'grayscale contrast-125 brightness-0 invert'
+      : '';
+
   if (variant === 'navbar') {
     return (
-      <div
-        className={`relative inline-flex items-center justify-center shrink-0 rounded-full overflow-hidden border-2 border-[#FF6B00] shadow-xs bg-white transition-all duration-200 hover:shadow-md hover:border-[#075A39] ${className}`}
+      <span
+        data-testid="bjp-emblem-color"
+        className={`relative inline-flex items-center justify-center shrink-0 transition-transform duration-200 ${className}`}
         style={{
           height: `${size}px`,
           width: `${size}px`
@@ -31,17 +38,19 @@ export const BjpEmblem: React.FC<BjpEmblemProps> = ({
         <img
           src="/bjp_logo.svg"
           alt={alt}
-          className="w-full h-full object-contain p-1"
+          className={`w-full h-full object-contain ${filterClass}`}
           loading={priority ? 'eager' : 'lazy'}
+          decoding="async"
         />
-      </div>
+      </span>
     );
   }
 
-  if (variant === 'hero') {
+  if (variant === 'monochrome-light') {
     return (
-      <div
-        className={`relative inline-flex items-center justify-center shrink-0 rounded-2xl overflow-hidden border border-[#FF6B00]/45 shadow-sm bg-white p-1.5 ${className}`}
+      <span
+        data-testid="bjp-emblem-monochrome-light"
+        className={`relative inline-flex items-center justify-center shrink-0 ${className}`}
         style={{
           height: `${size}px`,
           width: `${size}px`
@@ -50,17 +59,18 @@ export const BjpEmblem: React.FC<BjpEmblemProps> = ({
         <img
           src="/bjp_logo.svg"
           alt={alt}
-          className="w-full h-full object-contain"
-          loading="eager"
+          className={`w-full h-full object-contain ${filterClass}`}
+          loading={priority ? 'eager' : 'lazy'}
+          decoding="async"
         />
-      </div>
+      </span>
     );
   }
 
-  if (variant === 'full') {
+  if (variant === 'hero' || variant === 'full') {
     return (
-      <div
-        className={`inline-flex items-center justify-center shrink-0 rounded-xl bg-white p-1.5 border border-[#FF6B00]/30 ${className}`}
+      <span
+        className={`relative inline-flex items-center justify-center shrink-0 rounded-xl bg-[#FFFDF8] border border-[#E6DFD3] p-1.5 ${className}`}
         style={{
           height: `${size}px`,
           width: `${size}px`
@@ -69,16 +79,17 @@ export const BjpEmblem: React.FC<BjpEmblemProps> = ({
         <img
           src="/bjp_logo.svg"
           alt={alt}
-          className="w-full h-full object-contain"
+          className={`w-full h-full object-contain ${filterClass}`}
           loading={priority ? 'eager' : 'lazy'}
+          decoding="async"
         />
-      </div>
+      </span>
     );
   }
 
   return (
-    <div
-      className={`inline-flex items-center justify-center shrink-0 rounded-full overflow-hidden border border-[#FF6B00]/50 shadow-2xs bg-white ${className}`}
+    <span
+      className={`inline-flex items-center justify-center shrink-0 rounded-lg bg-[#FFFDF8] border border-[#E6DFD3] p-1 ${className}`}
       style={{
         height: `${size}px`,
         width: `${size}px`
@@ -87,10 +98,11 @@ export const BjpEmblem: React.FC<BjpEmblemProps> = ({
       <img
         src="/bjp_logo.svg"
         alt={alt}
-        className="w-full h-full object-contain p-1"
+        className={`w-full h-full object-contain ${filterClass}`}
         loading={priority ? 'eager' : 'lazy'}
+        decoding="async"
       />
-    </div>
+    </span>
   );
 };
 

@@ -2,54 +2,60 @@
 @source not "../public";
 
 @theme {
-  /* Official BJP Vasai Virar Palghar Saffron, Lotus Green & Warm Ivory Design System */
-  --color-bjp-saffron: #FF6B00;
-  --color-bjp-saffron-secondary: #F47216;
-  --color-bjp-saffron-deep: #B44300;
-  --color-bjp-saffron-subtle: #FFF4EB;
+  /* ==========================================================================
+     BJP VASAI–VIRAR–PALGHAR — PHASE 2 ARCHITECTURAL & EDITORIAL PALETTE
+     Saffron #FF9933 · Deep Saffron #E87722 · Deep Green #126B45
+     Ivory #FAF9F6 · Warm White #FFFDF8 · Charcoal #15191D · Deep Navy #15253C
+     ========================================================================== */
+  --color-bjp-saffron: #FF9933;
+  --color-bjp-saffron-secondary: #E87722;
+  --color-bjp-saffron-deep: #B8520A;
+  --color-bjp-saffron-subtle: #FFF4E8;
 
-  --color-bjp-green: #138808;
-  --color-bjp-green-deep: #0E6B45;
-  --color-bjp-green-subtle: #EEF8F1;
+  --color-bjp-green: #126B45;
+  --color-bjp-green-deep: #0D4F33;
+  --color-bjp-green-subtle: #ECF6F1;
 
-  --color-bjp-gold: #D4A000;
-  --color-bjp-gold-dark: #9B7400;
-  --color-bjp-gold-subtle: #FBF6E8;
+  --color-bjp-gold: #C8A66E;
+  --color-bjp-gold-dark: #8C6A36;
+  --color-bjp-gold-subtle: #F7F1E5;
 
-  --color-bjp-charcoal: #111827;
-  --color-bjp-navy: #1E293B;
-  --color-bjp-muted: #64748B;
-  --color-bjp-light-bg: #F8FAFC;
-  --color-bjp-ivory: #FAF9F5;
-  --color-bjp-white: #FFFFFF;
-  --color-bjp-border: #E5E7EB;
+  --color-bjp-charcoal: #15191D;
+  --color-bjp-navy: #15253C;
+  --color-bjp-muted: #58626B;
+  --color-bjp-sandstone: #EBE4D8;
+  --color-bjp-light-bg: #F5F2EB;
+  --color-bjp-ivory: #FAF9F6;
+  --color-bjp-white: #FFFDF8;
+  --color-bjp-border: #E6DFD3;
 
-  /* Backward-compatible semantic aliases remapped cleanly to BJP palette */
-  --color-bva-blue: #FF6B00;
-  --color-bva-blue-dark: #111827;
-  --color-bva-blue-deep: #0F172A;
-  --color-bva-blue-light: #F47216;
-  --color-bva-blue-subtle: #FFF4EB;
+  /* Semantic aliases kept backward-compatible for existing internal views */
+  --color-bva-blue: #FF9933;
+  --color-bva-blue-dark: #15191D;
+  --color-bva-blue-deep: #15253C;
+  --color-bva-blue-light: #E87722;
+  --color-bva-blue-subtle: #FFF4E8;
 
-  --color-bva-yellow: #FF6B00;
-  --color-bva-yellow-bright: #F47216;
-  --color-bva-yellow-pale: #FFF7ED;
+  --color-bva-yellow: #FF9933;
+  --color-bva-yellow-bright: #E87722;
+  --color-bva-yellow-pale: #FFF4E8;
 
-  --color-bva-gold: #D4A000;
-  --color-bva-gold-dark: #9B7400;
-  --color-bva-gold-subtle: #FBF6E8;
+  --color-bva-gold: #C8A66E;
+  --color-bva-gold-dark: #8C6A36;
+  --color-bva-gold-subtle: #F7F1E5;
 
-  --color-bva-charcoal: #111827;
-  --color-bva-text: #1E293B;
-  --color-bva-muted: #64748B;
-  --color-bva-offwhite: #F8FAFC;
-  --color-bva-paper: #FAF9F5;
-  --color-bva-border: #E5E7EB;
+  --color-bva-charcoal: #15191D;
+  --color-bva-text: #1E242B;
+  --color-bva-muted: #58626B;
+  --color-bva-offwhite: #F5F2EB;
+  --color-bva-paper: #FAF9F6;
+  --color-bva-border: #E6DFD3;
 
-  --font-sans: 'Inter', 'Mukta', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-marathi: 'Noto Sans Devanagari', 'Mukta', 'Tiro Devanagari Marathi', 'Inter', sans-serif;
-  --font-display: 'Outfit', 'Mukta', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-serif: 'Tiro Devanagari Marathi', Georgia, serif;
+  --font-display: 'Manrope', 'Noto Sans Devanagari', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-heading: 'Manrope', 'Noto Sans Devanagari', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-sans: 'Manrope', 'Noto Sans Devanagari', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-marathi: 'Noto Sans Devanagari', 'Manrope', sans-serif;
+  --font-serif: 'Manrope', 'Noto Sans Devanagari', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 }
 
@@ -57,8 +63,8 @@
   html {
     scroll-behavior: smooth;
     font-family: var(--font-sans);
-    background-color: #FAF9F5;
-    color: #111827;
+    background-color: #FAF9F6;
+    color: #15191D;
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
@@ -68,10 +74,11 @@
   }
 
   body {
-    background-color: #FAF9F5;
-    color: #1E293B;
-    font-size: 15px;
-    line-height: 1.65;
+    background-color: #FAF9F6;
+    color: #15191D;
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.62;
     overflow-x: clip;
     overscroll-behavior-y: none;
     padding-left: env(safe-area-inset-left, 0px);
@@ -84,69 +91,145 @@
   }
 
   h1, h2, h3, h4 {
+    font-family: var(--font-display);
     text-wrap: balance;
+  }
+
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid #D46A18;
+    outline-offset: 2px;
   }
 }
 
 /* ============================================================================
-   UNIFIED SITE-WIDE TYPOGRAPHY & AIRY RESPONSIVE SECTION RHYTHM SYSTEM
-   Fluid clamp() scale tuned for 320px–1440px + native Devanagari glyph clearance
+   UNIFIED 1280PX EDITORIAL GRID & LUXURY CONSISTENT TYPOGRAPHY SCALE
    ============================================================================ */
+.bva-container,
+.bva-container-wide {
+  width: 100%;
+  max-width: 1280px;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+@media (min-width: 640px) {
+  .bva-container,
+  .bva-container-wide {
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .bva-container,
+  .bva-container-wide {
+    padding-left: 2rem;
+    padding-right: 2rem;
+  }
+}
+
 .bva-section {
   position: relative;
   width: 100%;
-  padding-top: clamp(2.5rem, 5vw, 3.5rem);
-  padding-bottom: clamp(2.5rem, 5vw, 3.5rem);
+  padding-top: clamp(2.5rem, 4.8vw, 4.5rem);
+  padding-bottom: clamp(2.5rem, 4.8vw, 4.5rem);
   overflow-x: clip;
+}
+
+/* Centered Section Header — Applied uniformly across every homepage section */
+.bva-section-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  margin-left: auto;
+  margin-right: auto;
+  max-width: 48rem;
 }
 
 .bva-section-eyebrow {
   font-family: var(--font-display);
-  font-size: clamp(0.7rem, 2.3vw, 0.775rem);
+  font-size: 0.75rem;
   font-weight: 700;
-  line-height: 1.45;
-  letter-spacing: 0.14em;
+  line-height: 1.4;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: #B44300;
-}
-
-@media (min-width: 640px) {
-  .bva-section-eyebrow {
-    letter-spacing: 0.2em;
-  }
+  color: #9E4706;
 }
 
 .bva-section-title {
   font-family: var(--font-display);
-  font-size: clamp(1.5rem, 5.4vw, 2.55rem);
+  font-size: clamp(1.625rem, 3vw, 2.35rem);
   font-weight: 800;
-  line-height: 1.22;
-  letter-spacing: -0.02em;
-  color: #111827;
+  line-height: 1.16;
+  letter-spacing: -0.025em;
+  color: #15191D;
   overflow-wrap: break-word;
+}
+
+.bva-hero-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.85rem, 3.8vw, 3.25rem);
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  color: #15191D;
 }
 
 .bva-section-summary {
   font-family: var(--font-sans);
-  font-size: clamp(0.9375rem, 2.6vw, 1.03125rem);
+  font-size: clamp(0.9375rem, 1.35vw, 1.025rem);
   font-weight: 400;
-  line-height: 1.68;
-  color: #334155;
-  max-width: 48rem;
+  line-height: 1.65;
+  color: #4A544E;
+  max-width: 44rem;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.bjp-card-title {
+  font-family: var(--font-display);
+  font-size: clamp(1rem, 1.25vw, 1.125rem);
+  font-weight: 800;
+  line-height: 1.28;
+  letter-spacing: -0.015em;
+  color: #15191D;
+}
+
+.bjp-card-summary {
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.6;
+  color: #4A544E;
 }
 
 .bva-body-text {
   font-family: var(--font-sans);
-  font-size: clamp(0.9375rem, 2.4vw, 1rem);
+  font-size: 0.9375rem;
   line-height: 1.66;
-  color: #334155;
+  color: #36403A;
 }
 
-/* Native Devanagari (Marathi & Hindi) Typography Polish — preserves continuous shirorekha bar & matra clearance */
+/* Seamless lower fade mask for frameless leader cutouts */
+.bjp-portrait-cutout-mask {
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 1) 72%, rgba(0, 0, 0, 0) 100%);
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 1) 72%, rgba(0, 0, 0, 0) 100%);
+}
+
+/* Native Devanagari (Marathi & Hindi) Typography Polish */
 html[lang="mr"] .bva-section-title,
-html[lang="hi"] .bva-section-title {
-  line-height: 1.34;
-  letter-spacing: 0;
+html[lang="hi"] .bva-section-title,
+html[lang="mr"] .bva-hero-title,
+html[lang="hi"] .bva-hero-title {
+  line-height: 1.28;
+  letter-spacing: -0.005em;
   font-family: var(--font-marathi);
 }
 
@@ -161,8 +244,159 @@ html[lang="mr"] .bva-section-summary,
 html[lang="hi"] .bva-section-summary,
 html[lang="mr"] .bva-body-text,
 html[lang="hi"] .bva-body-text {
-  line-height: 1.76;
+  line-height: 1.74;
   font-family: var(--font-marathi);
+}
+
+/* ============================================================================
+   REFINED FROSTED GLASSMORPHISM & ARCHITECTURAL SURFACES
+   Lets the continuous Palghar glass map breathe gently beneath cards
+   ============================================================================ */
+.bjp-glass-header {
+  background-color: rgba(250, 249, 246, 0.94);
+  border-bottom: 1px solid rgba(226, 217, 201, 0.92);
+  isolation: isolate;
+}
+
+@supports (backdrop-filter: blur(10px)) {
+  .bjp-glass-header {
+    background-color: rgba(250, 249, 246, 0.86);
+    backdrop-filter: blur(10px) saturate(135%);
+    -webkit-backdrop-filter: blur(10px) saturate(135%);
+  }
+}
+
+.bjp-glass-panel,
+.bjp-glass-card {
+  background-color: rgba(255, 253, 248, 0.88);
+  border: 1px solid rgba(226, 217, 201, 0.88);
+  box-shadow: 0 22px 48px -28px rgba(21, 25, 29, 0.14), 0 1px 0 rgba(255, 255, 255, 0.92) inset;
+}
+
+@supports (backdrop-filter: blur(8px)) {
+  .bjp-glass-panel,
+  .bjp-glass-card {
+    background-color: rgba(255, 253, 248, 0.82);
+    backdrop-filter: blur(8px) saturate(125%);
+    -webkit-backdrop-filter: blur(8px) saturate(125%);
+    border: 1px solid rgba(255, 255, 255, 0.78);
+    box-shadow: 0 20px 44px -26px rgba(21, 25, 29, 0.14), 0 0 0 1px rgba(226, 217, 201, 0.65), 0 1px 0 rgba(255, 255, 255, 0.96) inset;
+  }
+}
+
+.bjp-glass-forest {
+  background-color: rgba(18, 107, 69, 0.95);
+  border: 1px solid rgba(200, 166, 110, 0.28);
+}
+
+@supports (backdrop-filter: blur(16px)) {
+  .bjp-glass-forest {
+    background-color: rgba(18, 107, 69, 0.86);
+    backdrop-filter: blur(20px) saturate(135%);
+    -webkit-backdrop-filter: blur(20px) saturate(135%);
+  }
+}
+
+.bjp-glass-navy {
+  background-color: rgba(21, 37, 60, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+@supports (backdrop-filter: blur(16px)) {
+  .bjp-glass-navy {
+    background-color: rgba(21, 37, 60, 0.84);
+    backdrop-filter: blur(20px) saturate(135%);
+    -webkit-backdrop-filter: blur(20px) saturate(135%);
+  }
+}
+
+/* Primary Saffron CTA with Guaranteed Dark Charcoal Contrast (#15191D on #FF9933) */
+.bjp-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 46px;
+  padding: 0.72rem 1.4rem;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #FF9933 0%, #F08624 100%);
+  color: #15191D;
+  font-weight: 700;
+  font-size: 0.925rem;
+  line-height: 1.25;
+  border: 1px solid #E87722;
+  box-shadow: 0 12px 26px -14px rgba(232, 119, 34, 0.65);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease, box-shadow 220ms ease;
+  cursor: pointer;
+}
+
+.bjp-btn-primary:hover {
+  background: linear-gradient(180deg, #F58D26 0%, #E87722 100%);
+  transform: translateY(-1px);
+  box-shadow: 0 16px 30px -14px rgba(232, 119, 34, 0.72);
+}
+
+.bjp-btn-forest {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 46px;
+  padding: 0.72rem 1.4rem;
+  border-radius: 12px;
+  background-color: #126B45;
+  color: #FFFDF8;
+  font-weight: 700;
+  font-size: 0.925rem;
+  line-height: 1.25;
+  border: 1px solid #0D4F33;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease;
+  cursor: pointer;
+}
+
+.bjp-btn-forest:hover {
+  background-color: #10382E;
+  transform: translateY(-1px);
+}
+
+.bjp-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 46px;
+  padding: 0.72rem 1.35rem;
+  border-radius: 12px;
+  background-color: #FFFFFF;
+  color: #171D1A;
+  font-weight: 700;
+  font-size: 0.925rem;
+  line-height: 1.25;
+  border: 1px solid #DCD6CB;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease, background-color 180ms ease;
+  cursor: pointer;
+}
+
+.bjp-btn-secondary:hover {
+  border-color: #174F3B;
+  background-color: #FAF8F3;
+  transform: translateY(-1px);
+}
+
+/* Editorial Hairline Divider */
+.bva-section-divider,
+.bjp-hairline-divider {
+  position: relative;
+  width: 100%;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(232, 229, 222, 0.95) 18%,
+    rgba(199, 163, 108, 0.55) 50%,
+    rgba(232, 229, 222, 0.95) 82%,
+    transparent 100%
+  );
 }
 
 /* Standardized Mobile Touch & Form Sizing Helpers */
@@ -182,34 +416,6 @@ html[lang="hi"] .bva-body-text {
   }
 }
 
-/* Clean Tricolour-Inspired Saffron, Heritage Gold & Lotus Green Section Divider */
-.bva-section-divider {
-  position: relative;
-  width: 100%;
-  height: 1px;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(255, 107, 0, 0.32) 26%,
-    rgba(212, 160, 0, 0.55) 50%,
-    rgba(19, 136, 8, 0.32) 74%,
-    transparent 100%
-  );
-}
-
-.bva-section-divider::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 10px;
-  height: 10px;
-  transform: translate(-50%, -50%) rotate(45deg);
-  background: #FF6B00;
-  border: 1.5px solid #138808;
-  border-radius: 2px;
-}
-
 /* Safe-Area Mobile Padding Utilities */
 .pb-safe {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
@@ -221,103 +427,13 @@ html[lang="hi"] .bva-body-text {
 
 /* Editorial Subtle Patterns */
 .geo-dots-pattern {
-  background-image: radial-gradient(rgba(180, 67, 0, 0.08) 1.1px, transparent 1.1px);
+  background-image: radial-gradient(rgba(199, 163, 108, 0.16) 1px, transparent 1px);
   background-size: 24px 24px;
 }
 
 .geo-dots-pattern-subtle {
-  background-image: radial-gradient(rgba(17, 24, 39, 0.045) 1px, transparent 1px);
-  background-size: 22px 22px;
-}
-
-.geo-dots-pattern-gold {
-  background-image: radial-gradient(rgba(212, 160, 0, 0.22) 1.1px, transparent 1.1px);
+  background-image: radial-gradient(rgba(23, 29, 26, 0.05) 1px, transparent 1px);
   background-size: 24px 24px;
-}
-
-/* Responsive Wide Container System */
-.bva-container {
-  width: 100%;
-  margin-left: auto;
-  margin-right: auto;
-  padding-left: 1rem;
-  padding-right: 1rem;
-}
-
-@media (min-width: 640px) {
-  .bva-container {
-    padding-left: 1.5rem;
-    padding-right: 1.5rem;
-  }
-}
-
-@media (min-width: 1024px) {
-  .bva-container {
-    max-width: 94%;
-    padding-left: 2rem;
-    padding-right: 2rem;
-  }
-}
-
-@media (min-width: 1280px) {
-  .bva-container {
-    max-width: 1320px;
-    padding-left: 2.25rem;
-    padding-right: 2.25rem;
-  }
-}
-
-@media (min-width: 1536px) {
-  .bva-container {
-    max-width: 1560px;
-  }
-}
-
-@media (min-width: 1920px) {
-  .bva-container {
-    max-width: 1720px;
-  }
-}
-
-.bva-container-wide {
-  width: 100%;
-  margin-left: auto;
-  margin-right: auto;
-  padding-left: 1rem;
-  padding-right: 1rem;
-}
-
-@media (min-width: 640px) {
-  .bva-container-wide {
-    padding-left: 1.5rem;
-    padding-right: 1.5rem;
-  }
-}
-
-@media (min-width: 1024px) {
-  .bva-container-wide {
-    max-width: 96%;
-    padding-left: 2rem;
-    padding-right: 2rem;
-  }
-}
-
-@media (min-width: 1280px) {
-  .bva-container-wide {
-    max-width: 1380px;
-  }
-}
-
-@media (min-width: 1536px) {
-  .bva-container-wide {
-    max-width: 1620px;
-  }
-}
-
-@media (min-width: 1920px) {
-  .bva-container-wide {
-    max-width: 1780px;
-  }
 }
 
 /* Tabular figures for electoral tables & numeric metrics */
@@ -331,19 +447,19 @@ html[lang="hi"] .bva-body-text {
   height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: #FAF9F5;
+  background: #FAF8F3;
 }
 ::-webkit-scrollbar-thumb {
-  background: #CBD5E1;
+  background: #D6CFC3;
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #B44300;
+  background: #174F3B;
 }
 
-/* Subtle 3D perspective card tilt utility */
+/* Subtle architectural card elevation */
 .bva-editorial-card {
-  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), border-color 200ms ease, box-shadow 200ms ease;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), border-color 220ms ease, box-shadow 240ms ease;
 }
 .bva-editorial-card:hover {
   transform: translateY(-2px);
@@ -357,112 +473,24 @@ html[lang="hi"] .bva-body-text {
   scrollbar-width: none;
 }
 
-/* ============================================================================
-   GPU-COMPOSITED AMBIENT MOTION & INTERACTIVE GRAPHICS KEYFRAMES
-   ============================================================================ */
-@keyframes bva-orb-drift-a {
-  0%, 100% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  50% {
-    transform: translate3d(18px, 12px, 0) scale(1.03);
-  }
-}
-
-@keyframes bva-orb-drift-b {
-  0%, 100% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  50% {
-    transform: translate3d(-16px, -12px, 0) scale(1.03);
-  }
-}
-
-@keyframes bva-orb-drift-c {
-  0%, 100% {
-    transform: translate3d(0, 0, 0) scale(0.98);
-  }
-  50% {
-    transform: translate3d(12px, -14px, 0) scale(1.02);
-  }
-}
-
-@keyframes bva-wave-glide {
-  0%, 100% {
-    transform: translate3d(0%, 0, 0);
-  }
-  50% {
-    transform: translate3d(-3%, 0, 0);
-  }
-}
-
-@keyframes bva-halo-breathe {
-  0%, 100% {
-    transform: scale(0.98);
-    opacity: 0.55;
-  }
-  50% {
-    transform: scale(1.02);
-    opacity: 0.72;
-  }
-}
-
-@keyframes bva-hero-light-drift {
-  0%, 100% {
-    transform: translate3d(-50%, -50%, 0) scale(0.985);
-    opacity: 0.78;
-  }
-  50% {
-    transform: translate3d(-48.5%, -51.2%, 0) scale(1.03);
-    opacity: 0.96;
-  }
-}
-
-@keyframes bva-track-dash {
-  0% {
-    stroke-dashoffset: 0;
-  }
-  100% {
-    stroke-dashoffset: -120;
-  }
-}
-
-@keyframes bva-float-slow {
-  0%, 100% {
-    transform: translate3d(0, 0, 0);
-  }
-  50% {
-    transform: translate3d(0, -10px, 0);
-  }
-}
-
-.bva-orb-drift-a { animation: bva-orb-drift-a 28s ease-in-out infinite; }
-.bva-orb-drift-b { animation: bva-orb-drift-b 32s ease-in-out infinite; }
-.bva-orb-drift-c { animation: bva-orb-drift-c 30s ease-in-out infinite; }
-.bva-wave-glide { animation: bva-wave-glide 34s ease-in-out infinite; }
-.bva-halo-breathe { animation: bva-halo-breathe 12s ease-in-out infinite; }
-.bva-hero-light-drift { animation: bva-hero-light-drift 15s ease-in-out infinite; }
-.bva-track-dash { animation: bva-track-dash 10s linear infinite; }
-.bva-float-slow { animation: bva-float-slow 6s ease-in-out infinite; }
-
 /* Smooth dedicated vertical scrollbar for Corporator Directory card viewport */
 .nagarsevak-scroll-area {
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
-  scrollbar-color: #FF6B00 #F4EFE6;
+  scrollbar-color: #174F3B #EAE3D8;
 }
 
 .nagarsevak-scroll-area::-webkit-scrollbar {
-  width: 7px;
+  width: 6px;
 }
 
 .nagarsevak-scroll-area::-webkit-scrollbar-track {
-  background: #F4EFE6;
+  background: #EAE3D8;
   border-radius: 999px;
 }
 
 .nagarsevak-scroll-area::-webkit-scrollbar-thumb {
-  background: linear-gradient(180deg, #FF6B00 0%, #B44300 65%, #138808 100%);
+  background: #174F3B;
   border-radius: 999px;
 }
 
@@ -491,9 +519,9 @@ html[lang="hi"] .bva-body-text {
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(255, 107, 0, 0.28) 45%,
+    rgba(242, 139, 50, 0.25) 45%,
     rgba(255, 255, 255, 0.42) 50%,
-    rgba(19, 136, 8, 0.24) 55%,
+    rgba(23, 79, 59, 0.22) 55%,
     transparent 100%
   );
   animation: bva-membership-sweep 520ms cubic-bezier(0.22, 1, 0.36, 1) 1 forwards;

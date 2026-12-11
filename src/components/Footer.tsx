@@ -1,116 +1,133 @@
 import React from 'react';
-import { ArrowUp, ExternalLink, ShieldAlert } from 'lucide-react';
+import { ArrowUp, ExternalLink, MapPin, Phone } from 'lucide-react';
 import { BjpEmblem } from './BvaEmblem';
-import { ExpandableDisclosure } from './common/ExpandableDisclosure';
 import { Lang, RouteId, t } from '../data/dossier/types';
 
 interface FooterProps {
   currentLang: Lang;
+  onSelectLang?: (lang: Lang) => void;
   onNavigate: (route: RouteId, subTab?: string, originSectionId?: string) => void;
 }
 
-export const Footer: React.FC<FooterProps> = ({ currentLang, onNavigate }) => {
+const OFFICIAL_PORTALS = [
+  { label: 'Bharatiya Janata Party (bjp.org)', url: 'https://www.bjp.org/' },
+  { label: 'BJP Maharashtra (mahabjp.org)', url: 'https://mahabjp.org/' },
+  { label: 'Election Commission of India', url: 'https://www.eci.gov.in/' },
+  { label: 'VVCMC Municipal Portal (vvcmc.in)', url: 'https://vvcmc.in/' },
+  { label: 'Palghar District Administration', url: 'https://palghar.gov.in/' },
+  { label: 'MMRDA Surya Project Portal', url: 'https://mmrda.maharashtra.gov.in/en/node/3366' }
+] as const;
+
+export const Footer: React.FC<FooterProps> = ({ currentLang, onSelectLang, onNavigate }) => {
   const navColumns: { label: { mr: string; en: string; hi: string }; route: RouteId; subTab?: string }[] = [
     { label: { mr: 'मुख्यपृष्ठ', en: 'Home', hi: 'मुख्य पृष्ठ' }, route: 'home' },
-    { label: { mr: 'भाजप परिचय व इतिहास', en: 'About BJP & History', hi: 'भाजपा परिचय एवं इतिहास' }, route: 'about' },
-    { label: { mr: 'नेतृत्व व ४३ नगरसेवक', en: 'Leadership & Corporators', hi: 'नेतृत्व एवं पार्षद' }, route: 'leadership' },
-    { label: { mr: 'जिल्हा संघटना', en: 'District Organisations', hi: 'जिला संगठन' }, route: 'organisation' },
-    { label: { mr: 'निवडणूक अभिलेख', en: 'Election Records', hi: 'चुनाव अभिलेख' }, route: 'elections' },
-    { label: { mr: 'विकास व पायाभूत प्रकल्प', en: 'Regional Infrastructure', hi: 'क्षेत्रीय अवसंरचना' }, route: 'development' },
-    { label: { mr: 'शासकीय योजना व उपक्रम', en: 'Government Schemes', hi: 'सरकारी योजनाएँ' }, route: 'work' },
-    { label: { mr: 'जनसंपर्क कार्यालये', en: 'Jansampark Offices', hi: 'जनसंपर्क कार्यालय' }, route: 'jansampark-karyalay' },
-    { label: { mr: 'वसई–विरार नकाशा', en: 'Explore Vasai–Virar', hi: 'वसई–विरार मानचित्र' }, route: 'explore' },
-    { label: { mr: 'संपर्क, हेल्पलाइन व FAQ', en: 'Contact, Helplines & Legal', hi: 'संपर्क, हेल्पलाइन व FAQ' }, route: 'contact' }
+    { label: { mr: 'आमचे नेतृत्व', en: 'Leadership', hi: 'नेतृत्व' }, route: 'leadership' },
+    { label: { mr: 'जनसंपर्क कार्यालय', en: 'Jansampark Karyalay', hi: 'जनसंपर्क कार्यालय' }, route: 'jansampark-karyalay' },
+    { label: { mr: 'निवडणुका व ४३ नगरसेवक', en: 'Election Results', hi: 'चुनाव परिणाम' }, route: 'elections' },
+    { label: { mr: 'विकास कामे', en: 'Development Work', hi: 'विकास कार्य' }, route: 'development' },
+    { label: { mr: 'डिजिटल सदस्यत्व', en: 'Digital Membership', hi: 'डिजिटल सदस्यता' }, route: 'membership' },
+    { label: { mr: 'शासकीय योजना', en: 'Government Schemes', hi: 'सरकारी योजनाएँ' }, route: 'work' },
+    { label: { mr: 'बातम्या व अद्यतने', en: 'Updates & Media', hi: 'अपडेट एवं मीडिया' }, route: 'news' },
+    { label: { mr: 'वसई–विरार नकाशा', en: 'Explore Region', hi: 'क्षेत्रीय मानचित्र' }, route: 'explore' },
+    { label: { mr: 'संपर्क व हेल्पलाइन', en: 'Contacts & Helplines', hi: 'संपर्क एवं हेल्पलाइन' }, route: 'contact' }
   ];
 
-  const officialPortals = [
-    { label: 'Bharatiya Janata Party (Official)', url: 'https://www.bjp.org/' },
-    { label: 'BJP Maharashtra (Official)', url: 'https://mahabjp.org/' },
-    { label: 'Election Commission of India', url: 'https://www.eci.gov.in/' },
-    { label: 'State Election Commission, Maharashtra', url: 'https://mahasec.maharashtra.gov.in/' },
-    { label: 'VVCMC Official Municipal Portal', url: 'https://vvcmc.in/' },
-    { label: 'Palghar District Administration', url: 'https://palghar.gov.in/' },
-    { label: 'MMRDA Official Portal', url: 'https://mmrda.maharashtra.gov.in/' }
+  const langChoices: { code: Lang; label: string }[] = [
+    { code: 'mr', label: 'मराठी' },
+    { code: 'en', label: 'English' },
+    { code: 'hi', label: 'हिंदी' }
   ];
 
   return (
-    <footer className="relative z-10 w-full bg-[#F5F2EA]/94 backdrop-blur-xs text-[#111827] pt-12 sm:pt-14 pb-28 md:pb-12 border-t border-[#E5E7EB] overflow-hidden">
-      {/* Saffron · Gold · Lotus Green Top Hairline */}
+    <footer
+      data-testid="site-footer"
+      className="relative z-10 w-full bg-[#15253C] text-[#FAF9F6] pt-14 sm:pt-16 pb-28 md:pb-12 border-t border-[#FF9933]/35"
+    >
+      {/* Saffron · Ivory · BJP Green Top Hairline */}
       <div
         aria-hidden="true"
-        className="absolute top-0 inset-x-0 h-[3px] bg-gradient-to-r from-[#FF6B00] via-[#D4A000] to-[#138808]"
+        className="absolute top-0 inset-x-0 h-[3px] bg-gradient-to-r from-[#FF9933] via-[#FFFDF8] to-[#126B45]"
       />
 
-      <div className="bva-container relative z-10">
-        {/* Non-Official Portal Transparency Notice */}
-        <div className="mb-8 rounded-2xl bg-white border border-[#FF6B00]/30 p-4 flex items-start gap-3">
-          <ShieldAlert className="w-5 h-5 text-[#B44300] shrink-0 mt-0.5" aria-hidden="true" />
-          <p className="text-xs sm:text-[13px] text-[#334155] leading-relaxed font-marathi">
-            <strong className="text-[#111827]">
-              {currentLang === 'mr'
-                ? 'स्वतंत्र जनमाहिती पोर्टल प्रकटीकरण: '
-                : currentLang === 'hi'
-                ? 'स्वतंत्र जनसूचना पोर्टल प्रकटीकरण: '
-                : 'Independent Regional Information Portal Disclosure: '}
-            </strong>
-            {currentLang === 'mr'
-              ? 'हे संकेतस्थळ वसई–विरार आणि पालघर प्रदेशासाठी तयार केलेले बहुभाषिक संशोधन व जनमाहिती डिजिटल व्यासपीठ आहे. भाजपच्या औपचारिक अधिकृततेशिवाय हे अधिकृत पक्ष संकेतस्थळ असल्याचा दावा करत नाही. अधिकृत सदस्यत्व व पक्ष घोषणा केवळ bjp.org व mahabjp.org वरूनच सत्यापित कराव्यात.'
-              : currentLang === 'hi'
-              ? 'यह वेबसाइट वसई–विरार और पालघर क्षेत्र के लिए तैयार एक बहुभाषी अनुसंधान एवं जनसूचना मंच है। भाजपा की औपचारिक स्वीकृति के बिना यह आधिकारिक पार्टी वेबसाइट होने का दावा नहीं करती। आधिकारिक सदस्यता एवं घोषणाओं के लिए bjp.org और mahabjp.org देखें।'
-              : 'This website is a multilingual regional public-information portal for Vasai–Virar and Palghar. Unless formally authorized by BJP leadership, it does not claim official party authorization. For official party enrolment and notices, always refer to bjp.org and mahabjp.org.'}
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-8 sm:gap-10 pb-10 border-b border-[#E5E7EB]">
-          {/* Column 1: Identity */}
-          <div className="lg:col-span-5 space-y-4">
+      <div className="bva-container space-y-10">
+        {/* Main Editorial 4-Zone Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10 pb-10 border-b border-white/12">
+          {/* Column 1: BJP Regional Identity & Publisher Attribution */}
+          <div className="lg:col-span-4 space-y-4">
             <div className="flex items-center gap-3">
-              <BjpEmblem size={46} />
+              <div className="w-10 h-10 rounded-xl bg-white/10 border border-white/15 p-1.5 flex items-center justify-center shrink-0">
+                <BjpEmblem variant="monochrome-light" size={26} />
+              </div>
               <div>
-                <p className="text-lg font-black text-[#111827] font-marathi leading-tight">
-                  {currentLang === 'hi'
-                    ? 'भारतीय जनता पार्टी – वसई विरार पालघर'
-                    : 'भारतीय जनता पक्ष – वसई विरार पालघर'}
-                </p>
-                <p className="text-[11px] font-black text-[#B44300] tracking-wider uppercase font-display">
-                  BJP VASAI VIRAR PALGHAR
-                </p>
-                <p className="text-[11px] font-bold text-[#0E6B45] font-marathi">
+                <p className="text-lg font-extrabold text-[#FAF8F3] font-display leading-tight">
                   {currentLang === 'mr'
-                    ? 'नेतृत्व • संघटना • जनमाहिती'
+                    ? 'भाजप वसई–विरार'
                     : currentLang === 'hi'
-                    ? 'नेतृत्व • संगठन • जनसूचना'
-                    : 'Leadership • Organisation • Public Information'}
+                    ? 'भाजपा वसई–विरार'
+                    : 'BJP Vasai–Virar'}
+                </p>
+                <p className="text-xs font-semibold text-[#C7A36C] tracking-wide">
+                  {currentLang === 'mr'
+                    ? 'वसई · विरार · नालासोपारा · नायगाव · पालघर'
+                    : currentLang === 'hi'
+                    ? 'वसई · विरार · नालासोपारा · नायगांव · पालघर'
+                    : 'Vasai · Virar · Nalasopara · Naigaon · Palghar'}
                 </p>
               </div>
             </div>
 
-            <p className="text-[14px] text-[#334155] leading-relaxed max-w-md font-marathi">
+            <p className="text-sm text-[#D6E2DC] leading-relaxed font-marathi">
               {currentLang === 'mr'
-                ? 'वसई, विरार, नालासोपारा आणि पालघर जिल्ह्यातील भाजप नेतृत्व, दोन स्वतंत्र जिल्हा संघटना, ४३ महापालिका नगरसेवक, निवडणूक अभिलेख, पायाभूत सुविधा प्रकल्प व शासकीय योजनांची स्रोत-आधारित माहिती.'
+                ? 'वसई, विरार, नालासोपारा, नायगाव आणि पालघर जिल्ह्यातील भाजप लोकप्रतिनिधी, ४३ महापालिका नगरसेवक, नोंदणीकृत विकास प्रकल्प, केंद्र व राज्य शासकीय योजना आणि स्थानिक सदस्यत्व सेवेचे प्रादेशिक जनमाहिती व्यासपीठ.'
                 : currentLang === 'hi'
-                ? 'वसई, विरार, नालासोपारा और पालघर जिले में भाजपा नेतृत्व, दो स्वतंत्र जिला संगठनों, 43 नगर निगम पार्षदों, चुनाव अभिलेखों, बुनियादी ढाँचा परियोजनाओं और सरकारी योजनाओं का स्रोत-आधारित मंच।'
-                : 'Source-attributed regional information covering BJP national, state and local leadership, two distinct organisational districts (Vasai-Virar & Palghar), 43 VVCMC corporators, election records, infrastructure documentation, and government schemes.'}
+                ? 'वसई, विरार, नालासोपारा, नायगांव और पालघर जिले में भाजपा जनप्रतिनिधियों, 43 नगर निगम पार्षदों, प्रलेखित विकास परियोजनाओं, सरकारी योजनाओं एवं स्थानीय सदस्यता सेवा का क्षेत्रीय मंच।'
+                : 'Regional public-information platform covering BJP representatives, 43 VVCMC municipal corporators, documented civic projects, Central and Maharashtra Government schemes, and local Vasai–Virar membership card services.'}
             </p>
 
-            <div className="text-[12px] font-mono text-[#64748B] space-y-1">
-              <p>BJP Founded: 6 April 1980 · National Party · Symbol: Lotus (कमळ)</p>
-              <p>Organisational Districts: BJP Vasai–Virar &amp; BJP Palghar (Distinct Units)</p>
+            <div className="text-xs text-[#B6C9C0] space-y-1.5 pt-1">
+              <p className="font-medium">
+                {currentLang === 'mr'
+                  ? 'प्रकाशक व क्षेत्रीय व्याप्ती: भाजप वसई–विरार स्थानिक संघटनात्मक युनिट (पालघर जिल्हा). राष्ट्रीय भाजप सदस्यत्वासाठी bjp.org पहा.'
+                  : currentLang === 'hi'
+                  ? 'प्रकाशक एवं क्षेत्रीय दायरा: भाजपा वसई–विरार स्थानीय संगठनात्मक इकाई (पालघर जिला)। राष्ट्रीय भाजपा सदस्यता हेतु bjp.org देखें।'
+                  : 'Publisher & Scope: BJP Vasai–Virar local organisational portal (Palghar District). National BJP membership remains on bjp.org.'}
+              </p>
             </div>
+
+            {/* Inline Footer Language Switcher */}
+            {onSelectLang && (
+              <div className="pt-2 flex flex-wrap items-center gap-2" role="group" aria-label="Footer Language Switcher">
+                {langChoices.map((opt) => (
+                  <button
+                    key={opt.code}
+                    type="button"
+                    onClick={() => onSelectLang(opt.code)}
+                    aria-pressed={currentLang === opt.code}
+                    className={`px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                      currentLang === opt.code
+                        ? 'bg-[#F28B32] text-[#171D1A]'
+                        : 'bg-white/8 text-[#D6E2DC] hover:bg-white/15'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
-          {/* Column 2: Portal Directory */}
-          <div className="lg:col-span-4 space-y-3">
-            <h4 className="text-xs font-extrabold text-[#111827] tracking-wider uppercase font-display">
-              {currentLang === 'mr' ? 'मुख्य विभाग' : currentLang === 'hi' ? 'प्रमुख अनुभाग' : 'Key Sections'}
-            </h4>
-            <ul className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-y-1 gap-x-4 text-[13px] font-semibold text-[#334155]">
+          {/* Column 2: Portal Navigation */}
+          <div className="lg:col-span-3 space-y-3">
+            <h3 className="text-xs font-bold text-[#C7A36C] tracking-[0.14em] uppercase font-display">
+              {currentLang === 'mr' ? 'विभाग सूची' : currentLang === 'hi' ? 'प्रमुख अनुभाग' : 'Navigation'}
+            </h3>
+            <ul className="grid grid-cols-1 gap-y-1 text-sm text-[#E4ECE8]">
               {navColumns.map((item) => (
                 <li key={`${item.route}-${item.subTab || ''}`}>
                   <button
                     type="button"
                     onClick={() => onNavigate(item.route, item.subTab)}
-                    className="w-full hover:text-[#B44300] transition-colors cursor-pointer text-left py-2 min-h-[42px] flex items-center font-marathi"
+                    className="hover:text-[#F28B32] transition-colors cursor-pointer text-left py-1.5 inline-flex items-center font-marathi"
                   >
                     {t(item.label, currentLang)}
                   </button>
@@ -119,74 +136,98 @@ export const Footer: React.FC<FooterProps> = ({ currentLang, onNavigate }) => {
             </ul>
           </div>
 
-          {/* Column 3: Official Party & Statutory Portals */}
-          <div className="lg:col-span-3">
-            <ExpandableDisclosure
-              mobileOnly
-              title={
-                currentLang === 'mr'
-                  ? 'अधिकृत पक्ष व शासकीय पोर्टल'
-                  : currentLang === 'hi'
-                  ? 'आधिकारिक पक्ष एवं सरकारी पोर्टल'
-                  : 'Official Party & Civic Portals'
-              }
-              badge={`${officialPortals.length}`}
-              className="md:border-0 md:bg-transparent md:shadow-none md:rounded-none"
-              contentClassName="px-4 py-2 md:p-0"
-              testId="footer-official-portals-disclosure"
-            >
-              <div className="space-y-2.5">
-                <h4 className="hidden md:block text-xs font-extrabold text-[#111827] tracking-wider uppercase font-display">
+          {/* Column 3: Offices & Verified Public Contact */}
+          <div className="lg:col-span-2 space-y-3">
+            <h3 className="text-xs font-bold text-[#C7A36C] tracking-[0.14em] uppercase font-display">
+              {currentLang === 'mr' ? 'जनसंपर्क कार्यालय' : currentLang === 'hi' ? 'जनसंपर्क कार्यालय' : 'Public Office'}
+            </h3>
+            <div className="space-y-3 text-sm text-[#D6E2DC]">
+              <div className="space-y-1">
+                <p className="font-bold text-[#FAF8F3]">
                   {currentLang === 'mr'
-                    ? 'अधिकृत पक्ष व शासकीय पोर्टल'
+                    ? 'आ. अ‍ॅड. स्नेहा दुबे पंडित कार्यालय'
                     : currentLang === 'hi'
-                    ? 'आधिकारिक पोर्टल'
-                    : 'Official Portals'}
-                </h4>
-                <ul className="space-y-0.5 text-[13px] font-medium text-[#334155]">
-                  {officialPortals.map((p) => (
-                    <li key={p.url}>
-                      <a
-                        href={p.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-2 hover:text-[#B44300] transition-colors py-1.5 min-h-[38px]"
-                      >
-                        <span>{p.label}</span>
-                        <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-75" />
-                      </a>
-                    </li>
-                  ))}
-                </ul>
+                    ? 'विधायक स्नेहा दुबे पंडित कार्यालय'
+                    : 'MLA Adv. Sneha Dube Pandit Office'}
+                </p>
+                <p className="text-xs leading-relaxed flex items-start gap-1.5 text-[#C2D4CB]">
+                  <MapPin className="w-3.5 h-3.5 text-[#C7A36C] shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>60 Feet Rd, Navyug Nagar, Manickpur, Vasai West 401202</span>
+                </p>
+                <a
+                  href="tel:+919552413555"
+                  className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold text-[#F28B32] hover:underline pt-1"
+                >
+                  <Phone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>+91 9552413555</span>
+                </a>
               </div>
-            </ExpandableDisclosure>
+              <button
+                type="button"
+                onClick={() => onNavigate('jansampark-karyalay')}
+                className="text-xs font-bold text-[#C7A36C] hover:text-[#FAF8F3] underline underline-offset-4 cursor-pointer"
+              >
+                {currentLang === 'mr'
+                  ? 'सर्व कार्यालये व हेल्पलाइन पहा'
+                  : currentLang === 'hi'
+                  ? 'सभी कार्यालय व हेल्पलाइन देखें'
+                  : 'View all offices & helplines'}
+              </button>
+            </div>
+          </div>
+
+          {/* Column 4: Official Portals */}
+          <div className="lg:col-span-3 space-y-3">
+            <h3 className="text-xs font-bold text-[#C7A36C] tracking-[0.14em] uppercase font-display">
+              {currentLang === 'mr'
+                ? 'अधिकृत शासकीय व पक्ष पोर्टल'
+                : currentLang === 'hi'
+                ? 'आधिकारिक पोर्टल'
+                : 'Official Portals'}
+            </h3>
+            <ul className="space-y-1.5 text-sm text-[#D6E2DC]">
+              {OFFICIAL_PORTALS.map((portal) => (
+                <li key={portal.url}>
+                  <a
+                    href={portal.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 hover:text-[#F28B32] transition-colors py-1 text-[13px]"
+                  >
+                    <span>{portal.label}</span>
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-70" aria-hidden="true" />
+                  </a>
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
 
-        <div className="mt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-[12.5px] text-[#64748B]">
-          <div className="text-center sm:text-left space-y-1">
-            <p className="font-semibold text-[#1E293B]">
-              © {new Date().getFullYear()} BJP Vasai Virar Palghar — Regional Public Information Portal
+        {/* Bottom Legal, Source Registry & Scroll-Top Row */}
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#B6C9C0]">
+          <div className="text-center sm:text-left space-y-1.5">
+            <p className="font-semibold text-[#FAF8F3]">
+              © {new Date().getFullYear()} BJP Vasai–Virar, Palghar — Regional Public Information Portal
             </p>
-            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-4 gap-y-1 text-xs">
+            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-4 gap-y-1">
               <button
                 type="button"
                 onClick={() => onNavigate('contact', 'legal')}
-                className="hover:text-[#B44300] underline underline-offset-2 cursor-pointer"
+                className="hover:text-[#F28B32] underline underline-offset-2 cursor-pointer"
               >
-                {currentLang === 'mr' ? 'गोपनीयता व अटी' : currentLang === 'hi' ? 'गोपनीयता एवं शर्तें' : 'Privacy & Terms'}
+                {currentLang === 'mr' ? 'गोपनीयता धोरण' : currentLang === 'hi' ? 'गोपनीयता नीति' : 'Privacy Policy'}
               </button>
               <button
                 type="button"
-                onClick={() => onNavigate('contact', 'faq')}
-                className="hover:text-[#B44300] underline underline-offset-2 cursor-pointer"
+                onClick={() => onNavigate('contact', 'legal')}
+                className="hover:text-[#F28B32] underline underline-offset-2 cursor-pointer"
               >
-                {currentLang === 'mr' ? 'नेहमीचे प्रश्न (FAQ)' : currentLang === 'hi' ? 'सामान्य प्रश्न (FAQ)' : 'FAQ & Disclaimer'}
+                {currentLang === 'mr' ? 'अटी व शर्ती' : currentLang === 'hi' ? 'नियम एवं शर्तें' : 'Terms & Conditions'}
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate('publications')}
-                className="hover:text-[#B44300] underline underline-offset-2 cursor-pointer"
+                className="hover:text-[#F28B32] underline underline-offset-2 cursor-pointer"
               >
                 {currentLang === 'mr' ? 'अधिकृत संदर्भ सूची' : currentLang === 'hi' ? 'स्रोत रजिस्ट्री' : 'Source Registry'}
               </button>
@@ -196,10 +237,10 @@ export const Footer: React.FC<FooterProps> = ({ currentLang, onNavigate }) => {
           <button
             type="button"
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-white hover:bg-[#FFF4EB] border border-[#E5E7EB] hover:border-[#FF6B00] text-[13px] font-bold text-[#111827] cursor-pointer transition-colors min-h-[44px]"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/18 border border-white/15 text-xs font-bold text-[#FAF8F3] cursor-pointer transition-colors min-h-[42px]"
           >
             <span>{currentLang === 'mr' ? 'वर जा' : currentLang === 'hi' ? 'शीर्ष पर जाएँ' : 'Back to top'}</span>
-            <ArrowUp className="w-4 h-4 text-[#FF6B00]" />
+            <ArrowUp className="w-4 h-4 text-[#F28B32]" aria-hidden="true" />
           </button>
         </div>
       </div>

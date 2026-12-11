@@ -884,7 +884,8 @@ export class PostgresMembershipStore implements MembershipRepository {
 
   public async lookupMembershipsByMobile(
     rawMobile: string,
-    publicOrigin: string
+    publicOrigin: string,
+    dateOfBirth: string
   ): Promise<MobileLookupResult> {
     if (!isValidIndianMobileFormat(rawMobile)) {
       return {
@@ -895,6 +896,16 @@ export class PostgresMembershipStore implements MembershipRepository {
       };
     }
 
+    const cleanDob = (dateOfBirth || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDob)) {
+      return {
+        ok: false,
+        status: 400,
+        code: 'INVALID_DOB',
+        message: 'Enter your registered Date of Birth (YYYY-MM-DD) to retrieve your card.'
+      };
+    }
+
     const cleanMobile = normalizeMobileDigits(rawMobile);
     const last4 = cleanMobile.slice(-4);
 
@@ -902,7 +913,7 @@ export class PostgresMembershipStore implements MembershipRepository {
       await ensurePostgresSchemaReady();
       const canUseEncryptedMobile = hasMobileNumberEncryptedColumn();
       // Uses idx_bva_memberships_mobile_last4_status for fast candidate lookup,
-      // then verifies every candidate in constant time against its salted scrypt hash.
+      // then verifies every candidate in constant time against its salted scrypt hash AND registered DOB.
       const baseSelect = {
         membershipCode: bvaMemberships.membershipCode,
         fullName: bvaMemberships.fullName,
@@ -919,7 +930,8 @@ export class PostgresMembershipStore implements MembershipRepository {
         residentialWardId: bvaMemberships.residentialWardId,
         residentialWardNumber: bvaMemberships.residentialWardNumber,
         primaryEnrollmentSource: bvaMemberships.primaryEnrollmentSource,
-        mobileNumberHash: bvaMemberships.mobileNumberHash
+        mobileNumberHash: bvaMemberships.mobileNumberHash,
+        dateOfBirth: bvaMemberships.dateOfBirth
       };
 
       const candidates = canUseEncryptedMobile
@@ -954,7 +966,10 @@ export class PostgresMembershipStore implements MembershipRepository {
       const matches: PublicMembershipCardRecord[] = [];
       for (const row of candidates) {
         if (row.qrStatus === 'revoked') continue;
-        if (await verifyMobileNumberHashAsync(cleanMobile, row.mobileNumberHash)) {
+        if (
+          row.dateOfBirth === cleanDob &&
+          (await verifyMobileNumberHashAsync(cleanMobile, row.mobileNumberHash))
+        ) {
           if (canUseEncryptedMobile && !row.mobileNumberEncrypted) {
             try {
               await db
@@ -975,7 +990,7 @@ export class PostgresMembershipStore implements MembershipRepository {
           ok: false,
           status: 404,
           code: 'NOT_FOUND',
-          message: 'No active saved membership card matches this mobile number.'
+          message: 'No active saved membership card matches this mobile number and date of birth.'
         };
       }
 

@@ -11,6 +11,13 @@ import {
   MembershipCardModel
 } from '../../utils/membershipRules';
 
+import {
+  BACK_CARD_LEADERS,
+  FRONT_CARD_LEADERS,
+  computeHeaderPortraitFrames,
+  type CardLeaderPortraitSpec
+} from '../../utils/cardPortraitCalibration';
+
 export interface MembershipCardPreviewProps {
   model: MembershipCardModel;
   activeSide: CardSide;
@@ -24,11 +31,7 @@ export interface MembershipCardPreviewProps {
 const EASE_CONTROLLED = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
 const LEADER_ASSETS = {
-  logo: '/bjp_logo.svg',
-  modiShah: '/images/leaders/modi_shah_cutout.png',
-  fadnavis: '/images/leaders/devendra_fadnavis.png',
-  rajanNaik: '/images/leaders/rajan_naik.png',
-  snehaDube: '/images/leaders/sneha_dube_pandit.png'
+  logo: '/bjp_logo.svg'
 } as const;
 
 export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
@@ -201,6 +204,71 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
     </>
   );
 
+  const renderLeaderPortraitStrip = (side: CardSide) => {
+    const leaders: readonly CardLeaderPortraitSpec[] =
+      side === 'front' ? FRONT_CARD_LEADERS : BACK_CARD_LEADERS;
+    const frames = computeHeaderPortraitFrames(side === 'front' ? 4 : 3);
+
+    return (
+      <div
+        aria-label={
+          side === 'front'
+            ? 'National and State BJP Leadership (4 Portraits)'
+            : 'Palghar and Vasai-Virar Regional Representatives (3 Portraits)'
+        }
+        data-testid={`card-${side}-leader-portraits`}
+        style={{
+          position: 'absolute',
+          inset: 0,
+          pointerEvents: 'none',
+          zIndex: 5
+        }}
+      >
+        {leaders.map((leader, idx) => {
+          const rect = frames[idx];
+          return (
+            <div
+              key={leader.id}
+              data-testid={`card-leader-frame-${leader.id}`}
+              style={{
+                position: 'absolute',
+                left: rect.x,
+                top: rect.y,
+                width: rect.width,
+                height: rect.height,
+                overflow: 'hidden',
+                display: 'flex',
+                alignItems: 'flex-end',
+                justifyContent: 'center'
+              }}
+            >
+              {leader.imageSrc && (
+                <img
+                  src={leader.imageSrc}
+                  alt={leader.nameEn}
+                  draggable={false}
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    objectFit: 'contain',
+                    objectPosition: `${Math.round(leader.focalX * 100)}% bottom`,
+                    transform: leader.zoom !== 1 ? `scale(${leader.zoom})` : undefined,
+                    transformOrigin: 'bottom center',
+                    display: 'block',
+                    maskImage:
+                      'linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,1) 82%, rgba(0,0,0,0) 100%)',
+                    WebkitMaskImage:
+                      'linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,1) 82%, rgba(0,0,0,0) 100%)'
+                  }}
+                />
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
   const renderHeader = (side: CardSide) => (
     <div
       style={{
@@ -209,7 +277,7 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
         left: 0,
         right: 0,
         height: 174,
-        background: 'linear-gradient(118deg, #B44300 0%, #FF6B00 54%, #F47216 100%)',
+        background: 'linear-gradient(118deg, #9E3E04 0%, #D46A18 48%, #F28B32 100%)',
         borderBottom: '3px solid #F4D391',
         overflow: 'hidden',
         zIndex: 3
@@ -228,31 +296,31 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
         }}
       >
         <path
-          d="M 0 0 L 660 0 Q 590 120 420 174 L 0 174 Z"
-          fill="rgba(180, 67, 0, 0.24)"
+          d="M 0 0 L 640 0 Q 570 120 400 174 L 0 174 Z"
+          fill="rgba(158, 62, 4, 0.28)"
         />
         <ellipse cx="890" cy="18" rx="280" ry="96" fill="rgba(244, 211, 145, 0.14)" />
       </svg>
 
-      {/* Left: Official BJP Vector SVG Logo + 3-line Vasai-Virar Header (zero truncation) */}
+      {/* Left: Official BJP Vector SVG Logo + 3-line Vasai-Virar Header */}
       <div
         style={{
           position: 'absolute',
-          left: 34,
-          top: 24,
-          bottom: 20,
-          width: 660,
+          left: 28,
+          top: 20,
+          bottom: 18,
+          width: 616,
           display: 'flex',
           alignItems: 'center',
-          gap: 18,
+          gap: 16,
           zIndex: 4
         }}
       >
         <div
           style={{
-            width: 96,
-            height: 96,
-            borderRadius: 20,
+            width: 88,
+            height: 88,
+            borderRadius: 18,
             backgroundColor: '#FFFFFF',
             border: '2.5px solid #F4D391',
             display: 'flex',
@@ -260,7 +328,7 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
             justifyContent: 'center',
             padding: 8,
             flexShrink: 0,
-            boxShadow: '0 6px 16px rgba(0,0,0,0.2)'
+            boxShadow: '0 6px 16px rgba(0,0,0,0.22)'
           }}
         >
           <img
@@ -278,11 +346,11 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
               color: '#FFFFFF',
               fontFamily: isDevCard
                 ? "'Mukta', 'Noto Sans Devanagari', sans-serif"
-                : "'Outfit', 'Inter', sans-serif",
-              fontSize: isDevCard ? 33 : 32,
+                : "'Manrope', 'Inter', sans-serif",
+              fontSize: isDevCard ? 30 : 28,
               fontWeight: 800,
               lineHeight: 1.12,
-              textShadow: '0 1px 2px rgba(0,0,0,0.22)'
+              textShadow: '0 1px 2px rgba(0,0,0,0.24)'
             }}
           >
             {model.labels.partyPrimary}
@@ -292,10 +360,10 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
               color: '#FFF8EB',
               fontFamily: isDevCard
                 ? "'Mukta', 'Noto Sans Devanagari', sans-serif"
-                : "'Outfit', 'Inter', sans-serif",
-              fontSize: 18,
+                : "'Manrope', 'Inter', sans-serif",
+              fontSize: 16.5,
               fontWeight: 600,
-              lineHeight: 1.25,
+              lineHeight: 1.24,
               marginTop: 3
             }}
           >
@@ -303,155 +371,58 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
           </div>
           <div
             style={{
-              display: 'inline-block',
-              marginTop: 6,
-              padding: '3px 11px',
-              borderRadius: 8,
-              backgroundColor: 'rgba(7, 90, 57, 0.9)',
-              border: '1px solid #F4D391',
-              color: '#F4D391',
-              fontFamily: isDevCard
-                ? "'Mukta', 'Noto Sans Devanagari', sans-serif"
-                : "'Outfit', 'Inter', sans-serif",
-              fontSize: 15,
-              fontWeight: 700,
-              lineHeight: 1.25
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              flexWrap: 'wrap',
+              marginTop: 7
             }}
           >
-            {model.labels.cardHeading}
+            <div
+              style={{
+                display: 'inline-block',
+                padding: '3px 10px',
+                borderRadius: 6,
+                backgroundColor: 'rgba(16, 56, 46, 0.94)',
+                border: '1px solid #F4D391',
+                color: '#F4D391',
+                fontFamily: isDevCard
+                  ? "'Mukta', 'Noto Sans Devanagari', sans-serif"
+                  : "'Manrope', 'Inter', sans-serif",
+                fontSize: 13.5,
+                fontWeight: 700,
+                lineHeight: 1.22
+              }}
+            >
+              {model.labels.cardHeading}
+            </div>
+            <div
+              data-testid={`card-${side}-status-stamp`}
+              style={{
+                display: 'inline-block',
+                padding: '3px 9px',
+                borderRadius: 6,
+                backgroundColor: model.isIssued ? '#174F3B' : '#171D1A',
+                border: model.isIssued
+                  ? '1px solid #9AE6B4'
+                  : '1px solid rgba(244, 211, 145, 0.85)',
+                color: model.isIssued ? '#FAF8F3' : '#F4D391',
+                fontFamily: "'Inter', sans-serif",
+                fontSize: 10.5,
+                fontWeight: 800,
+                letterSpacing: '0.08em',
+                textTransform: 'uppercase',
+                lineHeight: 1.25
+              }}
+            >
+              {model.isIssued ? 'ISSUED LOCAL CARD' : 'APPLICATION PREVIEW'}
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Top-Right Leadership Portraits */}
-      {side === 'front' ? (
-        <div
-          aria-label="National and State BJP Leadership"
-          style={{
-            position: 'absolute',
-            right: 22,
-            top: 8,
-            bottom: 0,
-            width: 342,
-            display: 'flex',
-            alignItems: 'flex-end',
-            justifyContent: 'flex-end',
-            pointerEvents: 'none',
-            zIndex: 4
-          }}
-        >
-          <img
-            src={LEADER_ASSETS.modiShah}
-            alt="PM Narendra Modi and Amit Shah"
-            draggable={false}
-            style={{
-              height: 158,
-              width: 222,
-              objectFit: 'contain',
-              objectPosition: 'bottom right',
-              marginRight: -24,
-              filter: 'drop-shadow(0 3px 6px rgba(0,0,0,0.24))'
-            }}
-          />
-          <img
-            src={LEADER_ASSETS.fadnavis}
-            alt="CM Devendra Fadnavis"
-            draggable={false}
-            style={{
-              height: 150,
-              width: 132,
-              objectFit: 'contain',
-              objectPosition: 'bottom center',
-              filter: 'drop-shadow(0 3px 6px rgba(0,0,0,0.24))'
-            }}
-          />
-        </div>
-      ) : (
-        <div
-          aria-label="Vasai-Virar Local MLAs"
-          style={{
-            position: 'absolute',
-            right: 24,
-            top: 10,
-            bottom: 4,
-            width: 348,
-            display: 'flex',
-            alignItems: 'flex-end',
-            justifyContent: 'flex-end',
-            gap: 10,
-            pointerEvents: 'none',
-            zIndex: 4
-          }}
-        >
-          {/* MLA Rajan Balkrishna Naik */}
-          <div style={{ width: 164, height: '100%', position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end' }}>
-            <img
-              src={LEADER_ASSETS.rajanNaik}
-              alt="MLA Rajan Balkrishna Naik"
-              draggable={false}
-              style={{
-                height: 132,
-                width: 126,
-                objectFit: 'contain',
-                objectPosition: 'bottom center',
-                filter: 'drop-shadow(0 2px 5px rgba(0,0,0,0.25))'
-              }}
-            />
-            <div
-              style={{
-                width: '100%',
-                textAlign: 'center',
-                backgroundColor: 'rgba(17,24,39,0.78)',
-                border: '1px solid #F4D391',
-                borderRadius: 6,
-                padding: '2px 5px',
-                color: '#FFFFFF',
-                fontFamily: "'Outfit', 'Inter', sans-serif",
-                fontSize: 10.5,
-                fontWeight: 700,
-                lineHeight: 1.2,
-                whiteSpace: 'nowrap'
-              }}
-            >
-              MLA Rajan Naik · Nalasopara
-            </div>
-          </div>
-
-          {/* MLA Adv. Sneha Dube Pandit */}
-          <div style={{ width: 174, height: '100%', position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end' }}>
-            <img
-              src={LEADER_ASSETS.snehaDube}
-              alt="MLA Adv. Sneha Dube Pandit"
-              draggable={false}
-              style={{
-                height: 132,
-                width: 126,
-                objectFit: 'contain',
-                objectPosition: 'bottom center',
-                filter: 'drop-shadow(0 2px 5px rgba(0,0,0,0.25))'
-              }}
-            />
-            <div
-              style={{
-                width: '100%',
-                textAlign: 'center',
-                backgroundColor: 'rgba(17,24,39,0.78)',
-                border: '1px solid #F4D391',
-                borderRadius: 6,
-                padding: '2px 5px',
-                color: '#FFFFFF',
-                fontFamily: "'Outfit', 'Inter', sans-serif",
-                fontSize: 10.5,
-                fontWeight: 700,
-                lineHeight: 1.2,
-                whiteSpace: 'nowrap'
-              }}
-            >
-              MLA Sneha Dube Pandit · Vasai
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Top-Right Identical-Frame Leadership Portraits (4 Front / 3 Centred Back) */}
+      {renderLeaderPortraitStrip(side)}
     </div>
   );
 
@@ -463,8 +434,8 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
         right: 0,
         bottom: 0,
         height: 98,
-        backgroundColor: '#075A39',
-        backgroundImage: 'linear-gradient(90deg, #075A39 0%, #0A6F46 50%, #075A39 100%)',
+        backgroundColor: '#10382E',
+        backgroundImage: 'linear-gradient(90deg, #10382E 0%, #174F3B 50%, #10382E 100%)',
         borderTop: '3.5px solid #F4D391',
         display: 'flex',
         flexDirection: 'column',

@@ -36,10 +36,21 @@ export interface PendingLocalLeaderRecord {
 }
 
 export const HERO_LEADERSHIP_ASSETS = {
+  homepageHeroTrio: '/images/artwork/homepage_hero_trio.png',
+  palghar3dMap: '/images/artwork/palghar_3d_map.png',
+  modiJi: '/images/leaders/modi_ji.png',
+  amitShah: '/images/leaders/amit_shah.png',
+  yogiAdityanath: '/images/leaders/yogi_adityanath.png',
+  nitinNabin: '/images/leaders/nitin_nabin.png',
   modiShahCutout: '/images/leaders/modi_shah_cutout.png',
   devendraFadnavis: '/images/leaders/devendra_fadnavis.png',
+  hemantSavara: '/images/leaders/hemant_savara.png',
   snehaDubePandit: '/images/leaders/sneha_dube_pandit.png',
-  rajanNaik: '/images/leaders/rajan_naik.png'
+  rajanNaik: '/images/leaders/rajan_naik.png',
+  pragyaPatil: '/images/leaders/pragnya_patil.png',
+  bharatsingRajput: '/images/leaders/bharat_rajput.png',
+  ashokShelke: '/images/leaders/ashok_shelke.png',
+  manojPatil: '/images/leaders/manoj_patil.png'
 } as const;
 
 export const NATIONAL_STATE_LEADERS: NationalStateLeaderRecord[] = [
@@ -57,7 +68,7 @@ export const NATIONAL_STATE_LEADERS: NationalStateLeaderRecord[] = [
       en: 'Prime Minister of India',
       hi: 'भारत के प्रधानमंत्री'
     },
-    portraitSrc: '/images/leaders/modi_shah_cutout.png',
+    portraitSrc: '/images/leaders/modi_ji.png',
     appointmentNote: {
       mr: 'निवडून आलेले संवैधानिक पद · १८ वी लोकसभा (जून २०२४ पासून तिसरा कार्यकाळ)',
       en: 'Elected Government Office · 18th Lok Sabha (Third term since June 2024)',
@@ -86,6 +97,7 @@ export const NATIONAL_STATE_LEADERS: NationalStateLeaderRecord[] = [
       en: 'BJP National President (Research Seed Record)',
       hi: 'भाजपा राष्ट्रीय अध्यक्ष (शोध अभिलेख)'
     },
+    portraitSrc: '/images/leaders/nitin_nabin.png',
     appointmentNote: {
       mr: 'पक्षीय संघटनात्मक पद · जानेवारी २०२६ मध्ये नियुक्तीची नोंद',
       en: 'Party Organisational Office · Reported appointment dated January 2026',
@@ -119,7 +131,7 @@ export const NATIONAL_STATE_LEADERS: NationalStateLeaderRecord[] = [
       en: 'Union Home Minister',
       hi: 'केंद्रीय गृह मंत्री'
     },
-    portraitSrc: '/images/leaders/modi_shah_cutout.png',
+    portraitSrc: '/images/leaders/amit_shah.png',
     appointmentNote: {
       mr: 'निवडून आलेले संवैधानिक पद · केंद्रीय गृह व सहकार मंत्रालय (गांधीनगर खासदार)',
       en: 'Elected Government Office · Union Minister of Home Affairs & Cooperation',
@@ -240,6 +252,7 @@ export const PRINCIPAL_LEADERS: LeaderDossier[] = [
       en: '22 — Palghar (Scheduled Tribe) Lok Sabha Constituency',
       hi: '22 — पालघर (अनुसूचित जनजाति) लोकसभा क्षेत्र'
     },
+    portraitSrc: '/images/leaders/hemant_savara.png',
     publicPhone: '+91 9819240221',
     officialLinks: [
       { label: 'Palghar District Representative Directory', url: 'https://palghar.gov.in/en/peoples-representative/' },
@@ -541,6 +554,7 @@ export const PRINCIPAL_LEADERS: LeaderDossier[] = [
       en: 'BJP Vasai-Virar Organisational District · VVCMC Seat 15A (Admin Ward D)',
       hi: 'भाजपा वसई–विरार संगठनात्मक जिला · VVCMC सीट 15A (प्रशासनिक वार्ड D)'
     },
+    portraitSrc: '/images/leaders/pragnya_patil.png',
     summary: {
       mr: '३१ मे २०२५ रोजी वसई–विरार भाजप जिल्हाध्यक्षपदी नियुक्ती जाहीर (या पदावरील पहिल्या महिला म्हणून वृत्तप्रसिद्ध). जानेवारी २०२६ च्या VVCMC निवडणुकीत जागा १५A (प्रशासकीय प्रभाग D) मधून नगरसेविका म्हणून निवडून आल्या.',
       en: 'Appointed BJP Vasai-Virar District President on 31 May 2025 (reported as the first woman appointed to this role). Subsequently elected as municipal corporator from seat 15A (Admin Ward D) in January 2026.',
@@ -607,6 +621,7 @@ export const PRINCIPAL_LEADERS: LeaderDossier[] = [
       en: 'BJP Palghar Organisational District (Separate from Vasai-Virar)',
       hi: 'भाजपा पालघर संगठनात्मक जिला (वसई–विरार से पृथक)'
     },
+    portraitSrc: '/images/leaders/bharat_rajput.png',
     summary: {
       mr: 'पालघर भाजप जिल्हाध्यक्ष (जुलै २०२३ मध्ये पूर्वीची नियुक्ती व मे २०२५ मध्ये पुढील नियुक्ती घोषणा). प्रसिद्ध वृत्तांनुसार डहाणूचे माजी नगराध्यक्ष.',
       en: 'BJP Palghar District President (earlier appointment July 2023; subsequent appointment announcement May 2025). Reported as former Municipal President of Dahanu.',
@@ -673,6 +688,7 @@ export const PRINCIPAL_LEADERS: LeaderDossier[] = [
       en: 'VVCMC Electoral Seat 22A · Administrative Ward D',
       hi: 'VVCMC चुनावी सीट 22A · प्रशासनिक वार्ड D'
     },
+    portraitSrc: '/images/leaders/ashok_shelke.png',
     summary: {
       mr: 'जानेवारी २०२६ च्या VVCMC महापालिका निवडणुकीत जागा २२A (प्रशासकीय प्रभाग D) मधून निवडून आलेले भाजप नगरसेवक आणि महापालिकेतील ४३ भाजप नगरसेवकांचे गटनेते (पुष्टीच्या अधीन).',
       en: 'Elected BJP municipal corporator from seat 22A (Admin Ward D) in January 2026 and announced in January 2026 as the BJP municipal group leader in VVCMC (subject to confirmation).',

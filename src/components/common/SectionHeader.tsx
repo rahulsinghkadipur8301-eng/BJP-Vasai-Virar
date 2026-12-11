@@ -53,8 +53,8 @@ export const SectionHeader: React.FC<SectionHeaderProps> = ({
     >
       {eyebrow && (
         <p
-          className={`text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.16em] font-display mb-2 ${
-            isDark ? 'text-[#F4D391]' : 'text-[#B44300]'
+          className={`text-[11px] font-bold uppercase tracking-[0.18em] mb-2 ${
+            isDark ? 'text-[#F4D391]' : 'text-[#B8570E]'
           }`}
         >
           {resolveHeaderCopy(eyebrow, currentLang)}
@@ -63,8 +63,8 @@ export const SectionHeader: React.FC<SectionHeaderProps> = ({
 
       <HeadingTag
         id={titleId}
-        className={`text-2xl sm:text-3xl lg:text-[2.15rem] font-extrabold tracking-tight leading-[1.2] font-marathi ${
-          isDark ? 'text-white' : 'text-[#1E293B]'
+        className={`font-heading text-2xl sm:text-3xl lg:text-[2.2rem] font-bold tracking-tight leading-[1.18] ${
+          isDark ? 'text-[#FAF8F3]' : 'text-[#171D1A]'
         }`}
       >
         {resolveHeaderCopy(title, currentLang)}
@@ -72,9 +72,9 @@ export const SectionHeader: React.FC<SectionHeaderProps> = ({
 
       {descriptionCopy && (
         <p
-          className={`mt-2.5 text-sm sm:text-[15.5px] leading-relaxed font-marathi ${
+          className={`mt-2.5 text-sm sm:text-base leading-relaxed ${
             isCenter ? 'mx-auto max-w-2xl' : 'max-w-2xl'
-          } ${isDark ? 'text-white/80' : 'text-[#64748B]'}`}
+          } ${isDark ? 'text-[#FAF8F3]/80' : 'text-[#4D5752]'}`}
         >
           {resolveHeaderCopy(descriptionCopy, currentLang)}
         </p>

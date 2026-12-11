@@ -111,13 +111,54 @@ export const DOSSIER_SOURCES: Record<string, SourceRecord> = {
     id: 'mmrda-portal',
     title: 'Mumbai Metropolitan Region Development Authority (MMRDA) — Surya Water Project',
     publisher: 'MMRDA, Government of Maharashtra',
-    url: 'https://mmrda.maharashtra.gov.in/',
+    url: 'https://mmrda.maharashtra.gov.in/en/node/3366',
     accessedDate: '2026-12-09',
     category: 'government-infrastructure',
     label: {
       mr: 'MMRDA अधिकृत प्रकल्प पोर्टल (सूर्य पाणी प्रकल्प)',
       en: 'MMRDA Official Portal (Surya Regional Water Supply)',
       hi: 'MMRDA आधिकारिक पोर्टल (सूर्य जल परियोजना)'
+    }
+  },
+  'fpj-naringi-flyover-2026': {
+    id: 'fpj-naringi-flyover-2026',
+    title: 'Virar Naringi Flyover Opens to Traffic (8 May 2026)',
+    publisher: 'Free Press Journal',
+    url: 'https://www.freepressjournal.in/mumbai/virars-naringi-flyover-opens-to-traffic-after-years-of-delay-ganesh-naik-calls-it-major-relief-for-commuters',
+    publicationDate: '2026-05-08',
+    accessedDate: '2026-12-09',
+    category: 'press-report',
+    label: {
+      mr: 'फ्री प्रेस जर्नल — नारिंगी उड्डाणपूल उद्घाटन वृत्त (८ मे २०२६)',
+      en: 'Free Press Journal — Naringi Flyover Opening Report (8 May 2026)',
+      hi: 'फ्री प्रेस जर्नल — नारिंगी फ्लाईओवर उद्घाटन रिपोर्ट (8 मई 2026)'
+    }
+  },
+  'fpj-mmrda-roads-2025': {
+    id: 'fpj-mmrda-roads-2025',
+    title: 'MMRDA Begins Inspection of Key Vasai–Virar Roads (December 2025)',
+    publisher: 'Free Press Journal',
+    url: 'https://www.freepressjournal.in/mumbai/mmrda-begins-inspection-of-key-roads-in-vasai-virar-to-boost-connectivity',
+    publicationDate: '2025-12',
+    accessedDate: '2026-12-09',
+    category: 'press-report',
+    label: {
+      mr: 'फ्री प्रेस जर्नल — MMRDA वसई–विरार रस्ते पाहणी वृत्त (डिसें २०२५)',
+      en: 'Free Press Journal — MMRDA Road Inspection Report (Dec 2025)',
+      hi: 'फ्री प्रेस जर्नल — MMRDA सड़क निरीक्षण रिपोर्ट (दिसंबर 2025)'
+    }
+  },
+  'fpj-achole-bkc-hub': {
+    id: 'fpj-achole-bkc-hub',
+    title: 'Achole–Diwanman Employment District Proposal Forwarded by MMRDA to State',
+    publisher: 'Free Press Journal',
+    url: 'https://www.freepressjournal.in/mumbai/vasai-virar-may-get-bkc-style-business-hub-in-achole-diwanman-mmrda-sends-proposal-to-state',
+    accessedDate: '2026-12-09',
+    category: 'press-report',
+    label: {
+      mr: 'फ्री प्रेस जर्नल — अचोळे–दिवाणमान रोजगार केंद्र प्रस्ताव वृत्त',
+      en: 'Free Press Journal — Achole–Diwanman Business Hub Proposal Report',
+      hi: 'फ्री प्रेस जर्नल — अचोले–दीवानमान रोजगार केंद्र प्रस्ताव रिपोर्ट'
     }
   },
   'mrvc-portal': {

@@ -11,16 +11,16 @@ interface HeroProps {
 }
 
 const HERO_BACKGROUND_VIDEOS = [
-  { id: 'hero-vid-1', src: '/videos/bjp_hero_bg_1.mp4' },
-  { id: 'hero-vid-2', src: '/videos/bjp_hero_bg_2.mp4' },
-  { id: 'hero-vid-3', src: '/videos/bjp_hero_bg_3.mp4' },
-  { id: 'hero-vid-4', src: '/videos/bjp_hero_bg_4.mp4' }
+  { id: 'hero-vid-1', src: '/videos/bjp_hero_bg_4.mp4' },
+  { id: 'hero-vid-2', src: '/videos/bjp_hero_bg_3.mp4' },
+  { id: 'hero-vid-3', src: '/videos/bjp_hero_bg_1.mp4' },
+  { id: 'hero-vid-4', src: '/videos/bjp_hero_bg_2.mp4' }
 ] as const;
 
 /**
  * Editorial Homepage Hero:
  * - Homepage Hero ONLY: Plays all 4 user-uploaded BJP regional videos in a muted autoplay background mosaic
- *   softened by a warm saffron-ivory glass scrim for crisp foreground readability.
+ *   (Slot 1: #4, Slot 2: #3, Slot 3: #1, Slot 4: #2) at 70% opacity softened by a light warm glass scrim.
  * - Desktop: 12-column balanced 3-zone stage (Sabka Saath | Center Trio Visual | Sabka Vikas)
  * - Mobile: Compact vertical flow fitting cleanly in ~1.2 scrolls
  * - CTAs scroll smoothly inline to Regional Elected Leadership, BJP Offices, and Digital Membership
@@ -58,7 +58,7 @@ export const Hero: React.FC<HeroProps> = ({
       aria-label={getLocalizedHeroText(HERO_COPY.headline, currentLang)}
       className="relative overflow-hidden border-b border-[#E6DFD3]/85"
     >
-      {/* Homepage-Only Full-Bleed 4-Video Muted Autoplay Background Mosaic */}
+      {/* Homepage-Only Full-Bleed 4-Video Muted Autoplay Background Mosaic (70% opacity) */}
       <div
         aria-hidden="true"
         data-testid="hero-bg-video-quad"
@@ -74,19 +74,19 @@ export const Hero: React.FC<HeroProps> = ({
               playsInline
               preload="auto"
               data-testid={vid.id}
-              className="w-full h-full object-cover scale-[1.03] saturate-[0.94] contrast-[0.98] opacity-65"
+              className="w-full h-full object-cover scale-[1.03] saturate-[0.98] contrast-[1.0] opacity-70"
             />
           </div>
         ))}
       </div>
 
-      {/* Warm Saffron-Ivory Architectural Glass Scrim over Video Mosaic */}
+      {/* Balanced Warm Saffron-Ivory Glass Scrim keeping 70% Videos Vivid & Foreground Crisp */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 z-[1]"
         style={{
           background:
-            'radial-gradient(ellipse 64% 58% at 50% 46%, rgba(255, 253, 248, 0.62) 0%, rgba(250, 247, 240, 0.70) 54%, rgba(245, 239, 229, 0.80) 100%), linear-gradient(180deg, rgba(255, 153, 51, 0.08) 0%, rgba(255, 253, 248, 0.12) 55%, rgba(18, 107, 69, 0.07) 100%)'
+            'radial-gradient(ellipse 64% 58% at 50% 46%, rgba(255, 253, 248, 0.44) 0%, rgba(250, 247, 240, 0.52) 54%, rgba(245, 239, 229, 0.62) 100%), linear-gradient(180deg, rgba(255, 153, 51, 0.06) 0%, rgba(255, 253, 248, 0.08) 55%, rgba(18, 107, 69, 0.06) 100%)'
         }}
       />
 

@@ -213,17 +213,21 @@ export const BjpRegionalBackdrop3D: React.FC<BjpRegionalBackdrop3DProps> = ({
       rootGroup.add(lotusGroup);
       setWebglReady(true);
 
+      const clockStart = performance.now();
+
       const drawOnce = () => {
         if (disposed || !renderer || !scene || !camera) return;
-        scrollCurrent += (scrollTarget - scrollCurrent) * (isSoftwareGl ? 0.55 : 0.16);
-        lotusGroup.rotation.z = scrollCurrent * 0.48 + pointerX * 0.12;
-        rootGroup.rotation.x = 0.14 + scrollCurrent * 0.16 + pointerY * 0.08;
-        rootGroup.rotation.y = -0.18 + pointerX * 0.16;
-        rootGroup.position.y = 0.25 - scrollCurrent * 1.15;
+        const elapsed = (performance.now() - clockStart) * 0.001;
+        scrollCurrent += (scrollTarget - scrollCurrent) * (isSoftwareGl ? 0.55 : 0.14);
+        const idleSpin = isSoftwareGl ? 0 : elapsed * 0.16;
+        const idleFloat = isSoftwareGl ? 0 : Math.sin(elapsed * 0.65) * 0.16;
+        lotusGroup.rotation.z = scrollCurrent * 0.48 + pointerX * 0.12 + idleSpin;
+        rootGroup.rotation.x = 0.14 + scrollCurrent * 0.16 + pointerY * 0.08 + Math.cos(elapsed * 0.45) * (isSoftwareGl ? 0 : 0.04);
+        rootGroup.rotation.y = -0.18 + pointerX * 0.16 + Math.sin(elapsed * 0.35) * (isSoftwareGl ? 0 : 0.08);
+        rootGroup.position.y = 0.25 - scrollCurrent * 1.15 + idleFloat;
         renderer.render(scene, camera);
 
-        const stillMoving = Math.abs(scrollTarget - scrollCurrent) > 0.0025;
-        if (stillMoving && !isSoftwareGl) {
+        if (!isSoftwareGl) {
           rafId = window.requestAnimationFrame(drawOnce);
         } else {
           needsRender = false;

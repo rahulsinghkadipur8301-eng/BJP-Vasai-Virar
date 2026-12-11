@@ -215,7 +215,7 @@ export const PRIMARY_REGIONAL_LEADERS: readonly RegionalLeaderCardData[] = [
       en: 'Elected in June 2024 from 22-Palghar (ST) with 6,01,244 votes (margin 1,83,306), serving Dahanu, Vikramgad, Palghar, Boisar, Nalasopara, and Vasai in Parliament.',
       hi: 'जून 2024 में 22-पालघर (अ.ज.) सीट से 6,01,244 मतों (अंतर 1,83,306) से निर्वाचित। डहाणू, विक्रमगढ़, पालघर, बोईसर, नालासोपारा एवं वसई का संसदीय प्रतिनिधित्व।'
     },
-    portraitSrc: '/images/leaders/hemant_savara.png',
+    portraitSrc: '/images/leaders/hemant_savara_portrait.png',
     portraitFrameClass: 'bg-gradient-to-b from-[#EFE3D2] via-[#E5D3BC] to-[#D8C1A2]',
     portraitClass: 'pt-5 px-2 contrast-[1.03] drop-shadow-[0_10px_18px_rgba(32,22,12,0.18)]',
     publicPhone: '+91 9819240221',

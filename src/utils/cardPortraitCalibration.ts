@@ -98,7 +98,7 @@ export const BACK_CARD_LEADERS: readonly CardLeaderPortraitSpec[] = [
     shortLabelEn: 'Dr. Hemant Savara',
     roleShortEn: 'MP · 22-Palghar',
     initials: 'HS',
-    imageSrc: '/images/leaders/hemant_savara.png',
+    imageSrc: '/images/leaders/hemant_savara_portrait.png',
     focalX: 0.5,
     focalY: 0.1,
     zoom: 1.06

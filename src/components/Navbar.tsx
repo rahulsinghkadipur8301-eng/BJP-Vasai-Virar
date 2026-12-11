@@ -96,7 +96,8 @@ const MORE_DROPDOWN_LINKS: NavItemSpec[] = [
 ];
 
 /**
- * Three frameless cutout national leadership portraits for the desktop top bar:
+ * Four frameless cutout national & Maharashtra leadership portraits for the desktop top bar:
+ * Narendra Modi, Amit Shah, Yogi Adityanath, and Devendra Fadnavis —
  * ZERO circular frames, ZERO borders, ZERO gap between portraits, strictly bottom-leveled
  * along a flat horizontal baseline, larger presence, no names beneath.
  */
@@ -105,19 +106,25 @@ const NAVBAR_NATIONAL_PORTRAITS = [
     id: 'modi',
     src: '/images/leaders/modi_ji.png',
     alt: 'Narendra Modi',
-    positionClass: 'object-bottom scale-[1.03] origin-bottom'
+    positionClass: 'object-bottom scale-[1.05] origin-bottom'
   },
   {
     id: 'shah',
     src: '/images/leaders/amit_shah.png',
     alt: 'Amit Shah',
-    positionClass: 'object-bottom scale-[1.22] origin-bottom'
+    positionClass: 'object-bottom scale-[1.36] origin-bottom'
   },
   {
     id: 'yogi',
     src: '/images/leaders/yogi_adityanath.png',
     alt: 'Yogi Adityanath',
-    positionClass: 'object-bottom scale-[1.12] origin-bottom'
+    positionClass: 'object-bottom scale-[1.24] origin-bottom'
+  },
+  {
+    id: 'fadnavis',
+    src: '/images/leaders/devendra_fadnavis.png',
+    alt: 'Devendra Fadnavis',
+    positionClass: 'object-bottom scale-[1.18] origin-bottom'
   }
 ] as const;
 
@@ -243,41 +250,82 @@ export const Navbar: React.FC<NavbarProps> = ({
         ref={navRef}
         data-testid="bva-navbar"
         data-active-section={effectiveActiveRoute}
-        className={`sticky top-0 z-40 w-full bjp-glass-header pt-safe transition-all duration-300 ${
+        className={`sticky top-0 z-40 w-full bjp-glass-header pt-safe relative overflow-visible transition-all duration-300 ${
           isScrolled
             ? 'shadow-[0_14px_34px_-18px_rgba(21,25,29,0.22)] border-b-[#DED6C8]'
-            : 'shadow-[0_4px_18px_-14px_rgba(21,25,29,0.1)]'
+            : 'shadow-[0_6px_22px_-14px_rgba(21,25,29,0.12)]'
         }`}
       >
-        {/* Subtle Saffron-Gold-Green Institutional Hairline */}
+        {/* Continuous Flowing Saffron–Gold–Emerald Top Energy Bar */}
         <div
-          className="h-[2.5px] w-full bg-gradient-to-r from-[#FF9933] via-[#E87722] to-[#126B45]"
+          className="h-[3.5px] w-full bjp-nav-flow-bar"
           aria-hidden="true"
         />
 
+        {/* Subtle Continuous Flowing Line Wave Animation across Top Navbar Backdrop */}
         <div
-          className={`bva-container max-sm:px-3 flex items-center justify-between gap-2 lg:gap-3 transition-all duration-300 ${
-            isScrolled ? 'min-h-[58px] lg:min-h-[68px] py-1.5' : 'min-h-[62px] lg:min-h-[76px] py-2'
+          aria-hidden="true"
+          data-testid="navbar-flow-animation"
+          className="pointer-events-none absolute inset-0 overflow-hidden z-0"
+        >
+          <svg
+            viewBox="0 0 1440 96"
+            preserveAspectRatio="none"
+            className="w-full h-full opacity-75"
+          >
+            <path
+              d="M-60 26 C 220 2, 480 64, 780 30 S 1220 10, 1520 38"
+              fill="none"
+              stroke="#FF9933"
+              strokeWidth="2.0"
+              strokeLinecap="round"
+              strokeOpacity="0.58"
+              className="bjp-flow-line-saffron"
+            />
+            <path
+              d="M-40 70 C 280 92, 560 28, 880 64 S 1260 90, 1500 52"
+              fill="none"
+              stroke="#126B45"
+              strokeWidth="1.75"
+              strokeLinecap="round"
+              strokeOpacity="0.48"
+              className="bjp-flow-line-emerald"
+            />
+            <path
+              d="M-80 48 C 320 24, 660 78, 1020 44 S 1340 22, 1540 50"
+              fill="none"
+              stroke="#C8A66E"
+              strokeWidth="1.45"
+              strokeLinecap="round"
+              strokeOpacity="0.58"
+              className="bjp-flow-line-gold"
+            />
+          </svg>
+        </div>
+
+        <div
+          className={`w-full max-w-[1440px] mx-auto px-3 sm:px-5 lg:px-6 relative z-10 flex items-center justify-between gap-2 lg:gap-3 transition-all duration-300 ${
+            isScrolled ? 'min-h-[68px] lg:min-h-[86px] py-1.5' : 'min-h-[72px] lg:min-h-[96px] py-2'
           }`}
         >
           {/* LEFT: Full-Color BJP Lotus Emblem + High-Contrast Regional Title */}
           <button
             type="button"
             onClick={handleBrandClick}
-            className="flex items-center gap-2 sm:gap-2.5 text-left group cursor-pointer min-w-0 flex-1 lg:flex-initial shrink"
+            className="flex items-center gap-2 sm:gap-2.5 text-left group cursor-pointer min-w-0 flex-1 lg:flex-initial lg:shrink-0"
             aria-label="BJP Vasai–Virar Palghar Home"
           >
             <BjpEmblem
               variant="navbar"
-              size={isScrolled ? 32 : 36}
+              size={isScrolled ? 38 : 44}
               priority={true}
               className="group-hover:scale-[1.06]"
             />
             <div className="flex flex-col justify-center min-w-0">
-              <span className="font-extrabold text-[#15191D] text-[13.5px] min-[390px]:text-[14.5px] sm:text-[16.5px] lg:text-[17.5px] tracking-tight leading-tight font-display group-hover:text-[#B8520A] transition-colors truncate">
+              <span className="font-extrabold text-[#15191D] text-[14px] min-[390px]:text-[15px] sm:text-[17px] lg:text-[18px] tracking-tight leading-tight font-display group-hover:text-[#B8520A] transition-colors truncate lg:whitespace-nowrap lg:overflow-visible">
                 {brandTitle}
               </span>
-              <span className="text-[10px] sm:text-[11px] font-semibold text-[#126B45] tracking-[0.02em] leading-tight truncate">
+              <span className="text-[10.5px] sm:text-[11.5px] font-semibold text-[#126B45] tracking-[0.02em] leading-tight truncate lg:whitespace-nowrap">
                 {brandSubtitle}
               </span>
             </div>
@@ -298,7 +346,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   data-active={active ? 'true' : 'false'}
                   onClick={() => handleLinkAction(item)}
                   aria-current={active ? 'page' : undefined}
-                  className={`px-2.5 xl:px-3 py-2 rounded-xl text-[13px] font-semibold transition-colors cursor-pointer whitespace-nowrap relative ${
+                  className={`px-2 xl:px-2.5 py-2 rounded-xl text-[13px] font-semibold transition-colors cursor-pointer whitespace-nowrap relative ${
                     active
                       ? 'text-[#15191D] bg-[#FFF4E8]/90'
                       : 'text-[#3B444B] hover:text-[#15191D] hover:bg-[#EBE4D8]/45'
@@ -386,17 +434,17 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           {/* RIGHT: Frameless No-Gap Bottom-Leveled 3-Leader Cutout Strip (Desktop XL+) + Language + Membership CTA + Mobile Menu */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 self-stretch">
-            {/* Desktop-only 3 larger frameless national leader cutout portraits: ZERO circles, ZERO borders, ZERO gap, strictly bottom-leveled */}
+            {/* Desktop-only 4 larger frameless national & state leader cutout portraits: ZERO circles, ZERO borders, ZERO gap, strictly bottom-leveled */}
             <div
               data-testid="navbar-leadership-portraits"
               className="hidden xl:flex items-end self-end gap-0 -mb-1.5 lg:-mb-2 shrink-0 select-none"
-              aria-label="National BJP Leadership"
+              aria-label="National and State BJP Leadership"
             >
               {NAVBAR_NATIONAL_PORTRAITS.map((leader) => (
                 <div
                   key={leader.id}
                   data-testid={`navbar-portrait-${leader.id}`}
-                  className="w-[50px] h-[62px] 2xl:w-[56px] 2xl:h-[68px] overflow-hidden shrink-0 relative flex items-end"
+                  className="w-[58px] h-[80px] 2xl:w-[66px] 2xl:h-[88px] overflow-hidden shrink-0 relative flex items-end"
                 >
                   <img
                     src={leader.src}
@@ -481,6 +529,12 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Continuous Subtle Flowing Bottom Hairline Accent */}
+        <div
+          aria-hidden="true"
+          className="h-[2px] w-full bjp-nav-flow-bar opacity-65"
+        />
       </header>
 
       {/* Full-Screen Frosted Glass Mobile Navigation Overlay */}

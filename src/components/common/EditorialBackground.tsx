@@ -46,7 +46,7 @@ export const EditorialBackground: React.FC<EditorialBackgroundProps> = ({
         }}
       />
 
-      {/* Layer 2: Persistent Palghar 3D District Map suspended continuously behind the frosted glass veil */}
+      {/* Layer 2: Persistent Palghar 3D District Map — 100% Visible & Crisp with Smooth Ambient Motion */}
       <motion.div
         style={animateParallax ? { y: mapTranslateY, scale: mapScale } : undefined}
         className="absolute inset-0 flex items-center justify-center will-change-transform"
@@ -54,39 +54,109 @@ export const EditorialBackground: React.FC<EditorialBackgroundProps> = ({
         <img
           src="/images/artwork/palghar_3d_map.png"
           alt=""
+          data-testid="backdrop-palghar-map"
           loading="eager"
           decoding="async"
-          className="w-[760px] sm:w-[920px] lg:w-[1120px] max-w-[130vw] h-auto object-contain opacity-[0.15] lg:opacity-[0.18] mix-blend-multiply saturate-[0.84] contrast-[0.96] blur-[2.2px]"
+          className="w-[820px] sm:w-[980px] lg:w-[1160px] max-w-[96vw] max-h-[90vh] h-auto object-contain opacity-100 saturate-[1.04] contrast-[1.02] bjp-map-ambient-float drop-shadow-[0_18px_36px_rgba(21,25,29,0.10)]"
         />
       </motion.div>
 
       {/* Layer 3: Sculpted 3D Lotus-Petal & Topographic Motion Backdrop (persists across all pages) */}
       <BjpRegionalBackdrop3D prefersReducedMotion={prefersReducedMotion} />
 
-      {/* Layer 4: Translucent Frosted-Glass Veil diffusing the map & 3D motion uniformly across scroll */}
-      <div
-        className="absolute inset-0"
-        style={{
-          background:
-            'linear-gradient(180deg, rgba(250, 249, 246, 0.44) 0%, rgba(255, 253, 248, 0.36) 36%, rgba(250, 249, 246, 0.42) 72%, rgba(244, 239, 230, 0.50) 100%)'
-        }}
-      />
-
-      {/* Layer 5: Subtle architectural topographic hairlines */}
+      {/* Layer 4: Continuous Animated Flow-Type Wave Lines sweeping smoothly across the entire background */}
       <svg
         viewBox="0 0 1440 900"
         preserveAspectRatio="xMidYMid slice"
-        className="absolute inset-0 w-full h-full opacity-[0.18]"
+        data-testid="backdrop-flow-lines"
+        className="absolute inset-0 w-full h-full bjp-flow-wave-layer"
       >
-        <g fill="none" stroke="#C8A66E" strokeWidth="0.7" strokeOpacity="0.5">
-          <path d="M-80 180 C 260 110, 520 260, 880 190 S 1280 95, 1520 175" />
-          <path d="M-60 360 C 310 295, 590 420, 960 340 S 1300 265, 1520 340" />
-          <path d="M-80 650 C 260 575, 580 705, 920 635 S 1260 550, 1520 635" />
+        <defs>
+          <linearGradient id="bjpFlowSaffronGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#FF9933" stopOpacity="0.18" />
+            <stop offset="50%" stopColor="#E87722" stopOpacity="0.72" />
+            <stop offset="100%" stopColor="#FF9933" stopOpacity="0.18" />
+          </linearGradient>
+          <linearGradient id="bjpFlowEmeraldGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#126B45" stopOpacity="0.15" />
+            <stop offset="50%" stopColor="#126B45" stopOpacity="0.58" />
+            <stop offset="100%" stopColor="#45B57D" stopOpacity="0.16" />
+          </linearGradient>
+          <linearGradient id="bjpFlowGoldGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#C8A66E" stopOpacity="0.18" />
+            <stop offset="50%" stopColor="#D69C45" stopOpacity="0.65" />
+            <stop offset="100%" stopColor="#C8A66E" stopOpacity="0.18" />
+          </linearGradient>
+        </defs>
+
+        {/* Continuous Base Guide Curves */}
+        <g fill="none" stroke="#C8A66E" strokeWidth="1" strokeOpacity="0.24">
+          <path d="M-100 175 C 240 95, 520 265, 880 185 S 1280 95, 1540 175" />
+          <path d="M-80 395 C 310 315, 600 475, 960 380 S 1310 285, 1540 375" />
+          <path d="M-100 660 C 260 570, 580 735, 930 645 S 1270 555, 1540 650" />
+          <path d="M-80 815 C 300 745, 620 875, 980 790 S 1300 725, 1540 805" />
         </g>
-        <g fill="none" stroke="#126B45" strokeWidth="0.6" strokeOpacity="0.16">
-          <circle cx="1180" cy="240" r="240" />
-          <circle cx="1180" cy="240" r="320" strokeDasharray="4 8" />
-          <circle cx="210" cy="740" r="200" />
+
+        {/* Animated Flowing Luminous Ribbon Strokes */}
+        <g fill="none" strokeLinecap="round">
+          <path
+            d="M-100 175 C 240 95, 520 265, 880 185 S 1280 95, 1540 175"
+            stroke="url(#bjpFlowSaffronGrad)"
+            strokeWidth="2.4"
+            className="bjp-flow-line-saffron"
+          />
+          <path
+            d="M-80 395 C 310 315, 600 475, 960 380 S 1310 285, 1540 375"
+            stroke="url(#bjpFlowEmeraldGrad)"
+            strokeWidth="2.1"
+            className="bjp-flow-line-emerald"
+          />
+          <path
+            d="M-100 660 C 260 570, 580 735, 930 645 S 1270 555, 1540 650"
+            stroke="url(#bjpFlowSaffronGrad)"
+            strokeWidth="2.2"
+            className="bjp-flow-line-saffron"
+          />
+          <path
+            d="M-80 815 C 300 745, 620 875, 980 790 S 1300 725, 1540 805"
+            stroke="url(#bjpFlowGoldGrad)"
+            strokeWidth="1.9"
+            className="bjp-flow-line-gold"
+          />
+          <path
+            d="M-90 525 C 290 455, 610 595, 960 510 S 1290 430, 1540 520"
+            stroke="url(#bjpFlowGoldGrad)"
+            strokeWidth="1.6"
+            className="bjp-flow-line-emerald"
+          />
+        </g>
+
+        {/* Subtle Flowing Concentric Regional Orbit Rings */}
+        <g fill="none" strokeWidth="1.15">
+          <circle
+            cx="1190"
+            cy="240"
+            r="230"
+            stroke="#FF9933"
+            strokeOpacity="0.28"
+            className="bjp-flow-line-gold"
+          />
+          <circle
+            cx="1190"
+            cy="240"
+            r="310"
+            stroke="#126B45"
+            strokeOpacity="0.24"
+            className="bjp-flow-line-emerald"
+          />
+          <circle
+            cx="210"
+            cy="730"
+            r="205"
+            stroke="#E87722"
+            strokeOpacity="0.24"
+            className="bjp-flow-line-saffron"
+          />
         </g>
       </svg>
     </div>

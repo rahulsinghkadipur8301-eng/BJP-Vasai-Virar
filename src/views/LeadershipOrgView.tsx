@@ -245,7 +245,11 @@ export const LeadershipOrgView: React.FC<LeadershipOrgViewProps> = ({
                 >
                   {activeLeader.portraitSrc && (
                     <img
-                      src={activeLeader.portraitSrc}
+                      src={
+                        activeLeader.id === 'hemant-savara'
+                          ? '/images/leaders/hemant_savara_portrait.png'
+                          : activeLeader.portraitSrc
+                      }
                       alt={t(activeLeader.name, currentLang)}
                       className={`w-full h-full object-contain object-bottom pt-4 px-2 ${
                         activeLeader.id === 'hemant-savara'

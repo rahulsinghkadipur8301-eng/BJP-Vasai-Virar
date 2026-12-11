@@ -161,6 +161,7 @@
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: #9E4706;
+  text-shadow: 0 1px 10px rgba(255, 253, 248, 0.96), 0 0 22px rgba(255, 253, 248, 0.9);
 }
 
 .bva-section-title {
@@ -171,6 +172,7 @@
   letter-spacing: -0.025em;
   color: #15191D;
   overflow-wrap: break-word;
+  text-shadow: 0 1px 14px rgba(255, 253, 248, 0.95), 0 0 28px rgba(255, 253, 248, 0.85);
 }
 
 .bva-hero-title {
@@ -185,12 +187,13 @@
 .bva-section-summary {
   font-family: var(--font-sans);
   font-size: clamp(0.9375rem, 1.35vw, 1.025rem);
-  font-weight: 400;
+  font-weight: 500;
   line-height: 1.65;
-  color: #4A544E;
+  color: #2B332E;
   max-width: 44rem;
   margin-left: auto;
   margin-right: auto;
+  text-shadow: 0 1px 12px rgba(255, 253, 248, 0.98), 0 0 24px rgba(255, 253, 248, 0.94);
 }
 
 .bjp-card-title {
@@ -544,6 +547,89 @@ html[lang="hi"] .bva-body-text {
 
 .bva-qr-scanline {
   animation: bva-qr-scan 2.1s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* Continuous Flow-Type Ribbon & Line Animations (Top Navbar + Site-Wide Background) */
+@keyframes bjp-flow-gradient {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 200% 50%;
+  }
+}
+
+@keyframes bjp-flow-dash {
+  0% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: -1200;
+  }
+}
+
+@keyframes bjp-flow-dash-reverse {
+  0% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: 1200;
+  }
+}
+
+@keyframes bjp-flow-wave-drift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(-18px, 10px, 0);
+  }
+}
+
+@keyframes bjp-map-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, -8px, 0) scale(1.018);
+  }
+}
+
+.bjp-nav-flow-bar {
+  background: linear-gradient(
+    90deg,
+    #FF9933 0%,
+    #FFD08A 20%,
+    #E87722 40%,
+    #126B45 62%,
+    #45B57D 80%,
+    #FF9933 100%
+  );
+  background-size: 200% 100%;
+  animation: bjp-flow-gradient 5.5s linear infinite;
+}
+
+.bjp-flow-line-saffron {
+  stroke-dasharray: 220 140;
+  animation: bjp-flow-dash 14s linear infinite;
+}
+
+.bjp-flow-line-emerald {
+  stroke-dasharray: 180 160;
+  animation: bjp-flow-dash-reverse 18s linear infinite;
+}
+
+.bjp-flow-line-gold {
+  stroke-dasharray: 140 120;
+  animation: bjp-flow-dash 11s linear infinite;
+}
+
+.bjp-flow-wave-layer {
+  animation: bjp-flow-wave-drift 12s ease-in-out infinite;
+}
+
+.bjp-map-ambient-float {
+  animation: bjp-map-float 16s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

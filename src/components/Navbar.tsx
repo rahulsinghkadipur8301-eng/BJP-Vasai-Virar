@@ -129,8 +129,8 @@ const NAVBAR_NATIONAL_PORTRAITS = [
 ] as const;
 
 const LANG_OPTIONS: ReadonlyArray<{ code: Lang; compact: string; full: string }> = [
-  { code: 'mr', compact: 'मर', full: 'मराठी' },
   { code: 'en', compact: 'EN', full: 'English' },
+  { code: 'mr', compact: 'मर', full: 'मराठी' },
   { code: 'hi', compact: 'हिं', full: 'हिंदी' }
 ];
 
@@ -184,6 +184,11 @@ export const Navbar: React.FC<NavbarProps> = ({
   const handleLinkAction = (item: NavItemSpec) => {
     setMoreOpen(false);
     setMobileMenuOpen(false);
+    const isMobileViewport = typeof window !== 'undefined' && window.innerWidth < 768;
+    if (isMobileViewport) {
+      onNavigate(item.route, item.subTab);
+      return;
+    }
     if (item.homeJump && onJumpHomeSection) {
       onJumpHomeSection(item.route);
     } else {
@@ -194,6 +199,11 @@ export const Navbar: React.FC<NavbarProps> = ({
   const handleBrandClick = () => {
     setMoreOpen(false);
     setMobileMenuOpen(false);
+    const isMobileViewport = typeof window !== 'undefined' && window.innerWidth < 768;
+    if (isMobileViewport) {
+      onNavigate('home');
+      return;
+    }
     if (onJumpHomeSection) {
       onJumpHomeSection('home');
     } else {
@@ -204,6 +214,11 @@ export const Navbar: React.FC<NavbarProps> = ({
   const handleOpenMembership = () => {
     setMoreOpen(false);
     setMobileMenuOpen(false);
+    const isMobileViewport = typeof window !== 'undefined' && window.innerWidth < 768;
+    if (isMobileViewport) {
+      onNavigate('membership');
+      return;
+    }
     if (onJumpHomeSection) {
       onJumpHomeSection('membership');
     } else {
@@ -218,7 +233,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   };
 
   const effectiveActiveRoute: RouteId = activeRoute === 'home' ? activeHomeSection : activeRoute;
-  const currentLangCompact = LANG_OPTIONS.find((o) => o.code === currentLang)?.compact || 'मर';
+  const currentLangCompact = LANG_OPTIONS.find((o) => o.code === currentLang)?.compact || 'EN';
   const isMoreRouteActive = MORE_DROPDOWN_LINKS.some((l) => l.route === activeRoute);
 
   const brandTitle =
@@ -234,6 +249,13 @@ export const Navbar: React.FC<NavbarProps> = ({
       : currentLang === 'hi'
       ? 'पालघर जिला · महाराष्ट्र'
       : 'Palghar · Maharashtra';
+
+  const mobileBrandSubtitle =
+    currentLang === 'mr'
+      ? 'पालघर जिल्हा'
+      : currentLang === 'hi'
+      ? 'पालघर जिला'
+      : 'Palghar District';
 
   const membershipLabel =
     currentLang === 'mr'
@@ -325,7 +347,10 @@ export const Navbar: React.FC<NavbarProps> = ({
               <span className="font-extrabold text-[#15191D] text-[14px] min-[390px]:text-[15px] sm:text-[17px] lg:text-[18px] tracking-tight leading-tight font-display group-hover:text-[#B8520A] transition-colors truncate lg:whitespace-nowrap lg:overflow-visible">
                 {brandTitle}
               </span>
-              <span className="text-[10.5px] sm:text-[11.5px] font-semibold text-[#126B45] tracking-[0.02em] leading-tight truncate lg:whitespace-nowrap">
+              <span className="sm:hidden text-[10.5px] font-semibold text-[#126B45] tracking-[0.01em] leading-tight whitespace-nowrap">
+                {mobileBrandSubtitle}
+              </span>
+              <span className="hidden sm:inline text-[11.5px] font-semibold text-[#126B45] tracking-[0.02em] leading-tight truncate lg:whitespace-nowrap">
                 {brandSubtitle}
               </span>
             </div>
@@ -457,13 +482,15 @@ export const Navbar: React.FC<NavbarProps> = ({
               ))}
             </div>
 
-            {/* Compact Mobile Language Toggle */}
+            {/* Compact Mobile Language Toggle (Visibly Highlighted Active State) */}
             <button
               type="button"
               onClick={cycleLanguage}
-              aria-label="Switch language"
+              aria-label={`Switch language (current: ${currentLangCompact})`}
+              aria-pressed="true"
+              data-active-lang={currentLang}
               data-testid="mobile-header-lang-toggle"
-              className="sm:hidden inline-flex items-center justify-center px-1.5 min-h-[36px] min-w-[34px] rounded-lg border border-[#DDD5C7] bg-[#FFFDF8] text-[11px] font-bold text-[#15191D] cursor-pointer shrink-0"
+              className="sm:hidden inline-flex items-center justify-center px-2 min-h-[34px] min-w-[36px] rounded-lg border border-[#126B45] bg-[#126B45] text-[#FFFDF8] text-[11px] font-extrabold tracking-wide shadow-xs cursor-pointer shrink-0"
             >
               {currentLangCompact}
             </button>

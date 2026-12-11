@@ -70,7 +70,7 @@ const DUPLICATE_MOBILE_RESPONSE: CreateMembershipResult = {
   status: 409,
   code: 'DUPLICATE_MOBILE_NUMBER',
   message:
-    'This mobile number is already registered with an active BVA membership card. Only one registration is allowed per mobile number. Please view your existing card under My Saved Card or My BVA Membership Card.',
+    'This mobile number is already registered with an active BJP Vasai-Virar membership card. Only one registration is allowed per mobile number. Please view your existing card under My Saved Card.',
   fieldErrors: {
     mobileNumber:
       'This mobile number is already registered. Only one membership is allowed per mobile number.'
@@ -125,9 +125,9 @@ export async function validatePublicReferralCode(
     return {
       valid: false,
       normalizedCode: normalized,
-      messageEn: 'Enter a valid BVA referral code (e.g. BVA-7K4M9, BVA-7K4M, or BVA-7K4).',
-      messageMr: 'कृपया वैध बविआ संदर्भ कोड प्रविष्ट करा (उदा. BVA-7K4M9, BVA-7K4M किंवा BVA-7K4).',
-      messageHi: 'कृपया मान्य बविआ संदर्भ कोड दर्ज करें (उदा. BVA-7K4M9, BVA-7K4M या BVA-7K4)।'
+      messageEn: 'Enter a valid BJP Vasai-Virar referral code (e.g. BJPVV-7K4M9).',
+      messageMr: 'कृपया वैध भाजप वसई-विरार संदर्भ कोड प्रविष्ट करा (उदा. BJPVV-7K4M9).',
+      messageHi: 'कृपया मान्य भाजपा वसई-विरार संदर्भ कोड दर्ज करें (उदा. BJPVV-7K4M9)।'
     };
   }
 

@@ -7,6 +7,7 @@ import {
   PhoneCall
 } from 'lucide-react';
 import { Hero } from '../components/Hero';
+import { MobileAppHomeView } from '../components/home/MobileAppHomeView';
 import { LeaderCard, PRIMARY_REGIONAL_LEADERS } from '../components/leadership/LeaderCard';
 import { OfficeDirectory } from '../components/offices/OfficeDirectory';
 import { ElectionResultsSection } from '../components/elections/ElectionResultsSection';
@@ -61,6 +62,11 @@ export const HomeView: React.FC<HomeViewProps> = ({ currentLang, onNavigate }) =
         onScrollToSection={scrollToSection}
       />
 
+      {/* NATIVE MOBILE APP HOME DASHBOARD (< 768px) */}
+      <MobileAppHomeView currentLang={currentLang} onNavigate={onNavigate} />
+
+      {/* DESKTOP & TABLET FULL EDITORIAL HOMEPAGE SECTIONS (md+) */}
+      <div className="hidden md:block">
       {/* ============================================================
           02 · REGIONAL ELECTED LEADERSHIP (Savara · Naik · Dubey-Pandit)
          ============================================================ */}
@@ -372,6 +378,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ currentLang, onNavigate }) =
           </div>
         </div>
       </section>
+      </div>
     </div>
   );
 };

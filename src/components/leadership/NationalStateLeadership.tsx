@@ -161,10 +161,10 @@ export const NationalStateLeadership: React.FC<NationalStateLeadershipProps> = (
             <motion.article
               key={leader.id}
               data-testid={`national-leader-card-${leader.id}`}
-              initial={prefersReduced ? false : { opacity: 0, y: 18 }}
+              initial={embeddedInPage || prefersReduced ? false : { opacity: 0, y: 18 }}
               whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.15 }}
-              transition={{ duration: 0.44, delay: idx * 0.06, ease: [0.22, 1, 0.36, 1] }}
+              viewport={{ once: true, amount: 0.04 }}
+              transition={{ duration: 0.35, delay: idx * 0.04, ease: [0.22, 1, 0.36, 1] }}
               className="group bjp-glass-card rounded-3xl overflow-hidden flex flex-col h-full hover:border-[#D7C7AE] hover:shadow-[0_22px_44px_-22px_rgba(21,25,29,0.16)] transition-all"
             >
               {/* Strictly Equal 4:5 Portrait Box */}
@@ -184,8 +184,7 @@ export const NationalStateLeadership: React.FC<NationalStateLeadershipProps> = (
                 <img
                   src={leader.portraitSrc}
                   alt={t(leader.name, currentLang)}
-                  loading="lazy"
-                  decoding="async"
+                  loading="eager"
                   className={`relative z-10 w-full h-full object-contain object-bottom transition-transform duration-500 ease-out group-hover:scale-[1.03] ${leader.portraitClass}`}
                 />
               </div>

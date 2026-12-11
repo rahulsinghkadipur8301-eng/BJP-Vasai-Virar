@@ -90,7 +90,7 @@ const ROUTE_TITLES: Record<RouteId, { mr: string; en: string; hi: string }> = {
   event: { mr: 'कार्यक्रम पोर्टल', en: 'Event Portal', hi: 'कार्यक्रम पोर्टल' }
 };
 
-const LANG_STORAGE_KEY = 'bjp_vvp_language_preference';
+const LANG_STORAGE_KEY = 'bjp_vvp_language_preference_v2';
 
 export default function App() {
   const prefersReduced = Boolean(useReducedMotion());
@@ -604,17 +604,20 @@ export default function App() {
         {navState.route !== 'home' && (
           <div
             data-testid="subpage-back-bar"
-            className="relative z-10 w-full bg-[#FAF8F3]/92 border-b border-[#E8E5DE]"
+            className="relative z-10 w-full bg-[#FFFDF8]/95 backdrop-blur-md border-b border-[#E6DFD3]"
           >
-            <div className="bva-container py-2.5 flex items-center justify-between gap-4">
+            <div className="bva-container py-2 sm:py-2.5 flex items-center justify-between gap-3">
               <button
                 type="button"
                 data-testid="subpage-back-button"
                 onClick={handleGoBack}
-                className="inline-flex items-center gap-2 px-4 py-2 min-h-[40px] rounded-xl bg-white hover:bg-[#FDF3E7] text-[#171D1A] border border-[#DCD6CB] hover:border-[#D46A18] text-xs font-bold tracking-wide transition-colors cursor-pointer group"
+                className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-1.5 sm:py-2 min-h-[38px] sm:min-h-[40px] rounded-xl bg-white hover:bg-[#FDF3E7] text-[#171D1A] border border-[#DCD6CB] hover:border-[#D46A18] text-xs font-bold tracking-wide transition-colors cursor-pointer group shrink-0"
               >
                 <ArrowLeft className="w-3.5 h-3.5 text-[#D46A18] group-hover:-translate-x-0.5 transition-transform" />
-                <span>
+                <span className="sm:hidden">
+                  {currentLang === 'mr' ? 'मागे' : currentLang === 'hi' ? 'वापस' : 'Back'}
+                </span>
+                <span className="hidden sm:inline">
                   {currentLang === 'mr'
                     ? `मागे जा · ${previousRouteLabel}`
                     : currentLang === 'hi'
@@ -623,14 +626,14 @@ export default function App() {
                 </span>
               </button>
 
-              <span className="text-xs font-semibold text-[#626B65] hidden sm:inline">
+              <span className="text-xs sm:text-sm font-bold text-[#126B45] truncate">
                 {ROUTE_TITLES[navState.route][currentLang]}
               </span>
             </div>
           </div>
         )}
 
-        <main ref={mainRef} data-route={navState.route} className="relative z-10 flex-1 w-full">
+        <main ref={mainRef} data-route={navState.route} className="relative z-10 flex-1 w-full pb-20 md:pb-0">
           <Suspense
             fallback={
               <div className="bva-container py-20 flex flex-col items-center justify-center gap-3 text-center">
@@ -658,10 +661,6 @@ export default function App() {
         <MobileBottomNav
           currentLang={currentLang}
           activeRoute={navState.route}
-          activeHomeSection={activeHomeSection}
-          onJumpHomeSection={handleJumpHomeSection}
-          onJumpMembership={() => handleJumpHomeSection('membership')}
-          onJumpWards={handleJumpToNagarsevakRoster}
           onNavigate={handleNavigate}
         />
 

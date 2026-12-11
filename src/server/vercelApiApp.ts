@@ -10,6 +10,7 @@ import {
   getSchemaCompatStatus
 } from '../db/ensureSchema.ts';
 import { createMembershipApiRouter, resolvePublicOrigin } from './membershipApiRouter.ts';
+import { EphemeralMembershipStore } from './ephemeralMembershipStore.ts';
 import { createOpsApiRouter } from './opsRouter.ts';
 import { createEventPortalRouter } from './eventPortalRouter.ts';
 import {
@@ -23,7 +24,8 @@ export type VercelApiRoutingMode = 'cloud_run_proxy' | 'direct_postgres';
  * Determines how the Vercel `/api/*` serverless entrypoint routes requests:
  * - If `CLOUD_RUN_API_URL` is configured, transparently forwards `/api/*` to Google Cloud Run.
  * - Otherwise (default for Vercel with its own separate Postgres/Neon database),
- *   serves the complete BVA Express API directly against Vercel's configured PostgreSQL database.
+ *   serves the complete Express API directly against Vercel's configured PostgreSQL database
+ *   (falling back cleanly to zero-native-dep ephemeral storage if Postgres is not yet attached).
  */
 export function resolveVercelApiMode(env: NodeJS.ProcessEnv = process.env): VercelApiRoutingMode {
   const cloudRunUrl = (env.CLOUD_RUN_API_URL || '').trim();
@@ -59,6 +61,12 @@ export function createVercelApiApp(options?: {
       void ensurePostgresSchemaReady().finally(() => next());
     });
 
+    const membershipApi = createMembershipApiRouter({
+      fallbackStoreFactory: () => new EphemeralMembershipStore(),
+      fallbackProviderLabel: 'vercel_ephemeral_fallback',
+      fallbackTransportLabel: 'serverless_tmp_file'
+    });
+
     app.get('/api/health', async (req, res) => {
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -76,23 +84,25 @@ export function createVercelApiApp(options?: {
           dbConnected = false;
         }
       }
-      const ok = summary.configured && dbConnected;
+      const usingPersistentDb = summary.configured && dbConnected;
+      const fallbackActive = !summary.configured;
+      const ok = usingPersistentDb || fallbackActive;
       return res.status(ok ? 200 : 503).json({
         ok,
-        service: 'bva-vercel-api',
+        service: 'bjp-vvp-vercel-api',
         runtime: 'vercel_serverless',
+        persistent: usingPersistentDb,
         database: {
           connected: dbConnected,
           configured: summary.configured,
-          schemaReady,
-          provider: summary.provider,
-          transport: summary.transport
+          schemaReady: usingPersistentDb ? schemaReady : false,
+          provider: usingPersistentDb ? summary.provider : 'vercel_ephemeral_fallback',
+          transport: usingPersistentDb ? summary.transport : 'serverless_tmp_file'
         },
         publicOriginConfigured: Boolean(resolvePublicOrigin(req))
       });
     });
 
-    const membershipApi = createMembershipApiRouter();
     app.use('/api/memberships', membershipApi.router);
     app.use('/api/ops', createOpsApiRouter());
     app.use('/api/event-portal', createEventPortalRouter());

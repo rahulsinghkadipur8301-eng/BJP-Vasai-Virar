@@ -46,7 +46,7 @@ export const EditorialBackground: React.FC<EditorialBackgroundProps> = ({
         }}
       />
 
-      {/* Layer 2: Persistent Palghar 3D District Map — 100% Visible & Crisp with Smooth Ambient Motion */}
+      {/* Layer 2: Persistent Palghar 3D District Map — 75% Visible with Smooth Ambient Motion */}
       <motion.div
         style={animateParallax ? { y: mapTranslateY, scale: mapScale } : undefined}
         className="absolute inset-0 flex items-center justify-center will-change-transform"
@@ -57,7 +57,7 @@ export const EditorialBackground: React.FC<EditorialBackgroundProps> = ({
           data-testid="backdrop-palghar-map"
           loading="eager"
           decoding="async"
-          className="w-[820px] sm:w-[980px] lg:w-[1160px] max-w-[96vw] max-h-[90vh] h-auto object-contain opacity-100 saturate-[1.04] contrast-[1.02] bjp-map-ambient-float drop-shadow-[0_18px_36px_rgba(21,25,29,0.10)]"
+          className="w-[820px] sm:w-[980px] lg:w-[1160px] max-w-[96vw] max-h-[90vh] h-auto object-contain opacity-75 saturate-[1.04] contrast-[1.02] bjp-map-ambient-float drop-shadow-[0_18px_36px_rgba(21,25,29,0.10)]"
         />
       </motion.div>
 

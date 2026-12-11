@@ -312,7 +312,7 @@ export class MembershipStore implements MembershipRepository {
             status: 409,
             code: 'DUPLICATE_MOBILE_NUMBER',
             message:
-              'This mobile number is already registered with an active BVA membership card. Only one registration is allowed per mobile number. Please view your existing card under My Saved Card or My BVA Membership Card.',
+              'This mobile number is already registered with an active BJP Vasai-Virar membership card. Only one registration is allowed per mobile number. Please view your existing card under My Saved Card.',
             fieldErrors: {
               mobileNumber:
                 'This mobile number is already registered. Only one membership is allowed per mobile number.'

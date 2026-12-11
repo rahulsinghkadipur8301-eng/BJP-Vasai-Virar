@@ -96,6 +96,7 @@ import {
   PinnedMembershipCard,
   clearPinnedMembershipCard,
   getOfflineSectionCopy,
+  readOfflineCachedCards,
   readPinnedMembershipCard,
   saveCardToOfflineCache,
   savePinnedMembershipCard
@@ -124,7 +125,7 @@ const INITIAL_DRAFT: MembershipDraftInput = {
   locality: '',
   pinCode: '',
   address: '',
-  cardLanguage: 'mr',
+  cardLanguage: 'en',
   photoDataUrl: '',
   consentVoluntary: false,
   consentPublicCard: false,
@@ -158,12 +159,22 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
   // Refs
   const sectionRootRef = useRef<HTMLElement | null>(null);
   const [sectionInViewport, setSectionInViewport] = useState(!embedded);
+  const [mobileShowFloatingCard, setMobileShowFloatingCard] = useState(false);
   const pinnedBoxRef = useRef<HTMLDivElement | null>(null);
   const lookupInputRef = useRef<HTMLInputElement | null>(null);
   const photoFileInputRef = useRef<HTMLInputElement | null>(null);
   const idempotencyKeyRef = useRef<string>(createClientIdempotencyKey());
   const lookupAbortRef = useRef<AbortController | null>(null);
   const suggestAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const onScroll = () => {
+      setMobileShowFloatingCard(window.scrollY > 240);
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   useEffect(() => {
     if (!embedded) {
@@ -633,8 +644,38 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
           const res = await fetchMembershipRecordByCode(parsed.normalized, controller.signal);
           if (controller.signal.aborted) return;
           if (!res.ok) {
+            if (res.status === 404 && typeof window !== 'undefined') {
+              const pinnedMatch = readPinnedMembershipCard(window.localStorage);
+              const cachedList = readOfflineCachedCards(window.localStorage);
+              const localFallback =
+                (pinnedMatch && pinnedMatch.membershipCode === parsed.normalized
+                  ? pinnedMatch
+                  : cachedList.find((c) => c.membershipCode === parsed.normalized)) || null;
+              if (localFallback) {
+                setLookupRecord(localFallback);
+                setLookupDisplayLang(localFallback.cardLanguage);
+                setLookupCardSide('front');
+                setLookupStatus('found');
+                showToast(
+                  tr(
+                    `Loaded ${localFallback.membershipCode} from this device's saved card cache.`,
+                    `${localFallback.membershipCode} या डिव्हाइसवरील जतन कार्डमधून उघडले.`,
+                    `${localFallback.membershipCode} इस डिवाइस के सहेजे गए कार्ड से लोड किया गया।`
+                  )
+                );
+                return;
+              }
+            }
             setLookupStatus(res.status === 404 ? 'not-found' : 'error');
-            setLookupError(res.message);
+            setLookupError(
+              res.status === 404
+                ? tr(
+                    'No card found for this number. Please double-check the code, or register again if it was issued on a temporary preview server.',
+                    'या क्रमांकासाठी कोणतेही ओळखपत्र आढळले नाही. कृपया क्रमांक तपासा किंवा तात्पुरत्या प्रिव्ह्यूमध्ये तयार केले असल्यास पुन्हा नोंदणी करा.',
+                    'इस नंबर के लिए कोई कार्ड नहीं मिला। कृपया कोड पुनः जांचें या अस्थायी प्रिव्यू में बना हो तो फिर से पंजीकरण करें।'
+                  )
+                : res.message
+            );
             return;
           }
           setLookupRecord(res.record);
@@ -669,7 +710,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
         }
       }
     },
-    [isOnline, lookupDob, offlineCopy.scanningTitle, tr]
+    [isOnline, lookupDob, offlineCopy.scanningTitle, showToast, tr]
   );
 
   // Auto-handle ?card=... or ?ref=... query params on initial load
@@ -773,11 +814,32 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
       setIssuedAccessToken(res.personalAccessToken);
       setIssuedDisplayLang(res.record.cardLanguage);
       setIssuedCardSide('front');
+
+      // Automatically cache public card face locally (never storing PII/tokens) so the member
+      // always retains instant offline access to their newly issued card on this device.
+      if (typeof window !== 'undefined') {
+        const inlinePhoto =
+          draft.photoDataUrl && draft.photoDataUrl.startsWith('data:image/')
+            ? draft.photoDataUrl
+            : null;
+        const cachedRecord = {
+          ...res.record,
+          photoDataUrl: inlinePhoto || res.record.photoDataUrl
+        };
+        saveCardToOfflineCache(window.localStorage, cachedRecord);
+        if (!pinnedCard) {
+          const savedPin = savePinnedMembershipCard(window.localStorage, res.record, {
+            inlinePhotoDataUrl: inlinePhoto
+          });
+          setPinnedCard(savedPin);
+        }
+      }
+
       showToast(
         tr(
-          `Membership card ${res.record.membershipCode} issued successfully!`,
-          `सदस्यत्व ओळखपत्र ${res.record.membershipCode} यशस्वीरित्या तयार झाले!`,
-          `सदस्यता कार्ड ${res.record.membershipCode} सफलतापूर्वक जारी हो गया!`
+          `Membership card ${res.record.membershipCode} issued and saved to this device!`,
+          `सदस्यत्व ओळखपत्र ${res.record.membershipCode} यशस्वीरित्या तयार व जतन झाले!`,
+          `सदस्यता कार्ड ${res.record.membershipCode} सफलतापूर्वक जारी और सहेजा गया!`
         )
       );
     } finally {
@@ -2993,20 +3055,24 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
         </div>
       )}
 
-      {/* Mobile Persistent "Show Live Card" Trigger (Scoped to section viewport, left-aligned away from Back-to-Top) */}
-      {activeTab === 'register' && !issuedRecord && isOnline && sectionInViewport && (
-        <div className="lg:hidden fixed bottom-[76px] left-3.5 z-40 pointer-events-none">
-          <button
-            type="button"
-            data-testid="mobile-show-live-card-btn"
-            onClick={() => setMobileCardSheetOpen(true)}
-            className="pointer-events-auto inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#174F3B] text-[#FAF8F3] border border-[#C7A36C]/70 shadow-[0_10px_28px_rgba(16,56,46,0.34)] text-xs font-bold tracking-wide cursor-pointer"
-          >
-            <IdCard className="w-4 h-4 text-[#F28B32]" />
-            <span>{tr('Show Live Card', 'थेट कार्ड पहा', 'लाइव कार्ड देखें')}</span>
-          </button>
-        </div>
-      )}
+      {/* Mobile Persistent "Show Live Card" Trigger (appears only once scrolled into the form so it never overlaps the tab switcher) */}
+      {activeTab === 'register' &&
+        !issuedRecord &&
+        isOnline &&
+        sectionInViewport &&
+        mobileShowFloatingCard && (
+          <div className="lg:hidden fixed bottom-[82px] left-3.5 z-40 pointer-events-none">
+            <button
+              type="button"
+              data-testid="mobile-show-live-card-btn"
+              onClick={() => setMobileCardSheetOpen(true)}
+              className="pointer-events-auto inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#174F3B] text-[#FAF8F3] border border-[#C7A36C]/70 shadow-[0_10px_28px_rgba(16,56,46,0.34)] text-xs font-bold tracking-wide cursor-pointer"
+            >
+              <IdCard className="w-4 h-4 text-[#F28B32]" />
+              <span>{tr('Show Live Card', 'थेट कार्ड पहा', 'लाइव कार्ड देखें')}</span>
+            </button>
+          </div>
+        )}
 
       {/* Mobile Portalled Accessible Live Card Preview Sheet (z-[70], preserves all form state & scroll) */}
       {mobileCardSheetOpen &&

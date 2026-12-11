@@ -87,6 +87,8 @@ function extractBearerToken(req: express.Request): string | undefined {
 export function createMembershipApiRouter(options?: {
   store?: MembershipRepository;
   fallbackStoreFactory?: () => MembershipRepository;
+  fallbackProviderLabel?: string;
+  fallbackTransportLabel?: string;
   publicOrigin?: string | null;
   createLimitPerWindow?: number;
   lookupLimitPerWindow?: number;
@@ -144,8 +146,13 @@ export function createMembershipApiRouter(options?: {
       available,
       backendConfigured: Boolean(store && !storeInitError),
       publicOriginConfigured: Boolean(publicOrigin),
-      databaseProvider: usingPostgres ? dbSummary.provider : 'sqlite_fallback',
-      databaseTransport: usingPostgres ? dbSummary.transport : 'local_file'
+      persistent: usingPostgres,
+      databaseProvider: usingPostgres
+        ? dbSummary.provider
+        : options?.fallbackProviderLabel || 'sqlite_fallback',
+      databaseTransport: usingPostgres
+        ? dbSummary.transport
+        : options?.fallbackTransportLabel || 'local_file'
     });
   });
 
@@ -256,7 +263,7 @@ export function createMembershipApiRouter(options?: {
 
   router.post(
     '/',
-    express.json({ limit: '1mb' }),
+    express.json({ limit: '2mb' }),
     optionalAuth,
     async (req: AuthRequest, res) => {
       const publicOrigin = getOrigin(req);
@@ -319,7 +326,7 @@ export function createMembershipApiRouter(options?: {
               body.cardLanguage === 'hi' ||
               body.cardLanguage === 'en'
                 ? body.cardLanguage
-                : 'mr',
+                : 'en',
             photoDataUrl: typeof body.photoDataUrl === 'string' ? body.photoDataUrl : '',
             consentVoluntary: body.consentVoluntary === true,
             consentPublicCard: body.consentPublicCard === true,

@@ -17,7 +17,7 @@ const PRIVATE_OR_LOOPBACK_HOST_PATTERNS: RegExp[] = [
   /^\[?fd/i
 ];
 
-const DEFAULT_ALLOWED_ORIGINS: string[] = [];
+const DEFAULT_ALLOWED_ORIGINS: string[] = ['https://bjpvasaivirar.vercel.app'];
 
 const HOP_BY_HOP_REQUEST_HEADERS = new Set([
   'host',
@@ -59,17 +59,28 @@ export function normalizeOrigin(raw: string | undefined | null): string | null {
   }
 }
 
+function normalizeHostOrOrigin(raw: string | undefined | null): string | null {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    return normalizeOrigin(trimmed);
+  }
+  return normalizeOrigin(`https://${trimmed}`);
+}
+
 export function parseAllowedOrigins(env: NodeJS.ProcessEnv = process.env): Set<string> {
   const origins = new Set<string>(DEFAULT_ALLOWED_ORIGINS);
 
   const candidates = [
     ...(env.ALLOWED_ORIGINS || '').split(','),
     env.PUBLIC_SITE_ORIGIN || '',
-    env.APP_URL || ''
+    env.APP_URL || '',
+    env.VERCEL_PROJECT_PRODUCTION_URL || '',
+    env.VERCEL_URL || ''
   ];
 
   for (const item of candidates) {
-    const normalized = normalizeOrigin(item);
+    const normalized = normalizeHostOrOrigin(item);
     if (normalized) {
       origins.add(normalized);
     }

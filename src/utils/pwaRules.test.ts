@@ -14,6 +14,7 @@ import {
   sanitizeCardForOfflineCache,
   saveCardToOfflineCache,
   savePinnedMembershipCard,
+  shouldEvictStalePinnedCard,
   validatePwaManifestSpec,
   type StorageLike
 } from './pwaRules';
@@ -256,3 +257,13 @@ test('resolvePinnedCardActionGate blocks Change offline, allows local Remove off
   assert.equal(onlineRemove.blockedReason, undefined);
 });
 
+test('shouldEvictStalePinnedCard evicts only on confirmed online 404/NOT_FOUND and preserves offline or transient failures', () => {
+  assert.equal(shouldEvictStalePinnedCard({ isOnline: true, status: 404, code: 'NOT_FOUND' }), true);
+  assert.equal(shouldEvictStalePinnedCard({ isOnline: true, status: 404 }), true);
+  assert.equal(shouldEvictStalePinnedCard({ isOnline: true, code: 'NOT_FOUND' }), true);
+  assert.equal(shouldEvictStalePinnedCard({ isOnline: false, status: 404, code: 'NOT_FOUND' }), false);
+  assert.equal(shouldEvictStalePinnedCard({ isOnline: true, status: 503, code: 'SERVICE_UNAVAILABLE' }), false);
+  assert.equal(shouldEvictStalePinnedCard({ isOnline: true, status: 429, code: 'RATE_LIMITED' }), false);
+  assert.equal(shouldEvictStalePinnedCard({ isOnline: true, status: 0, code: 'ABORTED' }), false);
+  assert.equal(shouldEvictStalePinnedCard({ isOnline: true, status: 200 }), false);
+});

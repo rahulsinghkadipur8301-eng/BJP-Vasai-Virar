@@ -365,6 +365,23 @@ export function resolvePinnedCardActionGate(
   };
 }
 
+/**
+ * Determines whether a locally pinned/cached membership card in browser storage
+ * should be automatically evicted after reconciling with the live server.
+ *
+ * - Only evicts when online AND the server definitively confirms HTTP 404 / NOT_FOUND
+ *   (e.g., card deleted or server database changed/reset).
+ * - Never evicts when offline, aborted, rate-limited (429), or on transient 5xx/network errors.
+ */
+export function shouldEvictStalePinnedCard(params: {
+  isOnline: boolean;
+  status?: number;
+  code?: string;
+}): boolean {
+  if (!params.isOnline) return false;
+  return params.status === 404 || params.code === 'NOT_FOUND';
+}
+
 export interface ManifestCheckInput {
   id?: string;
   name?: string;

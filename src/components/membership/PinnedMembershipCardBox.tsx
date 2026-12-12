@@ -302,6 +302,19 @@ export const PinnedMembershipCardBox: React.FC<PinnedMembershipCardBoxProps> = (
       });
 
       if (!res.ok) {
+        if (res.status === 404 || res.code === 'NOT_FOUND') {
+          // Card no longer exists in the live database — clear the stale local entry cleanly
+          const staleAction = pendingAction;
+          setPendingAction(null);
+          setVerifyMobileInput('');
+          setVerifyError('');
+          onClearPinnedCard();
+          setEditing(staleAction === 'change');
+          setNumberInput('');
+          setMatches([]);
+          setErrorMsg('');
+          return;
+        }
         if (res.status === 403 || res.code === 'VERIFICATION_FAILED') {
           setVerifyError(
             tr(

@@ -102,8 +102,10 @@ import {
   getOfflineSectionCopy,
   readOfflineCachedCards,
   readPinnedMembershipCard,
+  removeCardFromOfflineCache,
   saveCardToOfflineCache,
-  savePinnedMembershipCard
+  savePinnedMembershipCard,
+  shouldEvictStalePinnedCard
 } from '../../utils/pwaRules';
 import { MembershipCardPreview } from './MembershipCardPreview';
 import { PinnedMembershipCardBox } from './PinnedMembershipCardBox';
@@ -261,7 +263,11 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
 
   const handleClearPinnedCard = useCallback(() => {
     if (typeof window === 'undefined') return;
+    const currentCode = readPinnedMembershipCard(window.localStorage)?.membershipCode;
     clearPinnedMembershipCard(window.localStorage);
+    if (currentCode) {
+      removeCardFromOfflineCache(window.localStorage, currentCode);
+    }
     setPinnedCard(null);
     showToast(
       tr(
@@ -271,6 +277,53 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
       )
     );
   }, [showToast, tr]);
+
+  // Reconcile locally pinned card against the live database whenever online:
+  // - If the server definitively returns 404 NOT_FOUND, evict the stale ghost card cleanly.
+  // - If found, refresh local fields (e.g. updated blood group, ward, status) while keeping offline photo.
+  const reconciledPinnedCodeRef = useRef<string | null>(null);
+  useEffect(() => {
+    const code = pinnedCard?.membershipCode;
+    if (!isOnline || !code) return;
+    if (reconciledPinnedCodeRef.current === code) return;
+    reconciledPinnedCodeRef.current = code;
+
+    let finished = false;
+    const controller = new AbortController();
+    void fetchMembershipRecordByCode(code, controller.signal).then((res) => {
+      if (controller.signal.aborted) return;
+      finished = true;
+      if (!res.ok) {
+        if (shouldEvictStalePinnedCard({ isOnline, status: res.status, code: res.code })) {
+          clearPinnedMembershipCard(window.localStorage);
+          removeCardFromOfflineCache(window.localStorage, code);
+          setPinnedCard(null);
+        } else {
+          // Transient error — allow retry on next online cycle
+          reconciledPinnedCodeRef.current = null;
+        }
+        return;
+      }
+      if (res.record) {
+        const existingPhoto = pinnedCard.photoDataUrl.startsWith('data:')
+          ? pinnedCard.photoDataUrl
+          : null;
+        const refreshed = savePinnedMembershipCard(window.localStorage, res.record, {
+          pinnedAtIso: pinnedCard.pinnedAt,
+          inlinePhotoDataUrl: existingPhoto
+        });
+        saveCardToOfflineCache(window.localStorage, refreshed);
+        setPinnedCard(refreshed);
+      }
+    });
+
+    return () => {
+      controller.abort();
+      if (!finished && reconciledPinnedCodeRef.current === code) {
+        reconciledPinnedCodeRef.current = null;
+      }
+    };
+  }, [isOnline, pinnedCard?.membershipCode]);
 
   const handleCopyCode = useCallback(
     (code: string) => {

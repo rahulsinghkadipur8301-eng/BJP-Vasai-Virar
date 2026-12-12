@@ -38,6 +38,9 @@ interface OverviewResponse {
     databaseConnected: boolean;
     dbLatencyMs: number;
     publicOriginConfigured: boolean;
+    databaseProvider?: 'google_cloud_sql' | 'postgres_url' | 'embedded_pglite' | 'unconfigured';
+    databaseExternal?: boolean;
+    databasePersistent?: boolean;
   };
 }
 
@@ -85,7 +88,7 @@ export const OpsOverviewPanel: React.FC<OpsOverviewPanelProps> = ({ token, lang 
           </h2>
           <p className="text-xs text-slate-600 mt-0.5">
             {tr(
-              'Live Cloud SQL aggregates across issued memberships, enrollment attribution, and operational queues.',
+              'Live PostgreSQL aggregates across issued memberships, enrollment attribution, and operational queues.',
               'जारी सदस्यत्व नोंदी, संदर्भ विभागणी आणि सहाय्य कामांची थेट PostgreSQL आकडेवारी.'
             )}
           </p>
@@ -127,6 +130,30 @@ export const OpsOverviewPanel: React.FC<OpsOverviewPanelProps> = ({ token, lang 
 
       {data && (
         <>
+          {data.healthSnapshot.databasePersistent === false && (
+            <div
+              role="alert"
+              data-testid="ops-temp-db-warning"
+              className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3.5 text-xs text-amber-950 flex items-start gap-3"
+            >
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="font-extrabold">
+                  {tr(
+                    'Temporary Serverless Storage Active — External PostgreSQL Not Connected Yet',
+                    'तात्पुरता डेटाबेस सक्रिय — कायमस्वरूपी PostgreSQL डेटाबेस अजून जोडलेला नाही'
+                  )}
+                </p>
+                <p className="leading-relaxed text-amber-900">
+                  {tr(
+                    'This Vercel deployment is currently running on temporary embedded storage, which resets to 0 records across redeployments and cold starts. Add a managed PostgreSQL DATABASE_URL (Neon, Supabase, or Vercel Postgres) in Vercel Project Settings → Environment Variables and redeploy for permanent cloud storage.',
+                    'हे Vercel सर्व्हर सध्या तात्पुरत्या स्टोरेजवर चालू आहे, जे प्रत्येक री-डिप्लॉय किंवा कोल्ड स्टार्टनंतर रीसेट होते. कायमस्वरूपी डेटासाठी Vercel Environment Variables मध्ये Neon किंवा Supabase चा DATABASE_URL जोडून री-डिप्लॉय करा.'
+                  )}
+                </p>
+              </div>
+            </div>
+          )}
+
           {/* Primary Metric Grid — Clean Enterprise Surfaces (No Loud Colored Boxes) */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <div className="rounded-xl bg-white border border-slate-200 p-4 space-y-1">
@@ -282,9 +309,21 @@ export const OpsOverviewPanel: React.FC<OpsOverviewPanelProps> = ({ token, lang 
                 <li className="flex items-center justify-between gap-2 py-2 border-b border-slate-100">
                   <span className="inline-flex items-center gap-2 text-slate-700 font-medium">
                     <Database className="w-3.5 h-3.5 text-[#073997]" />
-                    Cloud SQL PostgreSQL
+                    {data.healthSnapshot.databaseProvider === 'google_cloud_sql'
+                      ? 'Google Cloud SQL'
+                      : data.healthSnapshot.databaseProvider === 'postgres_url'
+                      ? 'Cloud PostgreSQL'
+                      : data.healthSnapshot.databasePersistent === false
+                      ? 'Embedded PostgreSQL (Temp)'
+                      : 'Embedded PostgreSQL'}
                   </span>
-                  <span className="font-mono font-bold text-emerald-700">
+                  <span
+                    className={`font-mono font-bold ${
+                      data.healthSnapshot.databasePersistent === false
+                        ? 'text-amber-700'
+                        : 'text-emerald-700'
+                    }`}
+                  >
                     {data.healthSnapshot.dbLatencyMs} ms
                   </span>
                 </li>

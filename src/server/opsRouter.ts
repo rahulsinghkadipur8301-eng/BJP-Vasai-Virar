@@ -1,7 +1,7 @@
 import express from 'express';
 import QRCode from 'qrcode';
 import { and, count, desc, eq, gte, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
-import { db, getPostgresPoolStats, isPostgresConfigured } from '../db/index.ts';
+import { db, getDatabaseRuntimeSummary, getPostgresPoolStats, isPostgresConfigured } from '../db/index.ts';
 import {
   bvaDuplicateCases,
   bvaLocalities,
@@ -816,6 +816,8 @@ export function createOpsApiRouter() {
       });
 
       const publicOrigin = resolvePublicOrigin(req);
+      const dbSummary = getDatabaseRuntimeSummary();
+      const databasePersistent = dbSummary.external || !Boolean(process.env.VERCEL);
 
       return res.status(200).json({
         generatedAt: new Date().toISOString(),
@@ -840,7 +842,10 @@ export function createOpsApiRouter() {
         healthSnapshot: {
           databaseConnected: true,
           dbLatencyMs,
-          publicOriginConfigured: Boolean(publicOrigin)
+          publicOriginConfigured: Boolean(publicOrigin),
+          databaseProvider: dbSummary.provider,
+          databaseExternal: dbSummary.external,
+          databasePersistent
         }
       });
     } catch (err) {
@@ -3085,15 +3090,30 @@ export function createOpsApiRouter() {
           membershipRows: Number(memberCount[0]?.total ?? 0),
           photoRows: Number(photoCount[0]?.total ?? 0),
           auditRows: Number(auditCount[0]?.total ?? 0),
+          provider: getDatabaseRuntimeSummary().provider,
+          persistent: getDatabaseRuntimeSummary().external || !Boolean(process.env.VERCEL),
           pool: poolStats
         },
         runtime: runtimeStats,
         checks: [
           {
             id: 'postgres_connectivity',
-            label: 'Cloud SQL PostgreSQL Connectivity',
-            status: dbLatencyMs < 1500 ? 'healthy' : 'degraded',
-            detail: `Live SELECT responded in ${dbLatencyMs} ms (pool ${poolStats.totalCount}/${poolStats.configuredMax}, waiting: ${poolStats.waitingCount}).`
+            label:
+              getDatabaseRuntimeSummary().provider === 'google_cloud_sql'
+                ? 'Google Cloud SQL PostgreSQL Connectivity'
+                : getDatabaseRuntimeSummary().provider === 'postgres_url'
+                ? 'External Cloud PostgreSQL Connectivity'
+                : 'Embedded PostgreSQL (Temporary Storage)',
+            status:
+              !getDatabaseRuntimeSummary().external && Boolean(process.env.VERCEL)
+                ? 'warning'
+                : dbLatencyMs < 1500
+                ? 'healthy'
+                : 'degraded',
+            detail:
+              !getDatabaseRuntimeSummary().external && Boolean(process.env.VERCEL)
+                ? `Running on temporary Vercel serverless storage (${dbLatencyMs} ms). Records reset across cold starts/redeployments. Set DATABASE_URL (Neon/Supabase/Vercel Postgres) in Vercel Environment Variables for permanent storage.`
+                : `Live SELECT responded in ${dbLatencyMs} ms (pool ${poolStats.totalCount}/${poolStats.configuredMax}, waiting: ${poolStats.waitingCount}).`
           },
           {
             id: 'public_qr_origin',
@@ -3123,13 +3143,15 @@ export function createOpsApiRouter() {
             label: 'Member Portrait Storage Tier (500k+ Scale)',
             status: 'warning',
             detail:
-              'Portraits are currently stored as Base64 inside bva_member_photos. Offload binary portraits to a private Google Cloud Storage bucket before exceeding 50,000+ active records.'
+              'Portraits are currently stored as Base64 inside bva_member_photos. Offload binary portraits to a private object storage bucket before exceeding 50,000+ active records.'
           },
           {
             id: 'backup_and_recovery',
-            label: 'Automated Cloud SQL Backups & Point-in-Time Recovery',
-            status: 'info',
-            detail: 'Managed externally in Google Cloud SQL console; verify PITR retention and run restore drills directly in GCP.'
+            label: 'Automated PostgreSQL Backups & Point-in-Time Recovery',
+            status: getDatabaseRuntimeSummary().external ? 'info' : 'warning',
+            detail: getDatabaseRuntimeSummary().external
+              ? 'Managed externally in your PostgreSQL provider console; verify PITR retention and run periodic restore drills.'
+              : 'No external managed PostgreSQL database is connected yet. Connect Neon, Supabase, or Cloud SQL via DATABASE_URL for permanent storage and automated backups.'
           }
         ],
         errors24h

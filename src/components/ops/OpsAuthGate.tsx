@@ -166,7 +166,7 @@ export const OpsAuthGate: React.FC<OpsAuthGateProps> = ({
                 {tr('BJP Vasai Virar Palghar Operations Centre', 'भाजपा वसई विरार पालघर व्यवस्थापन केंद्र')}
               </p>
               <p className="text-[11px] text-amber-300 truncate">
-                {tr('Demonstration Staff Portal · Mandatory MFA', 'प्रात्यक्षिक कर्मचारी प्रवेश · अनिवार्य MFA')}
+                {tr('Staff Operations Portal · Mandatory MFA', 'अधिकृत कर्मचारी प्रवेश · अनिवार्य MFA')}
               </p>
             </div>
           </div>
@@ -196,13 +196,13 @@ export const OpsAuthGate: React.FC<OpsAuthGateProps> = ({
           <div className="px-6 py-5 bg-[#111827] text-white space-y-1 border-b-2 border-[#FF6B00]">
             <div className="inline-flex items-center gap-2 text-[#FF6B00] text-xs font-bold uppercase tracking-wider">
               <Lock className="w-3.5 h-3.5" />
-              <span>{tr('Non-Production Demo Access', 'प्रात्यक्षिक प्रवेश')}</span>
+              <span>{tr('Authorized Staff Access', 'अधिकृत कर्मचारी प्रवेश')}</span>
             </div>
             <h1 className="text-lg font-extrabold font-marathi">
               {pendingMfa
                 ? tr('Two-Factor Authenticator Verification', 'द्वि-स्तरीय MFA पडताळणी')
                 : needsOwnerClaim
-                ? tr('Initialize Demo Administrator Account', 'डेमो प्रशासक खाते सक्रिय करा')
+                ? tr('Initialize System Owner Account', 'प्रणाली प्रशासक खाते सक्रिय करा')
                 : tr('Staff Authentication', 'कर्मचारी लॉगिन')}
             </h1>
             <p className="text-xs text-slate-300 leading-relaxed">
@@ -213,12 +213,12 @@ export const OpsAuthGate: React.FC<OpsAuthGateProps> = ({
                   )
                 : needsOwnerClaim
                 ? tr(
-                    'Demonstration workspace setup: claim the administrator account and enroll TOTP MFA. Isolated synthetic database only.',
-                    'प्रात्यक्षिक सेटअप: प्रशासक खाते तयार करा आणि TOTP MFA जोडा. ही केवळ स्वतंत्र नमुना प्रणाली आहे.'
+                    'First-time setup: create the System Owner administrator account and enroll TOTP two-factor authentication.',
+                    'प्रथम सेटअप: मुख्य प्रशासक खाते तयार करा आणि TOTP द्वि-स्तरीय सुरक्षा (MFA) जोडा.'
                   )
                 : tr(
-                    'Sign in with your provisioned demonstration staff account. Every access and lookup is audit-logged.',
-                    'तुमच्या प्रात्यक्षिक कर्मचारी खात्याने साइन इन करा. प्रत्येक कृतीची नोंद ऑडिट लॉगमध्ये ठेवली जाते.'
+                    'Sign in with your authorized staff account. Every access and lookup is audit-logged.',
+                    'तुमच्या अधिकृत कर्मचारी खात्याने साइन इन करा. प्रत्येक कृतीची नोंद ऑडिट लॉगमध्ये ठेवली जाते.'
                   )}
             </p>
           </div>
@@ -353,7 +353,7 @@ export const OpsAuthGate: React.FC<OpsAuthGateProps> = ({
                     autoComplete="username"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="admin@bjp-vvp-demo.local"
+                    placeholder="admin@bjpvasaivirar.in"
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm text-[#15243A] focus:outline-none focus:ring-2 focus:ring-[#FF6B00]/30 focus:border-[#FF6B00]"
                   />
                 </div>
@@ -399,7 +399,7 @@ export const OpsAuthGate: React.FC<OpsAuthGateProps> = ({
                   {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <KeyRound className="w-4 h-4" />}
                   <span>
                     {needsOwnerClaim
-                      ? tr('Create Demo Admin & Configure MFA', 'डेमो प्रशासक तयार करा व MFA सेट करा')
+                      ? tr('Create System Owner & Configure MFA', 'प्रशासक खाते तयार करा व MFA सेट करा')
                       : tr('Continue to MFA Verification', 'MFA पडताळणीकडे पुढे जा')}
                   </span>
                 </button>

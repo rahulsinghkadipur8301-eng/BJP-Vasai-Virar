@@ -141,7 +141,7 @@ export function verifyTotpCode(
 export function buildTotpOtpauthUri(
   email: string,
   base32Secret: string,
-  issuer = 'BJP Vasai Virar Palghar Operations Centre (Demo)'
+  issuer = 'BJP Vasai Virar Palghar Operations Centre'
 ): string {
   const cleanEmail = email.trim().toLowerCase();
   const label = `${encodeURIComponent(issuer)}:${encodeURIComponent(cleanEmail)}`;

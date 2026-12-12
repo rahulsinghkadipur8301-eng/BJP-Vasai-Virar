@@ -239,13 +239,13 @@ export function buildEventReportArtifact(params: {
 
   const metadata: ExportMetadata = {
     exportId: params.exportId,
-    reportTitle: `BJP Vasai Virar Palghar Event Attendance Report (Demo) — ${params.event.title} (${params.event.eventId})`,
+    reportTitle: `BJP Vasai Virar Palghar Event Attendance Report — ${params.event.title} (${params.event.eventId})`,
     generatedAtIst: formatIstTimestamp(now),
     requestedBy: params.requestedBy,
     requestedRole: params.requestedRole,
     appliedFilters: `Event=${params.event.eventId} · Venue=${params.event.venue} · Status=${params.event.status}`,
     recordCount: stats.uniqueCheckedIn,
-    purpose: params.purpose || 'BJP Vasai Virar Palghar Event Attendance Report (Demo)',
+    purpose: params.purpose || 'BJP Vasai Virar Palghar Event Attendance Report',
     privacyNotice:
       'Attendance register includes minimal operational fields only (excludes mobile, DOB, address, gender, and mother tongue). Demographic counts appear strictly as suppressed aggregate statistics with zero-attendance mother-tongue categories omitted.'
   };

@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { db, isPostgresConfigured } from './index.ts';
+import { db, ensureDatabaseReady, isPostgresConfigured } from './index.ts';
 
 let schemaEnsured = false;
 let mobileEncryptedColumnAvailable = true;
@@ -30,7 +30,8 @@ const REQUIRED_MEMBERSHIP_COLUMNS = [
   'card_version',
   'card_status',
   'gender',
-  'mother_tongue'
+  'mother_tongue',
+  'blood_group'
 ] as const;
 
 /**
@@ -659,6 +660,10 @@ export async function ensurePostgresSchemaReady(): Promise<boolean> {
   schemaEnsureInFlight = (async () => {
     lastSchemaAttemptAt = Date.now();
     try {
+      const dbReady = await ensureDatabaseReady();
+      if (!dbReady) {
+        return false;
+      }
       const before = await inspectExistingSchema();
       mobileEncryptedColumnAvailable = before.hasMobileNumberEncrypted;
       if (before.allPresent) {

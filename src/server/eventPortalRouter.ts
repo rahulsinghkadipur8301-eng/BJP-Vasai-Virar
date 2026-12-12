@@ -228,7 +228,6 @@ export function createEventPortalRouter(): express.Router {
         authenticated: false,
         needsSetup: true,
         envManaged: false,
-        demoMode: true,
         dbReady: false
       });
     }
@@ -1079,7 +1078,7 @@ export function createEventPortalRouter(): express.Router {
           return persistIdempotentAndRespond('invalid', rawInput.slice(0, 60) || 'EMPTY', {
             outcome: 'invalid',
             statusLabel: 'Invalid Membership QR',
-            message: 'This QR code is not a valid BJP Vasai Virar Palghar Demo Reference ID.',
+            message: 'This QR code is not a valid BJP Vasai Virar Palghar Membership ID.',
             totalAttendance
           });
         }

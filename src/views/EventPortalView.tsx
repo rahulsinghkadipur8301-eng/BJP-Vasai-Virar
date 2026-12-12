@@ -75,7 +75,7 @@ export const EventPortalView: React.FC<EventPortalViewProps> = ({
   const parsed = useMemo(() => parseEventSubPath(subPath), [subPath]);
 
   useEffect(() => {
-    document.title = 'BJP Vasai Virar Palghar Event Information Portal (Demo)';
+    document.title = 'BJP Vasai Virar Palghar Event Information Portal';
   }, []);
 
   // Online / Offline detection
@@ -225,7 +225,7 @@ export const EventPortalView: React.FC<EventPortalViewProps> = ({
                 BJP Vasai Virar Palghar
               </p>
               <h1 className="text-sm font-extrabold tracking-tight text-white truncate">
-                Event Information Portal (Demo)
+                Event Information Portal
               </h1>
             </div>
           </button>
@@ -238,10 +238,6 @@ export const EventPortalView: React.FC<EventPortalViewProps> = ({
             <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Website</span>
           </button>
-        </div>
-
-        <div className="bg-amber-50 border-t border-amber-200 text-amber-950 px-4 py-1.5 text-[11px] font-bold text-center">
-          Demonstration Event Portal · Isolated non-production environment
         </div>
 
         {/* Network Offline Banner */}

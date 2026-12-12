@@ -220,19 +220,18 @@ export function createOpsApiRouter() {
     next();
   });
 
-  // Guard if PostgreSQL is not configured (allow /bootstrap-status to return clean demo status)
+  // Guard if database engine is unavailable
   router.use((req, res, next) => {
     if (!isPostgresConfigured()) {
       if (req.method === 'GET' && req.path === '/bootstrap-status') {
         return res.status(200).json({
           needsOwnerClaim: true,
-          demoMode: true,
           dbReady: false
         });
       }
       return res.status(503).json({
         code: 'DATABASE_UNAVAILABLE',
-        message: 'PostgreSQL database is required for the BJP Vasai Virar Palghar Operations Centre (Demo).'
+        message: 'Database service is temporarily unavailable for the BJP Vasai Virar Palghar Operations Centre.'
       });
     }
     return next();
@@ -332,12 +331,12 @@ export function createOpsApiRouter() {
       const result = await db.select({ total: count() }).from(bvaStaffAccounts);
       const totalStaff = Number(result[0]?.total ?? 0);
       return res.status(200).json({
-        needsOwnerClaim: totalStaff === 0
+        needsOwnerClaim: totalStaff === 0,
+        dbReady: true
       });
     } catch {
       return res.status(200).json({
         needsOwnerClaim: true,
-        demoMode: true,
         dbReady: false
       });
     }

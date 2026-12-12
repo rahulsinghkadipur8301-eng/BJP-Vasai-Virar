@@ -2,7 +2,9 @@ import express from 'express';
 import { sql } from 'drizzle-orm';
 import {
   db,
+  ensureDatabaseReady,
   getDatabaseRuntimeSummary,
+  isExternalPostgresConfigured,
   isPostgresConfigured
 } from '../db/index.ts';
 import {
@@ -23,9 +25,10 @@ export type VercelApiRoutingMode = 'cloud_run_proxy' | 'direct_postgres';
 /**
  * Determines how the Vercel `/api/*` serverless entrypoint routes requests:
  * - If `CLOUD_RUN_API_URL` is configured, transparently forwards `/api/*` to Google Cloud Run.
- * - Otherwise (default for Vercel with its own separate Postgres/Neon database),
- *   serves the complete Express API directly against Vercel's configured PostgreSQL database
- *   (falling back cleanly to zero-native-dep ephemeral storage if Postgres is not yet attached).
+ * - Otherwise (default for Vercel), serves the complete Express API directly against
+ *   the configured external PostgreSQL / Neon / Supabase database, or automatically boots
+ *   the built-in embedded PostgreSQL engine (PGlite) so Memberships, Operations Centre,
+ *   and Event Portal all work out of the box with zero 503 errors.
  */
 export function resolveVercelApiMode(env: NodeJS.ProcessEnv = process.env): VercelApiRoutingMode {
   const cloudRunUrl = (env.CLOUD_RUN_API_URL || '').trim();
@@ -75,6 +78,7 @@ export function createVercelApiApp(options?: {
       let schemaReady = getSchemaCompatStatus().ready;
       if (isPostgresConfigured()) {
         try {
+          await ensureDatabaseReady();
           await db.execute(sql`SELECT 1`);
           dbConnected = true;
           if (!schemaReady) {
@@ -84,20 +88,22 @@ export function createVercelApiApp(options?: {
           dbConnected = false;
         }
       }
-      const usingPersistentDb = summary.configured && dbConnected;
+      const externalPersistent = isExternalPostgresConfigured() && dbConnected;
+      const postgresActive = summary.configured && dbConnected;
       const fallbackActive = !summary.configured;
-      const ok = usingPersistentDb || fallbackActive;
+      const ok = postgresActive || fallbackActive;
       return res.status(ok ? 200 : 503).json({
         ok,
         service: 'bjp-vvp-vercel-api',
         runtime: 'vercel_serverless',
-        persistent: usingPersistentDb,
+        persistent: externalPersistent,
         database: {
           connected: dbConnected,
           configured: summary.configured,
-          schemaReady: usingPersistentDb ? schemaReady : false,
-          provider: usingPersistentDb ? summary.provider : 'vercel_ephemeral_fallback',
-          transport: usingPersistentDb ? summary.transport : 'serverless_tmp_file'
+          external: summary.external,
+          schemaReady: postgresActive ? schemaReady : false,
+          provider: postgresActive ? summary.provider : 'vercel_ephemeral_fallback',
+          transport: postgresActive ? summary.transport : 'serverless_tmp_file'
         },
         publicOriginConfigured: Boolean(resolvePublicOrigin(req))
       });

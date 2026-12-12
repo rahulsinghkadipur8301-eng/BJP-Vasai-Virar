@@ -92,7 +92,7 @@ export const EventPortalLogin: React.FC<EventPortalLoginProps> = ({
                 BJP Vasai Virar Palghar
               </p>
               <h1 className="text-sm font-extrabold tracking-tight text-white truncate">
-                Event Information Portal (Demo)
+                Event Information Portal
               </h1>
             </div>
           </div>
@@ -116,23 +116,23 @@ export const EventPortalLogin: React.FC<EventPortalLoginProps> = ({
               {needsSetup ? (
                 <>
                   <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Demo Coordinator Setup</span>
+                  <span>Organizer Account Setup</span>
                 </>
               ) : (
                 <>
                   <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Demonstration Event Access</span>
+                  <span>Authorized Event Access</span>
                 </>
               )}
             </div>
 
             <h2 className="text-2xl font-extrabold tracking-tight text-[#111827] font-display">
-              {needsSetup ? 'Create Demo Organizer Account' : 'Event Portal Login (Demo)'}
+              {needsSetup ? 'Create Organizer Account' : 'Event Portal Login'}
             </h2>
             <p className="text-sm text-[#475569] leading-relaxed">
               {needsSetup
-                ? 'Set up the demonstration organizer account for the BJP Vasai Virar Palghar Event Information Portal (isolated non-production database).'
-                : 'Sign in to evaluate event scheduling, demo QR attendance workflows, and summary reporting.'}
+                ? 'Set up the organizer account for the BJP Vasai Virar Palghar Event Information Portal.'
+                : 'Sign in to manage event scheduling, live QR attendance check-ins, and attendance reporting.'}
             </p>
           </div>
 
@@ -280,7 +280,7 @@ export const EventPortalLogin: React.FC<EventPortalLoginProps> = ({
                     ? 'Saving Account…'
                     : 'Signing In…'
                   : needsSetup
-                  ? 'Save Demo Organizer Account & Enter'
+                  ? 'Create Organizer Account & Enter'
                   : 'Log In'}
               </span>
             </button>
@@ -289,7 +289,7 @@ export const EventPortalLogin: React.FC<EventPortalLoginProps> = ({
           <div className="pt-2 border-t border-slate-200 flex items-center justify-between gap-2 text-xs text-slate-500">
             <span className="inline-flex items-center gap-1.5">
               <ShieldCheck className="w-4 h-4 text-[#138808] shrink-0" aria-hidden="true" />
-              <span>Isolated Demo Environment</span>
+              <span>Encrypted Organizer Session</span>
             </span>
             <button
               type="button"

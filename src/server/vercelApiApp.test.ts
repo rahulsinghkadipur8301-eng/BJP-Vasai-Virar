@@ -90,6 +90,37 @@ test('createVercelApiApp serves direct BVA API on Vercel without CLOUD_RUN_API_U
     assert.equal(wardsRes.status, 200);
     const wardsBody = (await wardsRes.json()) as { wards?: unknown[] };
     assert.ok(Array.isArray(wardsBody.wards) && wardsBody.wards.length > 0);
+
+    const sysHealthRes = await fetch(`http://127.0.0.1:${port}/api/health`);
+    assert.equal(sysHealthRes.status, 200);
+    const sysHealthBody = (await sysHealthRes.json()) as {
+      ok: boolean;
+      database: { connected: boolean; configured: boolean; schemaReady: boolean; provider: string };
+    };
+    assert.equal(sysHealthBody.ok, true);
+    assert.equal(sysHealthBody.database.connected, true);
+    assert.equal(sysHealthBody.database.configured, true);
+    assert.equal(sysHealthBody.database.schemaReady, true);
+
+    const opsBootstrapRes = await fetch(`http://127.0.0.1:${port}/api/ops/bootstrap-status`);
+    assert.equal(opsBootstrapRes.status, 200);
+    const opsBootstrapBody = (await opsBootstrapRes.json()) as {
+      needsOwnerClaim?: boolean;
+      dbReady?: boolean;
+      demoMode?: boolean;
+    };
+    assert.equal(opsBootstrapBody.dbReady, true);
+    assert.equal(opsBootstrapBody.demoMode, undefined);
+
+    const eventStatusRes = await fetch(`http://127.0.0.1:${port}/api/event-portal/auth/status`);
+    assert.equal(eventStatusRes.status, 200);
+    const eventStatusBody = (await eventStatusRes.json()) as {
+      authenticated?: boolean;
+      needsSetup?: boolean;
+      demoMode?: boolean;
+    };
+    assert.equal(eventStatusBody.authenticated, false);
+    assert.equal(eventStatusBody.demoMode, undefined);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }

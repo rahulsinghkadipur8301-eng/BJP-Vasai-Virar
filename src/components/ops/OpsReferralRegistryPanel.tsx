@@ -683,8 +683,8 @@ export const OpsReferralRegistryPanel: React.FC<{
               />
               <span>
                 {tr(
-                  'I confirm this named individual is configured for BJP Vasai Virar Palghar (Demo) reference tracking. This code is a demo reference identifier only, not an official membership card or login credential.',
-                  'या व्यक्तीची नोंद भाजप वसई विरार पालघर (डेमो) संदर्भ ट्रॅकिंगसाठी केली आहे याची मी खात्री देतो. हा केवळ डेमो संदर्भ कोड आहे, अधिकृत सदस्यत्व कार्ड किंवा लॉगिन पासवर्ड नाही.'
+                  'I confirm this named individual is authorized for BJP Vasai Virar Palghar referral tracking. This code is a referral identifier only, not an official membership card or login credential.',
+                  'या व्यक्तीची नोंद भाजपा वसई विरार पालघर संदर्भ ट्रॅकिंगसाठी अधिकृत केली आहे याची मी खात्री देतो. हा केवळ संदर्भ कोड आहे, अधिकृत सदस्यत्व कार्ड किंवा लॉगिन पासवर्ड नाही.'
                 )}
               </span>
             </label>

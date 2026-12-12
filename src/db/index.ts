@@ -1,15 +1,23 @@
-import { drizzle } from 'drizzle-orm/node-postgres';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { PGlite } from '@electric-sql/pglite';
+import { drizzle as drizzlePg, type NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { drizzle as drizzlePglite } from 'drizzle-orm/pglite';
 import { Pool } from 'pg';
 import * as schema from './schema.ts';
 
 declare global {
   var _postgresPool: Pool | undefined;
+  var _pgliteClient: PGlite | undefined;
+  var _pgliteInitFailed: boolean | undefined;
 }
 
 export interface DatabaseRuntimeSummary {
   configured: boolean;
-  provider: 'google_cloud_sql' | 'postgres_url' | 'unconfigured';
-  transport: 'unix_socket' | 'tcp' | 'none';
+  external: boolean;
+  provider: 'google_cloud_sql' | 'postgres_url' | 'embedded_pglite' | 'unconfigured';
+  transport: 'unix_socket' | 'tcp' | 'embedded' | 'none';
 }
 
 function resolveCloudSqlHost(): string | null {
@@ -53,6 +61,11 @@ export function resolveDatabaseUrlFromEnv(env: NodeJS.ProcessEnv = process.env):
     env.NEON_DATABASE_URL ||
     env.STORAGE_DATABASE_URL ||
     env.STORAGE_POSTGRES_URL ||
+    env.SUPABASE_DB_URL ||
+    env.SUPABASE_DATABASE_URL ||
+    env.SUPABASE_POSTGRES_URL ||
+    env.POSTGRESQL_URL ||
+    env.PG_CONNECTION_STRING ||
     ''
   ).trim();
   return url || null;
@@ -62,11 +75,56 @@ function getDatabaseUrl(): string | null {
   return resolveDatabaseUrlFromEnv(process.env);
 }
 
+export function isExternalPostgresConfigured(): boolean {
+  return hasCloudSqlConfig() || Boolean(getDatabaseUrl());
+}
+
+function resolveEmbeddedPgliteDataDir(): string {
+  const explicitDir = (process.env.PGLITE_DATA_DIR || '').trim();
+  if (explicitDir) return explicitDir;
+  if (process.env.VERCEL) {
+    return path.join(os.tmpdir(), 'bjp-vvp-pgdata');
+  }
+  return path.resolve(process.cwd(), 'data', 'pgdata');
+}
+
+function getOrCreatePgliteClient(): PGlite | null {
+  if (isExternalPostgresConfigured()) return null;
+  if (global._pgliteClient) return global._pgliteClient;
+  if (global._pgliteInitFailed) return null;
+
+  const dataDir = resolveEmbeddedPgliteDataDir();
+  try {
+    if (dataDir !== 'memory://') {
+      fs.mkdirSync(dataDir, { recursive: true });
+    }
+    global._pgliteClient = new PGlite(dataDir === 'memory://' ? undefined : dataDir);
+    return global._pgliteClient;
+  } catch (fsErr) {
+    console.warn(
+      '[db-pglite] Filesystem dataDir unavailable; falling back to in-memory embedded PostgreSQL:',
+      fsErr instanceof Error ? fsErr.message : String(fsErr)
+    );
+    try {
+      global._pgliteClient = new PGlite();
+      return global._pgliteClient;
+    } catch (memErr) {
+      global._pgliteInitFailed = true;
+      console.error(
+        '[db-pglite] Failed to initialize embedded PostgreSQL:',
+        memErr instanceof Error ? memErr.message : String(memErr)
+      );
+      return null;
+    }
+  }
+}
+
 export function getDatabaseRuntimeSummary(): DatabaseRuntimeSummary {
   if (hasCloudSqlConfig()) {
     const host = resolveCloudSqlHost() || '';
     return {
       configured: true,
+      external: true,
       provider: 'google_cloud_sql',
       transport: host.startsWith('/') ? 'unix_socket' : 'tcp'
     };
@@ -75,19 +133,45 @@ export function getDatabaseRuntimeSummary(): DatabaseRuntimeSummary {
   if (url) {
     return {
       configured: true,
+      external: true,
       provider: 'postgres_url',
       transport: 'tcp'
     };
   }
+  if (getOrCreatePgliteClient()) {
+    return {
+      configured: true,
+      external: false,
+      provider: 'embedded_pglite',
+      transport: 'embedded'
+    };
+  }
   return {
     configured: false,
+    external: false,
     provider: 'unconfigured',
     transport: 'none'
   };
 }
 
 export function isPostgresConfigured(): boolean {
-  return hasCloudSqlConfig() || Boolean(getDatabaseUrl());
+  return isExternalPostgresConfigured() || Boolean(getOrCreatePgliteClient());
+}
+
+export async function ensureDatabaseReady(): Promise<boolean> {
+  if (isExternalPostgresConfigured()) return true;
+  const pglite = getOrCreatePgliteClient();
+  if (!pglite) return false;
+  try {
+    await pglite.waitReady;
+    return true;
+  } catch (err) {
+    console.error(
+      '[db-pglite] waitReady failed:',
+      err instanceof Error ? err.message : String(err)
+    );
+    return false;
+  }
 }
 
 function parseBoundedInt(raw: string | undefined, fallback: number, min: number, max: number): number {
@@ -203,8 +287,18 @@ export const createPool = () => {
   return global._postgresPool;
 };
 
-const pool = createPool();
-export const db = drizzle(pool, { schema });
+function createDrizzleDb(): NodePgDatabase<typeof schema> {
+  if (isExternalPostgresConfigured()) {
+    return drizzlePg(createPool(), { schema });
+  }
+  const pglite = getOrCreatePgliteClient();
+  if (pglite) {
+    return drizzlePglite(pglite, { schema }) as unknown as NodePgDatabase<typeof schema>;
+  }
+  return drizzlePg(createPool(), { schema });
+}
+
+export const db: NodePgDatabase<typeof schema> = createDrizzleDb();
 
 export function getPostgresPoolStats() {
   const activePool = global._postgresPool;
@@ -212,7 +306,7 @@ export function getPostgresPoolStats() {
   return {
     configuredMax: parseBoundedInt(process.env.PG_POOL_MAX, defaultMax, 2, 50),
     statementTimeoutMs: parseBoundedInt(process.env.PG_STATEMENT_TIMEOUT_MS, 15000, 1000, 60000),
-    totalCount: activePool?.totalCount ?? 0,
+    totalCount: activePool?.totalCount ?? (global._pgliteClient ? 1 : 0),
     idleCount: activePool?.idleCount ?? 0,
     waitingCount: activePool?.waitingCount ?? 0
   };
@@ -222,5 +316,9 @@ export const closePostgresPool = async () => {
   if (global._postgresPool) {
     await global._postgresPool.end().catch(() => {});
     global._postgresPool = undefined;
+  }
+  if (global._pgliteClient) {
+    await global._pgliteClient.close().catch(() => {});
+    global._pgliteClient = undefined;
   }
 };

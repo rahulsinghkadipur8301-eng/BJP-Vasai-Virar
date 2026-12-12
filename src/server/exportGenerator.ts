@@ -270,11 +270,11 @@ export function generateXlsxExportBuffer(params: {
     ['Requested By', `${params.metadata.requestedBy} (${params.metadata.requestedRole})`],
     ['Applied Filters', params.metadata.appliedFilters],
     ['Record Count', String(params.metadata.recordCount)],
-    ['Administrative Purpose', params.metadata.purpose || 'BJP Vasai Virar Palghar Operations Centre (Demo)'],
+    ['Administrative Purpose', params.metadata.purpose || 'BJP Vasai Virar Palghar Operations Centre'],
     [
       'Privacy & Security Notice',
       params.metadata.privacyNotice ||
-        'BJP Vasai Virar Palghar Operations Centre (Demo) export. Handle according to applicable privacy safeguards.'
+        'BJP Vasai Virar Palghar Operations Centre export. Handle according to applicable privacy safeguards.'
     ]
   ];
 
@@ -418,7 +418,7 @@ export function generateSummaryPdfBuffer(params: {
   sections: Array<{ heading: string; rows: Array<[string, string, string?]> }>;
 }): Buffer {
   const lines: Array<{ text: string; size: number; bold?: boolean }> = [
-    { text: 'BJP VASAI VIRAR PALGHAR (DEMO) - OPERATIONS CENTRE REPORT', size: 13, bold: true },
+    { text: 'BJP VASAI VIRAR PALGHAR - OPERATIONS CENTRE REPORT', size: 13, bold: true },
     { text: params.metadata.reportTitle, size: 11, bold: true },
     { text: `Export ID: ${params.metadata.exportId} | Generated (IST): ${params.metadata.generatedAtIst}`, size: 9 },
     { text: `Requested By: ${params.metadata.requestedBy} (${params.metadata.requestedRole})`, size: 9 },
@@ -478,7 +478,7 @@ export function generateSummaryPdfBuffer(params: {
       ops.push(`(${toPdfAscii(line.text.slice(0, 96))}) Tj`);
       y -= line.size + 4;
     }
-    ops.push(`1 0 0 1 36 28 Tm /F1 8 Tf (Page ${idx + 1} of ${pages.length} - BJP Vasai Virar Palghar Operations Centre Demo) Tj`);
+    ops.push(`1 0 0 1 36 28 Tm /F1 8 Tf (Page ${idx + 1} of ${pages.length} - BJP Vasai Virar Palghar Operations Centre) Tj`);
     ops.push('ET');
     const stream = ops.join('\n');
 

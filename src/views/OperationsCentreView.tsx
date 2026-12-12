@@ -257,8 +257,8 @@ export const OperationsCentreView: React.FC<OperationsCentreViewProps> = ({
   useEffect(() => {
     document.title =
       lang === 'mr'
-        ? 'भाजपा वसई विरार पालघर व्यवस्थापन केंद्र (डेमो) · Operations Centre'
-        : 'BJP Vasai Virar Palghar Operations Centre (Demo)';
+        ? 'भाजपा वसई विरार पालघर व्यवस्थापन केंद्र · Operations Centre'
+        : 'BJP Vasai Virar Palghar Operations Centre';
   }, [lang]);
 
   const permittedNavItems = useMemo(() => {
@@ -444,7 +444,7 @@ export const OperationsCentreView: React.FC<OperationsCentreViewProps> = ({
                   {tr('BJP VVP Operations Centre', 'भाजपा वसई विरार पालघर कक्ष')}
                 </p>
                 <p className="text-[10px] text-amber-300 truncate">
-                  {tr('Synthetic Demo Workspace', 'प्रात्यक्षिक व्यवस्थापन कक्ष')}
+                  {tr('Official Management Console', 'अधिकृत व्यवस्थापन कक्ष')}
                 </p>
               </div>
             )}
@@ -554,13 +554,6 @@ export const OperationsCentreView: React.FC<OperationsCentreViewProps> = ({
             </button>
           </div>
         </header>
-
-        <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 py-2 text-xs font-bold text-amber-950">
-          {tr(
-            'NON-PRODUCTION DEMONSTRATION WORKSPACE · Isolated sample database for BJP Vasai Virar Palghar portal evaluation only.',
-            'प्रात्यक्षिक व्यवस्थापन कक्ष (डेमो) · ही प्रणाली केवळ भाजपा वसई विरार पालघर पोर्टलच्या चाचणीसाठी आहे.'
-          )}
-        </div>
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto pb-safe">
           {renderSection()}

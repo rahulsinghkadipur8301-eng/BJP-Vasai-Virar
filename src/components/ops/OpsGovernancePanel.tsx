@@ -1188,7 +1188,7 @@ export const OpsStaffAndAuditPanel: React.FC<{
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="staff@bjp-vvp-demo.local"
+              placeholder="staff@bjpvasaivirar.in"
               className="px-3 py-2 rounded-lg border border-slate-300 text-xs"
             />
             <select

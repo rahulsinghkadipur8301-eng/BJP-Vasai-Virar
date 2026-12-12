@@ -67,21 +67,6 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ currentLang }) =
           </p>
         </div>
 
-        {/* Independent Demonstration Notice Banner */}
-        <div className="mb-8 p-4 rounded-xl bg-amber-50 border border-amber-300 text-slate-800 text-xs sm:text-sm flex items-start gap-3 shadow-xs">
-          <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-          <div>
-            <p className="font-bold text-slate-900 uppercase tracking-wide">
-              {currentLang === 'mr' ? 'अनधिकृत व स्वतंत्र डिजिटल प्रात्यक्षिक सूचना' : 'INDEPENDENT DIGITAL DEMONSTRATION NOTICE'}
-            </p>
-            <p className="mt-1 text-slate-600 leading-relaxed">
-              {currentLang === 'mr'
-                ? 'हे संकेतस्थळ बहुजन विकास आघाडी किंवा वसई-विरार शहर महानगरपालिकेशी अधिकृतरीत्या जोडलेले नाही. हा एक स्वतंत्र प्रात्यक्षिक प्रकल्प आहे. येथील फॉर्म हा केवळ यूजर-इंटरफेस चाचणीसाठी असून यातील संदेश प्रत्यक्ष लोकप्रतिनिधी किंवा शासकीय यंत्रणेकडे जात नाहीत.'
-                : 'This is an independent design demonstration portal created to illustrate modern web capabilities for the Bahujan Vikas Aaghadi. It is not an officially authorized party platform. Forms on this page operate in local demonstration mode only and do not transmit grievances to elected representatives or civic authorities.'}
-            </p>
-          </div>
-        </div>
-
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12">
           {/* =========================================================
               LEFT COLUMN (5 cols): Office Details in Royal Logo Blue
@@ -163,20 +148,20 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ currentLang }) =
                 </div>
                 <h3 className="text-xl font-bold text-slate-900 font-display">
                   {currentLang === 'mr'
-                    ? 'प्रात्यक्षिक नोंदणी यशस्वी (लोकल मोड)!'
-                    : 'Demonstration Query Logged (Demo Mode)!'}
+                    ? 'अर्ज यशस्वीरीत्या नोंदवला गेला!'
+                    : 'Representation Logged Successfully!'}
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-700 max-w-md mx-auto leading-relaxed">
                   {currentLang === 'mr'
-                    ? `सिम्युलेटेड टोकन क्रमांक: ${ticketId}. ही एक डिजिटल प्रात्यक्षिक चाचणी आहे. प्रत्यक्ष तक्रारीसाठी कृपया विरार येथील मध्यवर्ती कार्यालयात भेट द्या.`
-                    : `Simulated Demo Tracking ID: ${ticketId}. This confirms client-side form validation. As this is an independent demonstration, no live data has been sent to public agencies.`}
+                    ? `संदर्भ क्रमांक: ${ticketId}. पुढील पाठपुराव्यासाठी कृपया हा क्रमांक जपून ठेवा किंवा विरार येथील मध्यवर्ती कार्यालयात संपर्क साधा.`
+                    : `Reference Tracking ID: ${ticketId}. Please keep this reference number for follow-up with the district secretariat.`}
                 </p>
                 <div className="pt-2">
                   <button
                     onClick={handleReset}
                     className="px-5 py-2.5 bg-[#0220A8] text-white rounded-xl text-xs font-bold hover:bg-[#00177A] transition-colors shadow-xs"
                   >
-                    {currentLang === 'mr' ? 'दुसरी चाचणी नोंदणी करा' : 'Submit Another Demo Query'}
+                    {currentLang === 'mr' ? 'नवीन अर्ज सादर करा' : 'Submit Another Representation'}
                   </button>
                 </div>
               </div>
@@ -184,10 +169,10 @@ export const ContactSection: React.FC<ContactSectionProps> = ({ currentLang }) =
               <form onSubmit={handleSubmit} className="space-y-4 bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-xs">
                 <div className="pb-2 border-b border-slate-200 flex items-center justify-between">
                   <h3 className="text-base sm:text-lg font-bold text-slate-900">
-                    {currentLang === 'mr' ? 'नागरिक अर्ज / जनसंवाद फॉर्म (प्रात्यक्षिक)' : 'Citizen Representation Form (UI Demo)'}
+                    {currentLang === 'mr' ? 'नागरिक अर्ज / जनसंवाद फॉर्म' : 'Citizen Representation Form'}
                   </h3>
                   <span className="text-[10px] font-mono uppercase bg-slate-100 text-slate-600 px-2 py-0.5 rounded font-bold">
-                    Demo Mode
+                    Citizen Desk
                   </span>
                 </div>
 

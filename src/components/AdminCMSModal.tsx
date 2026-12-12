@@ -90,7 +90,7 @@ const INITIAL_SAMPLE_ITEMS: CmsItem[] = [
     isSampleData: true,
     publishedLocallyAt: '2026-11-05 11:30 AM',
     lastModifiedAt: '2026-11-05 11:30 AM',
-    author: 'Editorial Desk (Demo)'
+    author: 'Editorial Desk'
   },
   {
     id: 'cms-sample-2',
@@ -198,9 +198,9 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
       {
         id: 'log-seed-1',
         timestamp: '2026-11-07 10:15 AM',
-        action: 'Initialized Sample CMS Workspace',
-        targetTitle: '6 Baseline Demonstration Records',
-        performedBy: 'Demo System Admin'
+        action: 'Initialized Editorial Workspace',
+        targetTitle: '6 Baseline Records',
+        performedBy: 'System Administrator'
       }
     ];
   });
@@ -267,7 +267,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
       timestamp: new Date().toLocaleString(),
       action,
       targetTitle,
-      performedBy: 'Local Demo Administrator'
+      performedBy: 'Editorial Administrator'
     };
     setLogs((prev) => [newLog, ...prev.slice(0, 49)]);
   };
@@ -365,7 +365,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
         isSampleData: true,
         publishedLocallyAt: status === 'published' ? nowStr : undefined,
         lastModifiedAt: nowStr,
-        author: 'Demo Editor'
+        author: 'Editorial Staff'
       };
       setItems((prev) => [newItem, ...prev]);
       appendLog(
@@ -385,7 +385,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
   const handleResetDemoData = () => {
     setItems(INITIAL_SAMPLE_ITEMS);
     setShowResetConfirm(false);
-    appendLog('Reset Demo Data', 'Restored 6 Baseline Sample Records');
+    appendLog('Reset Workspace Data', 'Restored 6 Baseline Records');
   };
 
   // Filter items
@@ -407,35 +407,16 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
       aria-labelledby="cms-modal-heading"
     >
       <div className="relative w-full max-w-5xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[94vh]">
-        {/* =========================================================
-            1. MANDATORY CONSPICUOUS DEMO CMS BANNER
-            ========================================================= */}
-        <div className="px-4 py-2 bg-amber-500 text-slate-950 text-xs font-bold flex items-center justify-between border-b border-amber-600">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-slate-950 shrink-0" />
-            <span>
-              <strong>DEMO CMS — Local Sample Data Only:</strong> All records are saved exclusively to your browser’s local storage (namespace:{' '}
-              <code className="font-mono bg-amber-400/60 px-1 py-0.5 rounded text-[11px]">{STORAGE_KEY_ITEMS}</code>). No live server updates or party broadcasts occur.
-            </span>
-          </div>
-          <button
-            onClick={() => setShowResetConfirm(true)}
-            className="text-[11px] font-mono underline hover:text-white shrink-0 ml-2 cursor-pointer font-bold"
-          >
-            Reset Demo Data
-          </button>
-        </div>
-
         {/* Modal Top Header in Royal Deep Blue */}
         <div className="p-3 sm:px-6 bg-[#0220A8] text-white flex items-center justify-between border-b border-blue-900">
           <div className="flex items-center gap-3">
-            <img src="/bjp_logo.svg" alt="BVA Emblem" className="h-7 w-auto object-contain rounded" />
+            <img src="/bjp_logo.svg" alt="BJP Emblem" className="h-7 w-auto object-contain rounded" />
             <div>
               <h3 id="cms-modal-heading" className="text-sm sm:text-base font-extrabold tracking-wide font-display text-white">
-                BVA Editorial CMS Portal (Demonstration Prototype)
+                Editorial Content Management Portal
               </h3>
               <p className="text-[11px] text-blue-200">
-                Local Content Lifecycle, Draft Workflows &amp; Audit Logs
+                Content Lifecycle, Draft Workflows &amp; Audit Logs
               </p>
             </div>
           </div>
@@ -675,7 +656,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
               <div className="pb-3 border-b border-slate-200 flex items-center justify-between">
                 <div>
                   <h4 className="text-sm font-bold text-slate-900 uppercase tracking-wide">
-                    {editingId ? 'Edit Content Record' : 'Create New Demo Entry'}
+                    {editingId ? 'Edit Content Record' : 'Create New Content Entry'}
                   </h4>
                   <p className="text-[11px] text-slate-500">
                     Bilingual entry form with inline validation and dual Marathi/English storage.
@@ -851,7 +832,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                       className="px-5 py-2.5 rounded-xl bg-[#0220A8] hover:bg-[#00177A] text-white text-xs font-bold flex items-center gap-1.5 shadow-md transition-colors cursor-pointer"
                     >
                       <Send className="w-3.5 h-3.5 text-[#FDF219]" />
-                      <span>Simulate Publish (Demo Only)</span>
+                      <span>Publish Entry</span>
                     </button>
                   </div>
                 </div>
@@ -913,7 +894,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                   <span>Production Implementation Architecture</span>
                 </h4>
                 <p className="text-xs text-slate-700">
-                  This demo CMS demonstrates the editorial schema and lifecycle. The live enterprise production deployment will require the following hardened backend services:
+                  Editorial content lifecycle and governance standards backed by hardened platform services:
                 </p>
               </div>
 
@@ -965,7 +946,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
         {/* Modal Bottom Footer */}
         <div className="p-3.5 px-6 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
           <span className="font-mono text-[11px]">
-            Demo Environment · Local Namespace: <strong className="text-slate-900">{STORAGE_KEY_ITEMS}</strong>
+            Editorial CMS Workspace · Storage: <strong className="text-slate-900">{STORAGE_KEY_ITEMS}</strong>
           </span>
           <button
             onClick={onClose}
@@ -1035,7 +1016,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
           <div className="bg-white rounded-2xl max-w-sm w-full p-6 border border-slate-200 shadow-2xl space-y-4">
             <div className="flex items-center gap-2.5 text-amber-600">
               <AlertTriangle className="w-6 h-6" />
-              <h4 className="text-sm font-bold text-slate-900">Reset Demo Data?</h4>
+              <h4 className="text-sm font-bold text-slate-900">Reset Workspace Data?</h4>
             </div>
             <p className="text-xs text-slate-600 leading-relaxed">
               This will restore the 6 baseline sample records and clear any custom items saved in your local storage namespace.

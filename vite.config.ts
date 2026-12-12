@@ -169,6 +169,7 @@ export default defineConfig(({mode}) => {
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),
       },
+      dedupe: ['react', 'react-dom'],
     },
     build: {
       rollupOptions: {
@@ -190,7 +191,28 @@ export default defineConfig(({mode}) => {
       },
     },
     optimizeDeps: {
-      include: ['react', 'react-dom'],
+      include: [
+        'react',
+        'react-dom',
+        'react-dom/client',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime',
+        'lucide-react',
+        'gsap',
+        'gsap/ScrollTrigger',
+        'motion/react',
+        'firebase/app',
+        'firebase/auth',
+        'jspdf',
+        'jsqr',
+        'qrcode',
+        'three',
+        'three/examples/jsm/controls/OrbitControls.js',
+        'three/examples/jsm/environments/RoomEnvironment.js',
+        'three/examples/jsm/loaders/SVGLoader.js',
+        '@vis.gl/react-google-maps',
+        'workbox-window',
+      ],
     },
     server: {
       host: '0.0.0.0',

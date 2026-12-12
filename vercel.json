@@ -4,7 +4,8 @@
   "outputDirectory": "dist",
   "functions": {
     "api/index.ts": {
-      "maxDuration": 30
+      "maxDuration": 30,
+      "includeFiles": "node_modules/@electric-sql/pglite/dist/{pglite.wasm,pglite.data,initdb.wasm,pglite.js,pglite.cjs,initdb.js}"
     }
   },
   "headers": [

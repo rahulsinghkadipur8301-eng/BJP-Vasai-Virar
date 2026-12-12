@@ -14,4 +14,4 @@ public/assets/aistudio/
 data/*.sqlite
 data/*.sqlite-wal
 data/*.sqlite-shm
-
+data/pgdata/

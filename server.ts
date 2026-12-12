@@ -4,7 +4,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { sql } from 'drizzle-orm';
 import type { ViteDevServer } from 'vite';
-import { closePostgresPool, db, getDatabaseRuntimeSummary, isPostgresConfigured } from './src/db/index.ts';
+import { closePostgresPool, db, ensureDatabaseReady, getDatabaseRuntimeSummary, isPostgresConfigured } from './src/db/index.ts';
 import { ensurePostgresSchemaReady, getSchemaCompatStatus } from './src/db/ensureSchema.ts';
 import { MembershipStore } from './src/server/membershipStore.ts';
 import { createMembershipApiRouter, resolvePublicOrigin } from './src/server/membershipApiRouter.ts';
@@ -63,6 +63,7 @@ async function startServer() {
     let schemaReady = getSchemaCompatStatus().ready;
     if (isPostgresConfigured()) {
       try {
+        await ensureDatabaseReady();
         await db.execute(sql`SELECT 1`);
         dbConnected = true;
         if (!schemaReady) {
@@ -114,7 +115,7 @@ async function startServer() {
     fallbackStoreFactory: () => {
       const dbPath =
         process.env.MEMBERSHIP_DB_PATH ||
-        path.resolve(process.cwd(), 'data', 'bjp_vvp_demo.sqlite');
+        path.resolve(process.cwd(), 'data', 'bjp_vvp_memberships.sqlite');
       return new MembershipStore({ dbPath });
     }
   });

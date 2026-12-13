@@ -193,6 +193,13 @@ export function createMembershipApiRouter(options?: {
       const result = computeWardSuggestions(bundle, {
         jurisdictionId: typeof body.jurisdictionId === 'string' ? body.jurisdictionId : 'VVCMC',
         townId: typeof body.townId === 'string' ? body.townId : '',
+        stationTown: typeof body.stationTown === 'string' ? body.stationTown : '',
+        assemblyConstituency:
+          typeof body.assemblyConstituency === 'string'
+            ? body.assemblyConstituency
+            : typeof body.vidhanSabhaConstituency === 'string'
+              ? body.vidhanSabhaConstituency
+              : '',
         localityId: typeof body.localityId === 'string' ? body.localityId : null,
         localityText: typeof body.localityText === 'string' ? body.localityText : '',
         addressText: typeof body.addressText === 'string' ? body.addressText : '',
@@ -323,7 +330,11 @@ export function createMembershipApiRouter(options?: {
                 : '',
             stationTown: typeof body.stationTown === 'string' ? body.stationTown : '',
             assemblyConstituency:
-              typeof body.assemblyConstituency === 'string' ? body.assemblyConstituency : '',
+              typeof body.assemblyConstituency === 'string' && body.assemblyConstituency.trim()
+                ? body.assemblyConstituency
+                : typeof body.vidhanSabhaConstituency === 'string'
+                  ? body.vidhanSabhaConstituency
+                  : '',
             localityId: typeof body.localityId === 'string' ? body.localityId.trim() : null,
             locality: typeof body.locality === 'string' ? body.locality : '',
             pinCode: typeof body.pinCode === 'string' ? body.pinCode : '',

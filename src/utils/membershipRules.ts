@@ -160,65 +160,156 @@ export const FIELD_LIMITS = {
 export const MANUAL_LOCATION_VALUE = '__MANUAL__';
 export const MANUAL_CONSTITUENCY_VALUE = '__MANUAL__';
 
+export type VidhanSabhaCode =
+  | 'AC-132-NALASOPARA'
+  | 'AC-133-VASAI'
+  | 'AC-131-BOISAR'
+  | 'AC-130-PALGHAR'
+  | 'AC-128-DAHANU'
+  | 'AC-129-VIKRAMGAD'
+  | 'OTHER';
+
+export type LocationJurisdictionCode = 'VVCMC' | 'PALGHAR' | 'CUSTOM';
+
 export interface VidhanSabhaConstituencyOption {
+  code: VidhanSabhaCode;
   value: string;
   acNumber: number;
   en: string;
   mr: string;
   hi: string;
+  shortEn: string;
+  shortMr: string;
+  shortHi: string;
+  defaultJurisdiction: LocationJurisdictionCode;
+  supportsVvcmcWard: boolean;
   lokSabha: string;
 }
 
 export const VIDHAN_SABHA_CONSTITUENCIES: readonly VidhanSabhaConstituencyOption[] = [
   {
-    value: '128 — Dahanu (ST)',
-    acNumber: 128,
-    en: '128 — Dahanu (ST) Vidhan Sabha',
-    mr: '१२८ — डहाणू (अ.ज.) विधानसभा',
-    hi: '128 — डहाणू (अ.ज.) विधानसभा',
-    lokSabha: '22 — Palghar'
-  },
-  {
-    value: '129 — Vikramgad (ST)',
-    acNumber: 129,
-    en: '129 — Vikramgad (ST) Vidhan Sabha',
-    mr: '१२९ — विक्रमगड (अ.ज.) विधानसभा',
-    hi: '129 — विक्रमगढ़ (अ.ज.) विधानसभा',
-    lokSabha: '22 — Palghar'
-  },
-  {
-    value: '130 — Palghar (ST)',
-    acNumber: 130,
-    en: '130 — Palghar (ST) Vidhan Sabha',
-    mr: '१३० — पालघर (अ.ज.) विधानसभा',
-    hi: '130 — पालघर (अ.ज.) विधानसभा',
-    lokSabha: '22 — Palghar'
-  },
-  {
-    value: '131 — Boisar (ST)',
-    acNumber: 131,
-    en: '131 — Boisar (ST) Vidhan Sabha',
-    mr: '१३१ — बोईसर (अ.ज.) विधानसभा',
-    hi: '131 — बोईसर (अ.ज.) विधानसभा',
-    lokSabha: '22 — Palghar'
-  },
-  {
-    value: '132 — Nalasopara',
+    code: 'AC-132-NALASOPARA',
+    value: 'AC-132-NALASOPARA',
     acNumber: 132,
-    en: '132 — Nalasopara Vidhan Sabha',
-    mr: '१३२ — नालासोपारा विधानसभा',
-    hi: '132 — नालासोपारा विधानसभा',
+    en: '132 – Nalasopara Vidhan Sabha',
+    mr: '१३२ – नालासोपारा विधानसभा',
+    hi: '132 – नालासोपारा विधानसभा',
+    shortEn: '132 · Nalasopara AC',
+    shortMr: '१३२ · नालासोपारा',
+    shortHi: '132 · नालासोपारा',
+    defaultJurisdiction: 'VVCMC',
+    supportsVvcmcWard: true,
     lokSabha: '22 — Palghar'
   },
   {
-    value: '133 — Vasai',
+    code: 'AC-133-VASAI',
+    value: 'AC-133-VASAI',
     acNumber: 133,
-    en: '133 — Vasai Vidhan Sabha',
-    mr: '१३३ — वसई विधानसभा',
-    hi: '133 — वसई विधानसभा',
+    en: '133 – Vasai Vidhan Sabha',
+    mr: '१३३ – वसई विधानसभा',
+    hi: '133 – वसई विधानसभा',
+    shortEn: '133 · Vasai AC',
+    shortMr: '१३३ · वसई',
+    shortHi: '133 · वसई',
+    defaultJurisdiction: 'VVCMC',
+    supportsVvcmcWard: true,
     lokSabha: '22 — Palghar'
+  },
+  {
+    code: 'AC-131-BOISAR',
+    value: 'AC-131-BOISAR',
+    acNumber: 131,
+    en: '131 – Boisar (ST) Vidhan Sabha',
+    mr: '१३१ – बोईसर (अ.ज.) विधानसभा',
+    hi: '131 – बोईसर (अ.ज.) विधानसभा',
+    shortEn: '131 · Boisar AC',
+    shortMr: '१३१ · बोईसर',
+    shortHi: '131 · बोईसर',
+    defaultJurisdiction: 'PALGHAR',
+    supportsVvcmcWard: true,
+    lokSabha: '22 — Palghar'
+  },
+  {
+    code: 'AC-130-PALGHAR',
+    value: 'AC-130-PALGHAR',
+    acNumber: 130,
+    en: '130 – Palghar (ST) Vidhan Sabha',
+    mr: '१३० – पालघर (अ.ज.) विधानसभा',
+    hi: '130 – पालघर (अ.ज.) विधानसभा',
+    shortEn: '130 · Palghar AC',
+    shortMr: '१३० · पालघर',
+    shortHi: '130 · पालघर',
+    defaultJurisdiction: 'PALGHAR',
+    supportsVvcmcWard: false,
+    lokSabha: '22 — Palghar'
+  },
+  {
+    code: 'AC-128-DAHANU',
+    value: 'AC-128-DAHANU',
+    acNumber: 128,
+    en: '128 – Dahanu (ST) Vidhan Sabha',
+    mr: '१२८ – डहाणू (अ.ज.) विधानसभा',
+    hi: '128 – डहाणू (अ.ज.) विधानसभा',
+    shortEn: '128 · Dahanu AC',
+    shortMr: '१२८ · डहाणू',
+    shortHi: '128 · डहाणू',
+    defaultJurisdiction: 'PALGHAR',
+    supportsVvcmcWard: false,
+    lokSabha: '22 — Palghar'
+  },
+  {
+    code: 'AC-129-VIKRAMGAD',
+    value: 'AC-129-VIKRAMGAD',
+    acNumber: 129,
+    en: '129 – Vikramgad (ST) Vidhan Sabha',
+    mr: '१२९ – विक्रमगड (अ.ज.) विधानसभा',
+    hi: '129 – विक्रमगढ़ (अ.ज.) विधानसभा',
+    shortEn: '129 · Vikramgad AC',
+    shortMr: '१२९ · विक्रमगड',
+    shortHi: '129 · विक्रमगढ़',
+    defaultJurisdiction: 'PALGHAR',
+    supportsVvcmcWard: false,
+    lokSabha: '22 — Palghar'
+  },
+  {
+    code: 'OTHER',
+    value: 'OTHER',
+    acNumber: 0,
+    en: 'Other Constituency / Outside Palghar District',
+    mr: 'इतर मतदारसंघ / पालघर जिल्ह्याबाहेर',
+    hi: 'अन्य निर्वाचन क्षेत्र / पालघर जिले से बाहर',
+    shortEn: 'Other Constituency',
+    shortMr: 'इतर मतदारसंघ',
+    shortHi: 'अन्य क्षेत्र',
+    defaultJurisdiction: 'CUSTOM',
+    supportsVvcmcWard: false,
+    lokSabha: ''
   }
 ] as const;
+
+export function findVidhanSabhaOption(
+  raw: string | null | undefined
+): VidhanSabhaConstituencyOption | null {
+  const cleaned = sanitizeCardText(raw || '');
+  if (!cleaned || cleaned === MANUAL_CONSTITUENCY_VALUE) return null;
+  const lower = cleaned.toLowerCase();
+  return (
+    VIDHAN_SABHA_CONSTITUENCIES.find(
+      (opt) =>
+        opt.code.toLowerCase() === lower ||
+        opt.value.toLowerCase() === lower ||
+        opt.en.toLowerCase() === lower ||
+        opt.mr === cleaned ||
+        opt.hi === cleaned ||
+        (opt.acNumber > 0 &&
+          (lower.startsWith(`${opt.acNumber} `) ||
+            lower.startsWith(`${opt.acNumber}—`) ||
+            lower.startsWith(`${opt.acNumber}–`) ||
+            lower.startsWith(`${opt.acNumber}-`) ||
+            lower === String(opt.acNumber)))
+    ) || null
+  );
+}
 
 export function formatAssemblyConstituencyCardDisplay(
   raw: string | null | undefined,
@@ -226,23 +317,274 @@ export function formatAssemblyConstituencyCardDisplay(
 ): string {
   const cleaned = sanitizeCardText(raw || '');
   if (!cleaned || cleaned === MANUAL_CONSTITUENCY_VALUE) return '';
-  const lower = cleaned.toLowerCase();
-  const matched = VIDHAN_SABHA_CONSTITUENCIES.find(
-    (opt) =>
-      opt.value.toLowerCase() === lower ||
-      opt.en.toLowerCase() === lower ||
-      opt.mr === cleaned ||
-      opt.hi === cleaned ||
-      lower.startsWith(`${opt.acNumber} `) ||
-      lower.startsWith(`${opt.acNumber}—`) ||
-      lower.startsWith(`${opt.acNumber}-`)
-  );
+  const matched = findVidhanSabhaOption(cleaned);
   if (matched) {
-    if (lang === 'mr') return matched.mr.replace(/\s*विधानसभा$/, '').trim();
-    if (lang === 'hi') return matched.hi.replace(/\s*विधानसभा$/, '').trim();
-    return matched.value;
+    if (matched.code === 'OTHER') return '';
+    if (lang === 'mr') return matched.shortMr;
+    if (lang === 'hi') return matched.shortHi;
+    return matched.shortEn;
   }
   return cleaned;
+}
+
+export interface RegionalStationTownOption {
+  placeId: string;
+  townId: string;
+  jurisdictionId: 'VVCMC' | 'PALGHAR';
+  constituencyCode: Exclude<VidhanSabhaCode, 'OTHER'>;
+  nameEn: string;
+  nameMr: string;
+  nameHi: string;
+  cardDisplayLabel: string;
+  defaultLocalities: readonly string[];
+  sortOrder: number;
+}
+
+export const REGIONAL_STATION_TOWNS: readonly RegionalStationTownOption[] = [
+  // 5 VVCMC Places (triggers ward engine & requires Municipal Ward confirmation)
+  {
+    placeId: 'PLACE-VIRAR',
+    townId: 'VVCMC-VIRAR',
+    jurisdictionId: 'VVCMC',
+    constituencyCode: 'AC-132-NALASOPARA',
+    nameEn: 'Virar',
+    nameMr: 'विरार',
+    nameHi: 'विरार',
+    cardDisplayLabel: 'VIRAR',
+    defaultLocalities: ['Global City', 'Bolinj Naka', 'Manvelpada', 'Gokul Township', 'Yashwant Nagar'],
+    sortOrder: 10
+  },
+  {
+    placeId: 'PLACE-NALASOPARA',
+    townId: 'VVCMC-NALASOPARA',
+    jurisdictionId: 'VVCMC',
+    constituencyCode: 'AC-132-NALASOPARA',
+    nameEn: 'Nalasopara',
+    nameMr: 'नालासोपारा',
+    nameHi: 'नालासोपारा',
+    cardDisplayLabel: 'NALASOPARA',
+    defaultLocalities: ['Oswal Nagari', 'Achole Road', 'Nilemore', 'Central Park', 'Tulinj'],
+    sortOrder: 20
+  },
+  {
+    placeId: 'PLACE-VASAI',
+    townId: 'VVCMC-VASAI',
+    jurisdictionId: 'VVCMC',
+    constituencyCode: 'AC-133-VASAI',
+    nameEn: 'Vasai',
+    nameMr: 'वसई',
+    nameHi: 'वसई',
+    cardDisplayLabel: 'VASAI',
+    defaultLocalities: ['Evershine City', 'Manickpur', 'Vasant Nagari', 'Ambadi Road', 'Waliv'],
+    sortOrder: 30
+  },
+  {
+    placeId: 'PLACE-NAIGAON',
+    townId: 'VVCMC-NAIGAON',
+    jurisdictionId: 'VVCMC',
+    constituencyCode: 'AC-133-VASAI',
+    nameEn: 'Naigaon',
+    nameMr: 'नायगाव',
+    nameHi: 'नायगांव',
+    cardDisplayLabel: 'NAIGAON',
+    defaultLocalities: ['Naigaon West', 'Naigaon East', 'Juchandra', 'Sun City'],
+    sortOrder: 40
+  },
+  {
+    placeId: 'PLACE-ARNALA-AGASHI',
+    townId: 'VVCMC-VIRAR',
+    jurisdictionId: 'VVCMC',
+    constituencyCode: 'AC-131-BOISAR',
+    nameEn: 'Arnala / Agashi',
+    nameMr: 'अर्नाळा / आगाशी',
+    nameHi: 'अर्नाला / आगाशी',
+    cardDisplayLabel: 'ARNALA / AGASHI',
+    defaultLocalities: ['Arnala', 'Agashi', 'Rajodi', 'Vatar'],
+    sortOrder: 50
+  },
+  // 13 Palghar District Places (non-VVCMC; Step 7 Municipal Ward optional)
+  {
+    placeId: 'PLACE-PALGHAR',
+    townId: 'PLG-PALGHAR',
+    jurisdictionId: 'PALGHAR',
+    constituencyCode: 'AC-130-PALGHAR',
+    nameEn: 'Palghar',
+    nameMr: 'पालघर',
+    nameHi: 'पालघर',
+    cardDisplayLabel: 'PALGHAR',
+    defaultLocalities: ['Palghar West', 'Palghar East', 'Kacheri Road', 'Mahim Road', 'Tembhode'],
+    sortOrder: 100
+  },
+  {
+    placeId: 'PLACE-BOISAR',
+    townId: 'PLG-BOISAR',
+    jurisdictionId: 'PALGHAR',
+    constituencyCode: 'AC-131-BOISAR',
+    nameEn: 'Boisar',
+    nameMr: 'बोईसर',
+    nameHi: 'बोईसर',
+    cardDisplayLabel: 'BOISAR',
+    defaultLocalities: ['Boisar West', 'Boisar East', 'Tarapur MIDC', 'Navapur Road', 'Chitralaya'],
+    sortOrder: 110
+  },
+  {
+    placeId: 'PLACE-SAFALE',
+    townId: 'PLG-SAFALE',
+    jurisdictionId: 'PALGHAR',
+    constituencyCode: 'AC-131-BOISAR',
+    nameEn: 'Safale',
+    nameMr: 'सफाळे',
+    nameHi: 'सफाले',
+    cardDisplayLabel: 'SAFALE',
+    defaultLocalities: ['Safale West', 'Safale East', 'Makane', 'Edwan'],
+    sortOrder: 120
+  },
+  {
+    placeId: 'PLACE-KELVE',
+    townId: 'PLG-KELVE-ROAD',
+    jurisdictionId: 'PALGHAR',
+    constituencyCode: 'AC-130-PALGHAR',
+    nameEn: 'Kelve',
+    nameMr: 'केळवे',
+    nameHi: 'केलवे',
+    cardDisplayLabel: 'KELVE',
+    defaultLocalities: ['Kelve Road', 'Kelve Beach', 'Mahim'],
+    sortOrder: 130
+  },
+  {
+    placeId: 'PLACE-DAHANU',
+    townId: 'PLG-DAHANU',
+    jurisdictionId: 'PALGHAR',
+    constituencyCode: 'AC-128-DAHANU',
+    nameEn: 'Dahanu',
+    nameMr: 'डहाणू',
+    nameHi: 'डहाणू',
+    cardDisplayLabel: 'DAHANU',
+    defaultLocalities: ['Dahanu Road', 'Dahanu West', 'Dahanu East', 'Bordi', 'Chinchani'],
+    sortOrder: 140
+  },
+  {
+    placeId: 'PLACE-TALASARI',
+    townId: 'PLG-TALASARI',
+    jurisdictionId: 'PALGHAR',
+    constituencyCode: 'AC-128-DAHANU',
+    nameEn: 'Talasari',
+    nameMr: 'तलासरी',
+    nameHi: 'तलासरी',
+    cardDisplayLabel: 'TALASARI',
+    defaultLocalities: ['Talasari Market', 'Amgaon', 'Uplat'],
+    sortOrder: 150
+  },
+  {
+    placeId: 'PLACE-VANGAON',
+    townId: 'PLG-VANGAON',
+    jurisdictionId: 'PALGHAR',
+    constituencyCode: 'AC-128-DAHANU',
+    nameEn: 'Vangaon',
+    nameMr: 'वाणगाव',
+    nameHi: 'वाणगांव',
+    cardDisplayLabel: 'VANGAON',
+    defaultLocalities: ['Vangaon Station', 'Vangaon Market', 'Asangaon'],
+    sortOrder: 160
+  },
+  {
+    placeId: 'PLACE-MANOR',
+    townId: 'PLG-MANOR',
+    jurisdictionId: 'PALGHAR',
+    constituencyCode: 'AC-130-PALGHAR',
+    nameEn: 'Manor',
+    nameMr: 'मनोर',
+    nameHi: 'मनोर',
+    cardDisplayLabel: 'MANOR',
+    defaultLocalities: ['Manor Naka', 'Manor Market', 'NH48 Manor'],
+    sortOrder: 170
+  },
+  {
+    placeId: 'PLACE-WADA',
+    townId: 'PLG-WADA',
+    jurisdictionId: 'PALGHAR',
+    constituencyCode: 'AC-129-VIKRAMGAD',
+    nameEn: 'Wada',
+    nameMr: 'वाडा',
+    nameHi: 'वाडा',
+    cardDisplayLabel: 'WADA',
+    defaultLocalities: ['Wada Town', 'Kudus', 'Kanchad'],
+    sortOrder: 180
+  },
+  {
+    placeId: 'PLACE-VIKRAMGAD',
+    townId: 'PLG-VIKRAMGAD',
+    jurisdictionId: 'PALGHAR',
+    constituencyCode: 'AC-129-VIKRAMGAD',
+    nameEn: 'Vikramgad',
+    nameMr: 'विक्रमगड',
+    nameHi: 'विक्रमगढ़',
+    cardDisplayLabel: 'VIKRAMGAD',
+    defaultLocalities: ['Vikramgad Town', 'Talwada', 'Sakhare'],
+    sortOrder: 190
+  },
+  {
+    placeId: 'PLACE-JAWHAR',
+    townId: 'PLG-JAWHAR',
+    jurisdictionId: 'PALGHAR',
+    constituencyCode: 'AC-129-VIKRAMGAD',
+    nameEn: 'Jawhar',
+    nameMr: 'जव्हार',
+    nameHi: 'जव्हार',
+    cardDisplayLabel: 'JAWHAR',
+    defaultLocalities: ['Jawhar Town', 'Dabhosa', 'Sakur'],
+    sortOrder: 200
+  },
+  {
+    placeId: 'PLACE-MOKHADA',
+    townId: 'PLG-MOKHADA',
+    jurisdictionId: 'PALGHAR',
+    constituencyCode: 'AC-129-VIKRAMGAD',
+    nameEn: 'Mokhada',
+    nameMr: 'मोखाडा',
+    nameHi: 'मोखाडा',
+    cardDisplayLabel: 'MOKHADA',
+    defaultLocalities: ['Mokhada Town', 'Khodala', 'Poshera'],
+    sortOrder: 210
+  },
+  {
+    placeId: 'PLACE-UMROLI',
+    townId: 'PLG-UMROLI',
+    jurisdictionId: 'PALGHAR',
+    constituencyCode: 'AC-130-PALGHAR',
+    nameEn: 'Umroli',
+    nameMr: 'उमरोळी',
+    nameHi: 'उमरोली',
+    cardDisplayLabel: 'UMROLI',
+    defaultLocalities: ['Umroli Station', 'Umroli West', 'Umroli East'],
+    sortOrder: 220
+  }
+] as const;
+
+export function getRegionalPlacesForConstituency(
+  constituencyCode?: string | null
+): readonly RegionalStationTownOption[] {
+  const cleaned = (constituencyCode || '').trim();
+  if (!cleaned) return REGIONAL_STATION_TOWNS;
+  const opt = findVidhanSabhaOption(cleaned);
+  if (!opt || opt.code === 'OTHER') return [];
+  return REGIONAL_STATION_TOWNS.filter((p) => p.constituencyCode === opt.code);
+}
+
+export function findRegionalStationTown(
+  idOrLabel: string | null | undefined
+): RegionalStationTownOption | null {
+  const cleaned = (idOrLabel || '').trim().toLowerCase();
+  if (!cleaned) return null;
+  return (
+    REGIONAL_STATION_TOWNS.find(
+      (p) =>
+        p.placeId.toLowerCase() === cleaned ||
+        p.townId.toLowerCase() === cleaned ||
+        p.cardDisplayLabel.toLowerCase() === cleaned ||
+        p.nameEn.toLowerCase() === cleaned
+    ) || null
+  );
 }
 
 export interface PalgharPlaceOption {
@@ -300,23 +642,20 @@ export const PALGHAR_DISTRICT_PLACES: readonly PalgharPlaceOption[] = [
 
 export function isPalgharDistrictJurisdiction(jurisdiction: string | null | undefined): boolean {
   const cleaned = (jurisdiction || '').trim().toUpperCase();
-  return cleaned === 'PALGHAR_DISTRICT' || cleaned === 'PALGHAR';
+  return cleaned === 'PALGHAR_DISTRICT' || cleaned === 'PALGHAR' || cleaned === 'CUSTOM';
+}
+
+export function isVvcmcWardRequired(jurisdiction: string | null | undefined): boolean {
+  const cleaned = (jurisdiction || 'VVCMC').trim().toUpperCase();
+  return cleaned === 'VVCMC';
 }
 
 export function normalizeAssemblyConstituency(raw: unknown): string {
   if (typeof raw !== 'string') return '';
   const cleaned = sanitizeCardText(raw).slice(0, FIELD_LIMITS.assemblyConstituencyMax);
   if (!cleaned || cleaned === MANUAL_CONSTITUENCY_VALUE) return '';
-  const lower = cleaned.toLowerCase();
-  for (const c of VIDHAN_SABHA_CONSTITUENCIES) {
-    if (
-      lower === c.value.toLowerCase() ||
-      lower === c.en.toLowerCase() ||
-      lower === String(c.acNumber)
-    ) {
-      return c.value;
-    }
-  }
+  const matched = findVidhanSabhaOption(cleaned);
+  if (matched) return matched.code;
   return cleaned;
 }
 
@@ -324,46 +663,58 @@ export function inferVidhanSabhaForStationTown(stationTownOrId: string): string 
   const cleaned = (stationTownOrId || '').trim().toLowerCase();
   if (!cleaned || cleaned === MANUAL_LOCATION_VALUE.toLowerCase()) return '';
 
+  const regional = findRegionalStationTown(cleaned);
+  if (regional) return regional.constituencyCode;
+
   const exact = PALGHAR_DISTRICT_PLACES.find(
     (p) =>
       p.townId.toLowerCase() === cleaned ||
       p.cardDisplayLabel.toLowerCase() === cleaned ||
       p.nameEn.toLowerCase() === cleaned
   );
-  if (exact) return exact.defaultConstituency;
+  if (exact) {
+    const matched = findVidhanSabhaOption(exact.defaultConstituency);
+    return matched ? matched.code : exact.defaultConstituency;
+  }
 
-  if (cleaned.includes('dahanu') || cleaned.includes('talasari') || cleaned.includes('bordi') || cleaned.includes('gholvad') || cleaned.includes('chinchani') || cleaned.includes('kasa')) {
-    return '128 — Dahanu (ST)';
+  if (cleaned.includes('dahanu') || cleaned.includes('talasari') || cleaned.includes('vangaon') || cleaned.includes('bordi') || cleaned.includes('gholvad') || cleaned.includes('chinchani') || cleaned.includes('kasa')) {
+    return 'AC-128-DAHANU';
   }
   if (cleaned.includes('vikramgad') || cleaned.includes('wada') || cleaned.includes('jawhar') || cleaned.includes('mokhada')) {
-    return '129 — Vikramgad (ST)';
+    return 'AC-129-VIKRAMGAD';
   }
-  if (cleaned.includes('palghar') || cleaned.includes('safale') || cleaned.includes('saphale') || cleaned.includes('kelve') || cleaned.includes('kelwa') || cleaned.includes('umroli') || cleaned.includes('manor') || cleaned.includes('satpati') || cleaned.includes('shirgaon') || cleaned.includes('mahim')) {
-    return '130 — Palghar (ST)';
+  if (cleaned.includes('palghar') || cleaned.includes('kelve') || cleaned.includes('kelwa') || cleaned.includes('umroli') || cleaned.includes('manor') || cleaned.includes('satpati') || cleaned.includes('shirgaon') || cleaned.includes('mahim')) {
+    return 'AC-130-PALGHAR';
   }
-  if (cleaned.includes('boisar') || cleaned.includes('tarapur') || cleaned.includes('vangaon') || cleaned.includes('virar east')) {
-    return '131 — Boisar (ST)';
+  if (cleaned.includes('boisar') || cleaned.includes('safale') || cleaned.includes('saphale') || cleaned.includes('tarapur') || cleaned.includes('arnala') || cleaned.includes('agashi')) {
+    return 'AC-131-BOISAR';
   }
-  if (cleaned.includes('nalasopara') || cleaned.includes('nallasopara') || cleaned.includes('virar') || cleaned.includes('arnala') || cleaned.includes('agashi') || cleaned.includes('bolinj')) {
-    return '132 — Nalasopara';
+  if (cleaned.includes('nalasopara') || cleaned.includes('nallasopara') || cleaned.includes('virar') || cleaned.includes('bolinj')) {
+    return 'AC-132-NALASOPARA';
   }
   if (cleaned.includes('vasai') || cleaned.includes('naigaon') || cleaned.includes('waliv') || cleaned.includes('pelhar') || cleaned.includes('kaman') || cleaned.includes('juchandra')) {
-    return '133 — Vasai';
+    return 'AC-133-VASAI';
   }
   return '';
 }
 
 export function inferJurisdictionForStationTown(
   stationTownOrId: string
-): 'VVCMC' | 'PALGHAR_DISTRICT' {
+): 'VVCMC' | 'PALGHAR' | 'CUSTOM' {
   const cleaned = (stationTownOrId || '').trim().toLowerCase();
+  if (!cleaned || cleaned === MANUAL_LOCATION_VALUE.toLowerCase()) return 'CUSTOM';
+
+  const regional = findRegionalStationTown(cleaned);
+  if (regional) return regional.jurisdictionId;
+
   const exact = PALGHAR_DISTRICT_PLACES.find(
     (p) =>
       p.townId.toLowerCase() === cleaned ||
       p.cardDisplayLabel.toLowerCase() === cleaned ||
       p.nameEn.toLowerCase() === cleaned
   );
-  if (exact) return exact.jurisdictionId;
+  if (exact) return exact.jurisdictionId === 'VVCMC' ? 'VVCMC' : 'PALGHAR';
+
   if (
     cleaned.includes('palghar') ||
     cleaned.includes('boisar') ||
@@ -386,7 +737,7 @@ export function inferJurisdictionForStationTown(
     cleaned.includes('satpati') ||
     cleaned.includes('kasa')
   ) {
-    return 'PALGHAR_DISTRICT';
+    return 'PALGHAR';
   }
   return 'VVCMC';
 }
@@ -1485,10 +1836,13 @@ export function buildMembershipCardModel(params: {
     const wardJurisdiction = sanitizeCardText(savedRecord.wardJurisdiction || 'VVCMC');
     const rawConstituency =
       sanitizeCardText(savedRecord.assemblyConstituency || '') ||
-      inferVidhanSabhaForStationTown(savedRecord.stationTown || '') ||
-      stationOrLocality;
-    const constituencyDisplay =
-      formatAssemblyConstituencyCardDisplay(rawConstituency, displayLanguage) || stationOrLocality;
+      inferVidhanSabhaForStationTown(savedRecord.stationTown || '');
+    const constituencyFormatted = formatAssemblyConstituencyCardDisplay(
+      rawConstituency,
+      displayLanguage
+    );
+    // Card Front displays uppercase Place / Station (e.g. PALGHAR, NALASOPARA) under Vidhan Sabha / Constituency
+    const frontPlaceOrConstituency = stationOrLocality || constituencyFormatted;
     return {
       isIssued: true,
       hasPersonalAccess: personal,
@@ -1499,7 +1853,7 @@ export function buildMembershipCardModel(params: {
       membershipCode: savedRecord.membershipCode,
       bloodGroup: normalizeBloodGroupCode(savedRecord.bloodGroup) || '',
       stationTown: stationOrLocality,
-      assemblyConstituency: constituencyDisplay,
+      assemblyConstituency: frontPlaceOrConstituency,
       locality: savedRecord.locality,
       wardNumberDisplay: formatWardCardDisplay(
         savedRecord.residentialWardNumber,
@@ -1524,18 +1878,14 @@ export function buildMembershipCardModel(params: {
   const draftLocality = sanitizeCardText(draft?.locality || '');
   const draftJurisdiction = sanitizeCardText(draft?.wardJurisdiction || 'VVCMC');
   const draftConstituencyRaw = sanitizeCardText(draft?.assemblyConstituency || '');
-  const draftEffectiveConstituency =
-    (draftConstituencyRaw && draftConstituencyRaw !== MANUAL_CONSTITUENCY_VALUE
-      ? draftConstituencyRaw
-      : '') ||
-    (draftStation && draftStation !== MANUAL_LOCATION_VALUE
-      ? inferVidhanSabhaForStationTown(draftStation) || draftStation
-      : '') ||
-    draftLocality;
-  const draftConstituencyDisplay = formatAssemblyConstituencyCardDisplay(
-    draftEffectiveConstituency,
-    displayLanguage
-  );
+  const draftConstituencyFormatted =
+    draftConstituencyRaw && draftConstituencyRaw !== MANUAL_CONSTITUENCY_VALUE
+      ? formatAssemblyConstituencyCardDisplay(draftConstituencyRaw, displayLanguage)
+      : '';
+  const cleanDraftStation =
+    draftStation && draftStation !== MANUAL_LOCATION_VALUE ? draftStation : '';
+  const frontPlaceOrConstituency =
+    cleanDraftStation || draftConstituencyFormatted || draftLocality;
 
   return {
     isIssued: false,
@@ -1546,8 +1896,8 @@ export function buildMembershipCardModel(params: {
     fullName: sanitizeCardText(draft?.fullName || ''),
     membershipCode: '',
     bloodGroup: normalizeBloodGroupCode(draft?.bloodGroup) || '',
-    stationTown: draftStation || draftLocality,
-    assemblyConstituency: draftConstituencyDisplay,
+    stationTown: cleanDraftStation || draftLocality,
+    assemblyConstituency: frontPlaceOrConstituency,
     locality: draftLocality,
     wardNumberDisplay: formatWardCardDisplay(
       draft?.residentialWardNumber,

@@ -13,8 +13,8 @@ export const CARD_3D_CORNER_RADIUS = 0.145;
 /**
  * High-resolution offscreen canvas texture dimensions preserving exact CR80 aspect.
  */
-export const CARD_3D_TEXTURE_WIDTH = 1280;
-export const CARD_3D_TEXTURE_HEIGHT = Math.round(CARD_3D_TEXTURE_WIDTH / CARD_3D_ASPECT); // 807
+export const CARD_3D_TEXTURE_WIDTH = 1536;
+export const CARD_3D_TEXTURE_HEIGHT = Math.round(CARD_3D_TEXTURE_WIDTH / CARD_3D_ASPECT); // 969
 
 /**
  * Rotation limits and interaction sensitivities matching Lotus3D ergonomics.

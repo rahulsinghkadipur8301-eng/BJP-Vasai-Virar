@@ -406,22 +406,30 @@ test('Palghar places catalog, Vidhan Sabha constituencies, and manual location /
   assert.ok(labels.includes('VASAI'));
   assert.ok(labels.includes('NAIGAON'));
 
-  assert.equal(VIDHAN_SABHA_CONSTITUENCIES.length, 6);
+  assert.equal(VIDHAN_SABHA_CONSTITUENCIES.length, 7);
   assert.deepEqual(
-    VIDHAN_SABHA_CONSTITUENCIES.map((c) => c.acNumber),
-    [128, 129, 130, 131, 132, 133]
+    VIDHAN_SABHA_CONSTITUENCIES.map((c) => c.code),
+    [
+      'AC-132-NALASOPARA',
+      'AC-133-VASAI',
+      'AC-131-BOISAR',
+      'AC-130-PALGHAR',
+      'AC-128-DAHANU',
+      'AC-129-VIKRAMGAD',
+      'OTHER'
+    ]
   );
 
-  assert.equal(inferVidhanSabhaForStationTown('PALGHAR'), '130 — Palghar (ST)');
-  assert.equal(inferVidhanSabhaForStationTown('PLG-PALGHAR'), '130 — Palghar (ST)');
-  assert.equal(inferVidhanSabhaForStationTown('BOISAR'), '131 — Boisar (ST)');
-  assert.equal(inferVidhanSabhaForStationTown('DAHANU'), '128 — Dahanu (ST)');
-  assert.equal(inferVidhanSabhaForStationTown('WADA'), '129 — Vikramgad (ST)');
-  assert.equal(inferVidhanSabhaForStationTown('NALASOPARA'), '132 — Nalasopara');
-  assert.equal(inferVidhanSabhaForStationTown('VASAI'), '133 — Vasai');
-  assert.equal(inferJurisdictionForStationTown('PALGHAR'), 'PALGHAR_DISTRICT');
+  assert.equal(inferVidhanSabhaForStationTown('PALGHAR'), 'AC-130-PALGHAR');
+  assert.equal(inferVidhanSabhaForStationTown('PLG-PALGHAR'), 'AC-130-PALGHAR');
+  assert.equal(inferVidhanSabhaForStationTown('BOISAR'), 'AC-131-BOISAR');
+  assert.equal(inferVidhanSabhaForStationTown('DAHANU'), 'AC-128-DAHANU');
+  assert.equal(inferVidhanSabhaForStationTown('WADA'), 'AC-129-VIKRAMGAD');
+  assert.equal(inferVidhanSabhaForStationTown('NALASOPARA'), 'AC-132-NALASOPARA');
+  assert.equal(inferVidhanSabhaForStationTown('VASAI'), 'AC-133-VASAI');
+  assert.equal(inferJurisdictionForStationTown('PALGHAR'), 'PALGHAR');
   assert.equal(inferJurisdictionForStationTown('VIRAR'), 'VVCMC');
-  assert.equal(normalizeAssemblyConstituency('130'), '130 — Palghar (ST)');
+  assert.equal(normalizeAssemblyConstituency('130'), 'AC-130-PALGHAR');
   assert.equal(normalizeAssemblyConstituency('145 — Mira Bhayandar'), '145 — Mira Bhayandar');
 
   const palgharManualRes = validateMembershipDraft({
@@ -430,12 +438,12 @@ test('Palghar places catalog, Vidhan Sabha constituencies, and manual location /
     dateOfBirth: '1990-04-12',
     bloodGroup: 'O+',
     stationTown: 'Kelve Beach',
-    assemblyConstituency: '130 — Palghar (ST)',
+    assemblyConstituency: 'AC-130-PALGHAR',
     locality: 'Kelve Road East',
     address: 'House No. 42, Near Kelve Temple, Palghar 401401',
     cardLanguage: 'mr',
     photoDataUrl: 'data:image/jpeg;base64,AAAA',
-    wardJurisdiction: 'PALGHAR_DISTRICT',
+    wardJurisdiction: 'PALGHAR',
     residentialWardNumber: null,
     gender: 'male',
     motherTongue: 'marathi',
@@ -455,7 +463,7 @@ test('Palghar places catalog, Vidhan Sabha constituencies, and manual location /
     address: 'House No. 42, Station Road, Palghar 401404',
     cardLanguage: 'en',
     photoDataUrl: 'data:image/jpeg;base64,AAAA',
-    wardJurisdiction: 'PALGHAR_DISTRICT',
+    wardJurisdiction: 'PALGHAR',
     residentialWardNumber: null,
     gender: 'male',
     motherTongue: 'marathi',
@@ -466,31 +474,31 @@ test('Palghar places catalog, Vidhan Sabha constituencies, and manual location /
   assert.ok(sentinelRes.errors.stationTown);
   assert.ok(sentinelRes.errors.assemblyConstituency);
 
-  // Card front renders Vidhan Sabha / Constituency label and localized value
+  // Card front renders Vidhan Sabha / Constituency label and uppercase Place value (e.g. PALGHAR)
   const palgharCardEn = buildMembershipCardModel({
     draft: {
       fullName: 'Ramesh Patil',
       stationTown: 'PALGHAR',
-      assemblyConstituency: '130 — Palghar (ST)',
-      wardJurisdiction: 'PALGHAR_DISTRICT'
+      assemblyConstituency: 'AC-130-PALGHAR',
+      wardJurisdiction: 'PALGHAR'
     },
     savedRecord: null,
     displayLanguage: 'en'
   });
   assert.equal(palgharCardEn.labels.assemblyConstituency, 'Vidhan Sabha / Constituency');
-  assert.equal(palgharCardEn.assemblyConstituency, '130 — Palghar (ST)');
+  assert.equal(palgharCardEn.assemblyConstituency, 'PALGHAR');
 
   const palgharCardMr = buildMembershipCardModel({
     draft: {
       fullName: 'रमेश पाटील',
-      stationTown: 'PALGHAR',
-      assemblyConstituency: '130 — Palghar (ST)'
+      stationTown: '',
+      assemblyConstituency: 'AC-130-PALGHAR'
     },
     savedRecord: null,
     displayLanguage: 'mr'
   });
   assert.equal(palgharCardMr.labels.assemblyConstituency, 'विधानसभा / मतदारसंघ');
-  assert.equal(palgharCardMr.assemblyConstituency, '१३० — पालघर (अ.ज.)');
+  assert.equal(palgharCardMr.assemblyConstituency, '१३० · पालघर');
 
   const customCardEn = buildMembershipCardModel({
     draft: {
@@ -500,6 +508,6 @@ test('Palghar places catalog, Vidhan Sabha constituencies, and manual location /
     savedRecord: null,
     displayLanguage: 'en'
   });
-  assert.equal(customCardEn.assemblyConstituency, '145 — Mira Bhayandar');
+  assert.equal(customCardEn.assemblyConstituency, 'Kelve Beach');
 });
 

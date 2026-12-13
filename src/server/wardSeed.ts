@@ -99,6 +99,17 @@ export function getStaticJurisdictions(): MunicipalJurisdictionOption[] {
       verificationStatus: 'verified'
     },
     {
+      jurisdictionId: 'PALGHAR',
+      nameEn: 'Palghar District (Outside VVCMC)',
+      nameMr: 'पालघर जिल्हा (VVCMC बाहेरील)',
+      nameHi: 'पालघर जिला (VVCMC के बाहर)',
+      district: 'Palghar',
+      state: 'Maharashtra',
+      activeBoundaryVersion: 'PALGHAR-DIST-2026-v1',
+      sourceDocument: 'Palghar District Collectorate & Assembly Constituency Directory',
+      verificationStatus: 'verified'
+    },
+    {
       jurisdictionId: 'PALGHAR_DISTRICT',
       nameEn: 'Palghar District — Municipal Council / Gram Panchayat',
       nameMr: 'पालघर जिल्हा — नगरपरिषद / ग्रामपंचायत',
@@ -124,20 +135,54 @@ export function getStaticTowns(): TownStationOption[] {
   }));
 }
 
+const DEVANAGARI_DIGITS = ['०', '१', '२', '३', '४', '५', '६', '७', '८', '९'] as const;
+
+function toMarathiNumber(num: number): string {
+  return String(num)
+    .split('')
+    .map((ch) => DEVANAGARI_DIGITS[Number(ch)] ?? ch)
+    .join('');
+}
+
 export function getStaticVerifiedWards(): VerifiedWardOption[] {
-  return WARD_GEO_PROFILES.map((w) => ({
-    wardId: `VVCMC-W${String(w.wardNumber).padStart(2, '0')}`,
-    jurisdiction: 'VVCMC',
-    wardNumber: w.wardNumber,
-    wardNameEn: w.areaTitle.en,
-    wardNameMr: w.areaTitle.mr,
-    wardNameHi: w.areaTitle.hi,
-    assemblyConstituency: w.constituency,
-    boundaryVersion: 'VVCMC-2026-v1',
-    effectiveDate: '2026-01-17',
-    sourceDocument: 'VVCMC Official Ward Delimitation & Jan 2026 Municipal Gazette',
-    verificationStatus: 'verified'
-  })).sort((a, b) => a.wardNumber - b.wardNumber);
+  const byNumber = new Map<number, VerifiedWardOption>();
+
+  for (const w of WARD_GEO_PROFILES) {
+    byNumber.set(w.wardNumber, {
+      wardId: `VVCMC-W${String(w.wardNumber).padStart(2, '0')}`,
+      jurisdiction: 'VVCMC',
+      wardNumber: w.wardNumber,
+      wardNameEn: w.areaTitle.en,
+      wardNameMr: w.areaTitle.mr,
+      wardNameHi: w.areaTitle.hi,
+      assemblyConstituency: w.constituency,
+      boundaryVersion: 'VVCMC-2026-v1',
+      effectiveDate: '2026-01-17',
+      sourceDocument: 'VVCMC Official Ward Delimitation & Jan 2026 Municipal Gazette',
+      verificationStatus: 'verified'
+    });
+  }
+
+  // Ensure every official VVCMC ward (1–29) is selectable in Step 7 without inventing unverified locality names
+  for (let wardNum = 1; wardNum <= 29; wardNum += 1) {
+    if (!byNumber.has(wardNum)) {
+      byNumber.set(wardNum, {
+        wardId: `VVCMC-W${String(wardNum).padStart(2, '0')}`,
+        jurisdiction: 'VVCMC',
+        wardNumber: wardNum,
+        wardNameEn: `VVCMC Municipal Ward ${wardNum}`,
+        wardNameMr: `वसई-विरार महापालिका प्रभाग ${toMarathiNumber(wardNum)}`,
+        wardNameHi: `वसई-विरार महापालिका वार्ड ${wardNum}`,
+        assemblyConstituency: '',
+        boundaryVersion: 'VVCMC-2026-v1',
+        effectiveDate: '2026-01-17',
+        sourceDocument: 'VVCMC Official Ward Delimitation & Jan 2026 Municipal Gazette',
+        verificationStatus: 'official_number'
+      });
+    }
+  }
+
+  return Array.from(byNumber.values()).sort((a, b) => a.wardNumber - b.wardNumber);
 }
 
 /**
@@ -466,7 +511,14 @@ export async function listVerifiedWards(): Promise<VerifiedWardOption[]> {
       .from(bvaWards)
       .orderBy(asc(bvaWards.wardNumber));
 
-    const result = rows.length > 0 ? rows : getStaticVerifiedWards();
+    const staticWards = getStaticVerifiedWards();
+    const seenWardIds = new Set(rows.map((r) => r.wardId));
+    const result =
+      rows.length > 0
+        ? [...rows, ...staticWards.filter((w) => !seenWardIds.has(w.wardId))].sort(
+            (a, b) => a.wardNumber - b.wardNumber
+          )
+        : staticWards;
     cachedWards = { data: result, expiresAt: Date.now() + REFERENCE_CACHE_TTL_MS };
     return result;
   } catch {

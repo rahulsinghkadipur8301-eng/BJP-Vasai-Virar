@@ -156,6 +156,8 @@ export async function suggestResidentialWards(
   payload: {
     jurisdictionId?: string;
     townId?: string;
+    stationTown?: string;
+    assemblyConstituency?: string;
     localityId?: string | null;
     localityText?: string;
     addressText?: string;

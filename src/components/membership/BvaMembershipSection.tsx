@@ -50,7 +50,6 @@ import {
   FIELD_LIMITS,
   GENDER_OPTIONS,
   GenderCode,
-  MANUAL_CONSTITUENCY_VALUE,
   MANUAL_LOCATION_VALUE,
   MEMBERSHIP_TAB_LABELS,
   MOTHER_TONGUE_OPTIONS,
@@ -58,18 +57,19 @@ import {
   MembershipValidationErrors,
   MotherTongueCode,
   OFFICIAL_BJP_MEMBERSHIP_URL,
-  PALGHAR_DISTRICT_PLACES,
   PhotoCropTransform,
   PublicMembershipCardRecord,
+  REGIONAL_STATION_TOWNS,
   SavedMembershipCardRecord,
   VIDHAN_SABHA_CONSTITUENCIES,
   buildMembershipCardModel,
   detectSavedCardLookupInput,
-  inferJurisdictionForStationTown,
-  inferVidhanSabhaForStationTown,
-  isPalgharDistrictJurisdiction,
+  findRegionalStationTown,
+  findVidhanSabhaOption,
+  getRegionalPlacesForConstituency,
   isPersonalMembershipRecord,
   isValidIndianMobileFormat,
+  isVvcmcWardRequired,
   normalizeIndianPinCode,
   normalizeMembershipCode,
   normalizeMobileDigits,
@@ -356,10 +356,12 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
 
   // Location & Verified VVCMC Ward Reference Bundle
   const [locationBundle, setLocationBundle] = useState<LocationReferenceBundle | null>(null);
+  const [selectedPlaceId, setSelectedPlaceId] = useState<string>('');
   const [selectedTownId, setSelectedTownId] = useState<string>('');
   const [manualLocationMode, setManualLocationMode] = useState<boolean>(false);
   const [manualConstituencyMode, setManualConstituencyMode] = useState<boolean>(false);
-  const [localityDropdownOpen, setLocalityDropdownOpen] = useState<boolean>(false);
+  const [localityManualMode, setLocalityManualMode] = useState<boolean>(false);
+  const [localitySearch, setLocalitySearch] = useState<string>('');
   const [wardSuggestion, setWardSuggestion] = useState<WardSuggestionResponse | null>(null);
   const [wardSuggestBusy, setWardSuggestBusy] = useState<boolean>(false);
 
@@ -468,40 +470,59 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
     };
   }, [sourcePhotoUrl, photoCrop]);
 
-  // Trigger smart VVCMC ward suggestions whenever locality / town / address / PIN changes
+  // Hybrid Instant (0ms) + Authoritative Server (260ms debounced) VVCMC Ward Suggestion Engine
   useEffect(() => {
-    const hasSignal =
-      Boolean(draft.localityId) ||
-      (draft.locality || '').trim().length >= 2 ||
-      (draft.address || '').trim().length >= 5 ||
-      normalizeIndianPinCode(draft.pinCode || '').length === 6;
-
-    if (!hasSignal) {
+    if (!isVvcmcWardRequired(draft.wardJurisdiction) || manualLocationMode) {
+      suggestAbortRef.current?.abort();
       setWardSuggestion(null);
+      setWardSuggestBusy(false);
       return;
     }
 
+    const cleanPin = normalizeIndianPinCode(draft.pinCode || '');
+    const hasSignal =
+      Boolean(draft.localityId) ||
+      (draft.locality || '').trim().length >= 2 ||
+      (draft.address || '').trim().length >= 4 ||
+      cleanPin.length === 6;
+
+    if (!hasSignal) {
+      suggestAbortRef.current?.abort();
+      setWardSuggestion(null);
+      setWardSuggestBusy(false);
+      return;
+    }
+
+    const effectiveTownId =
+      selectedTownId && selectedTownId !== MANUAL_LOCATION_VALUE ? selectedTownId : undefined;
+
+    const payload = {
+      jurisdictionId: 'VVCMC',
+      townId: effectiveTownId,
+      stationTown: draft.stationTown || '',
+      assemblyConstituency: draft.assemblyConstituency || '',
+      localityId: draft.localityId || null,
+      localityText: draft.locality,
+      addressText: draft.address,
+      pinCode: cleanPin
+    };
+
+    // 1. Instant 0ms deterministic client computation once reference bundle is loaded
+    if (locationBundle) {
+      setWardSuggestion(computeWardSuggestions(locationBundle, payload));
+    }
+
+    if (!isOnline) {
+      setWardSuggestBusy(false);
+      return;
+    }
+
+    // 2. Debounced 260ms authoritative server verification with AbortController
     const timer = window.setTimeout(() => {
       suggestAbortRef.current?.abort();
       const controller = new AbortController();
       suggestAbortRef.current = controller;
 
-      const payload = {
-        jurisdictionId: draft.wardJurisdiction || 'VVCMC',
-        townId: selectedTownId || undefined,
-        localityId: draft.localityId || null,
-        localityText: draft.locality,
-        addressText: draft.address,
-        pinCode: normalizeIndianPinCode(draft.pinCode || '')
-      };
-
-      // Instant local suggestion first if bundle is loaded
-      if (locationBundle) {
-        const localRes = computeWardSuggestions(locationBundle, payload);
-        setWardSuggestion(localRes);
-      }
-
-      if (!isOnline) return;
       setWardSuggestBusy(true);
       suggestResidentialWards(payload, controller.signal)
         .then((remote) => {
@@ -516,14 +537,19 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
         });
     }, 260);
 
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+    };
   }, [
     draft.wardJurisdiction,
+    draft.stationTown,
+    draft.assemblyConstituency,
     draft.localityId,
     draft.locality,
     draft.address,
     draft.pinCode,
     selectedTownId,
+    manualLocationMode,
     locationBundle,
     isOnline
   ]);
@@ -544,24 +570,42 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
     [previousFocusGroup, previewSide, previewManualOverride]
   );
 
-  // Contextual filtered localities for selected jurisdiction & town
+  const selectedRegionalPlace = useMemo(
+    () => (selectedPlaceId ? findRegionalStationTown(selectedPlaceId) : null),
+    [selectedPlaceId]
+  );
+
+  const visibleRegionalPlaces = useMemo(() => {
+    if (manualConstituencyMode || draft.assemblyConstituency === 'OTHER') {
+      return [];
+    }
+    return getRegionalPlacesForConstituency(draft.assemblyConstituency || '');
+  }, [draft.assemblyConstituency, manualConstituencyMode]);
+
+  const activeConstituencyOption = useMemo(
+    () => findVidhanSabhaOption(draft.assemblyConstituency || ''),
+    [draft.assemblyConstituency]
+  );
+
+  // Contextual filtered localities for selected VVCMC town
   const contextualLocalities = useMemo(() => {
-    if (!locationBundle) return [];
+    if (!locationBundle || !isVvcmcWardRequired(draft.wardJurisdiction)) return [];
+    const vvcmcTownId =
+      selectedTownId && selectedTownId.startsWith('VVCMC-') ? selectedTownId : undefined;
     return filterContextualLocalities({
       localities: locationBundle.localities,
-      jurisdictionId: draft.wardJurisdiction || 'VVCMC',
-      townId: selectedTownId || undefined,
-      query: draft.locality
-    }).slice(0, 12);
-  }, [locationBundle, draft.wardJurisdiction, selectedTownId, draft.locality]);
+      jurisdictionId: 'VVCMC',
+      townId: vvcmcTownId,
+      query: localitySearch
+    }).slice(0, 18);
+  }, [locationBundle, draft.wardJurisdiction, selectedTownId, localitySearch]);
 
   const jurisdictionWards = useMemo(() => {
     if (!locationBundle) return [];
-    const jId = draft.wardJurisdiction || 'VVCMC';
     return locationBundle.wards
-      .filter((w) => w.jurisdiction === jId)
+      .filter((w) => w.jurisdiction === 'VVCMC')
       .sort((a, b) => a.wardNumber - b.wardNumber);
-  }, [locationBundle, draft.wardJurisdiction]);
+  }, [locationBundle]);
 
   const handlePhotoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -805,11 +849,11 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
 
     const validation = validateMembershipDraft(draft, currentLang);
     const mergedErrors: MembershipValidationErrors = { ...validation.errors };
-    if (!(draft.assemblyConstituency || '').trim()) {
+    if (!manualLocationMode && !(draft.assemblyConstituency || '').trim()) {
       mergedErrors.assemblyConstituency = tr(
-        'Please select or type your Vidhan Sabha / Assembly Constituency.',
-        'कृपया तुमचा विधानसभा मतदारसंघ निवडा किंवा टाइप करा.',
-        'कृपया अपना विधानसभा निर्वाचन क्षेत्र चुनें या लिखें।'
+        'Please select your Vidhan Sabha / Assembly Constituency or pick a Place below.',
+        'कृपया तुमचा विधानसभा मतदारसंघ किंवा खालील ठिकाण निवडा.',
+        'कृपया अपना विधानसभा निर्वाचन क्षेत्र या नीचे स्थान चुनें।'
       );
     }
     if (Object.keys(mergedErrors).length > 0) {
@@ -906,9 +950,12 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
     setIssuedRecord(null);
     setIssuedAccessToken('');
     setDraft({ ...INITIAL_DRAFT, cardLanguage: currentLang });
+    setSelectedPlaceId('');
     setSelectedTownId('');
     setManualLocationMode(false);
     setManualConstituencyMode(false);
+    setLocalityManualMode(false);
+    setLocalitySearch('');
     setWardSuggestion(null);
     setReferralResult(null);
     setFormErrors({});
@@ -1922,263 +1969,336 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                       )}
                     </div>
 
-                    {/* 5, 6, 7, 8, 9, 10: Jurisdiction, Station/Town, Locality, Address, PIN, Verified Municipal Ward */}
-                    <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-4">
-                      <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#075A39]">
-                        <MapPin className="w-4 h-4 shrink-0" />
-                        <span>
-                          {tr(
-                            'Residential Location, Vidhan Sabha & Ward',
-                            'निवासी ठिकाण, विधानसभा व प्रभाग',
-                            'निवास स्थान, विधानसभा और वार्ड'
-                          )}
+                    {/* Cohesive Vidhan Sabha Constituency, Residential Location & Assisted Municipal Ward Module */}
+                    <div
+                      data-testid="location-ward-module"
+                      className="rounded-2xl border border-[#EAD7B7] bg-[#FFFDF8] p-4 sm:p-5 space-y-5 shadow-[0_1px_2px_rgba(180,67,0,0.04)]"
+                    >
+                      {/* 1. Section Header Row */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#EFE3CE]">
+                        <div className="flex items-center gap-2 text-xs sm:text-sm font-extrabold uppercase tracking-wider text-[#075A39]">
+                          <MapPin className="w-4 h-4 shrink-0 text-[#EA580C]" />
+                          <span>
+                            {tr(
+                              'Vidhan Sabha Constituency & Residential Location',
+                              'विधानसभा मतदारसंघ व निवासी ठिकाण',
+                              'विधानसभा निर्वाचन क्षेत्र एवं निवास स्थान'
+                            )}
+                          </span>
+                        </div>
+                        <span
+                          data-testid="active-ac-badge"
+                          className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-extrabold border ${
+                            activeConstituencyOption && activeConstituencyOption.code !== 'OTHER'
+                              ? 'bg-[#FFF3E3] text-[#B44300] border-[#F2CE98]'
+                              : manualLocationMode
+                                ? 'bg-slate-100 text-slate-700 border-slate-300'
+                                : 'bg-emerald-50 text-[#075A39] border-emerald-200'
+                          }`}
+                        >
+                          {activeConstituencyOption && activeConstituencyOption.code !== 'OTHER'
+                            ? currentLang === 'mr'
+                              ? activeConstituencyOption.shortMr
+                              : currentLang === 'hi'
+                                ? activeConstituencyOption.shortHi
+                                : activeConstituencyOption.shortEn
+                            : manualLocationMode
+                              ? tr('Custom Location', 'स्वतःचे ठिकाण', 'कस्टम स्थान')
+                              : tr('Palghar District · All ACs', 'पालघर जिल्हा · सर्व मतदारसंघ', 'पालघर जिला · सभी क्षेत्र')}
                         </span>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
-                        {/* 5. Municipal Jurisdiction */}
-                        <div>
-                          <div className="flex items-end justify-between gap-2 mb-1.5 sm:min-h-[32px]">
-                            <label
-                              htmlFor="bjp-jurisdiction"
-                              className="block text-xs font-extrabold text-slate-800 leading-tight"
-                            >
-                              {tr(
-                                '5. Municipal Jurisdiction *',
-                                '५. महानगरपालिका / जिल्हा कार्यक्षेत्र *',
-                                '5. नगर निगम / जिला क्षेत्र *'
-                              )}
-                            </label>
-                          </div>
-                          <select
-                            id="bjp-jurisdiction"
-                            value={draft.wardJurisdiction || 'VVCMC'}
-                            onChange={(e) =>
+                      {/* 2. Vidhan Sabha / Assembly Constituency Dropdown */}
+                      <div data-testid="bjp-vidhan-sabha-section" className="space-y-1.5">
+                        <label
+                          htmlFor="bjp-constituency"
+                          className="block text-xs font-extrabold text-slate-900"
+                        >
+                          {tr(
+                            'Vidhan Sabha / Assembly Constituency',
+                            'विधानसभा मतदारसंघ',
+                            'विधानसभा निर्वाचन क्षेत्र'
+                          )}
+                        </label>
+                        <select
+                          id="bjp-constituency"
+                          data-testid="bjp-constituency-select"
+                          value={
+                            manualConstituencyMode
+                              ? 'OTHER'
+                              : activeConstituencyOption?.code || ''
+                          }
+                          onFocus={() => handleFieldFocus('assemblyConstituency')}
+                          onChange={(e) => {
+                            const nextCode = e.target.value;
+                            if (!nextCode) {
+                              setManualConstituencyMode(false);
+                              setManualLocationMode(false);
                               setDraft((p) => ({
                                 ...p,
-                                wardJurisdiction: e.target.value,
+                                assemblyConstituency: ''
+                              }));
+                              setFormErrors((er) => ({ ...er, assemblyConstituency: undefined }));
+                              return;
+                            }
+                            if (nextCode === 'OTHER') {
+                              setManualConstituencyMode(true);
+                              setManualLocationMode(true);
+                              setSelectedPlaceId('');
+                              setSelectedTownId(MANUAL_LOCATION_VALUE);
+                              setLocalityManualMode(true);
+                              setLocalitySearch('');
+                              setDraft((p) => ({
+                                ...p,
+                                assemblyConstituency: '',
+                                stationTown: '',
+                                wardJurisdiction: 'CUSTOM',
+                                localityId: null,
+                                locality: '',
                                 residentialWardId: '',
                                 residentialWardNumber: null
-                              }))
+                              }));
+                              setFormErrors((er) => ({
+                                ...er,
+                                assemblyConstituency: undefined,
+                                residentialWard: undefined
+                              }));
+                              return;
                             }
-                            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF6B00]/40 focus:border-[#FF6B00]"
-                          >
-                            {(locationBundle?.jurisdictions &&
-                            locationBundle.jurisdictions.some(
-                              (j) => j.jurisdictionId === 'PALGHAR_DISTRICT'
-                            )
-                              ? locationBundle.jurisdictions
-                              : [
-                                  {
-                                    jurisdictionId: 'VVCMC',
-                                    nameEn: 'Vasai-Virar City Municipal Corporation (VVCMC)',
-                                    nameMr: 'वसई-विरार शहर महानगरपालिका (VVCMC)',
-                                    nameHi: 'वसई-विरार शहर महानगरपालिका (VVCMC)'
-                                  },
-                                  {
-                                    jurisdictionId: 'PALGHAR_DISTRICT',
-                                    nameEn: 'Palghar District — Municipal Council / Gram Panchayat',
-                                    nameMr: 'पालघर जिल्हा — नगरपरिषद / ग्रामपंचायत',
-                                    nameHi: 'पालघर जिला — नगर परिषद / ग्राम पंचायत'
-                                  }
-                                ]
-                            ).map((j) => (
-                              <option key={j.jurisdictionId} value={j.jurisdictionId}>
-                                {currentLang === 'mr'
-                                  ? j.nameMr
-                                  : currentLang === 'hi'
-                                    ? j.nameHi
-                                    : j.nameEn}
-                              </option>
-                            ))}
-                          </select>
+
+                            setManualConstituencyMode(false);
+                            setManualLocationMode(false);
+                            const opt = findVidhanSabhaOption(nextCode);
+                            const currentPlace = selectedPlaceId
+                              ? findRegionalStationTown(selectedPlaceId)
+                              : null;
+                            const keepCurrentPlace =
+                              currentPlace && currentPlace.constituencyCode === nextCode;
+
+                            if (!keepCurrentPlace) {
+                              setSelectedPlaceId('');
+                              setSelectedTownId('');
+                              setLocalitySearch('');
+                              setLocalityManualMode(false);
+                            }
+
+                            setDraft((p) => {
+                              const nextJurisdiction = keepCurrentPlace
+                                ? currentPlace.jurisdictionId
+                                : opt?.defaultJurisdiction || 'VVCMC';
+                              const outsideVvcmc = !isVvcmcWardRequired(nextJurisdiction);
+                              return {
+                                ...p,
+                                assemblyConstituency: nextCode,
+                                wardJurisdiction: nextJurisdiction,
+                                stationTown: keepCurrentPlace ? p.stationTown : '',
+                                localityId: keepCurrentPlace ? p.localityId : null,
+                                locality: keepCurrentPlace ? p.locality : '',
+                                residentialWardId:
+                                  !keepCurrentPlace || outsideVvcmc ? '' : p.residentialWardId,
+                                residentialWardNumber:
+                                  !keepCurrentPlace || outsideVvcmc
+                                    ? null
+                                    : p.residentialWardNumber
+                              };
+                            });
+                            setFormErrors((er) => ({
+                              ...er,
+                              assemblyConstituency: undefined,
+                              residentialWard: undefined
+                            }));
+                          }}
+                          className="w-full rounded-xl border border-[#DFD1B8] bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#EA580C]/35 focus:border-[#EA580C]"
+                        >
+                          <option value="">
+                            {tr(
+                              'All Palghar District Vidhan Sabha Constituencies (Auto-select by Place)',
+                              'पालघर जिल्ह्यातील सर्व विधानसभा मतदारसंघ (ठिकाणानुसार आपोआप निवड)',
+                              'पालघर जिले के सभी विधानसभा क्षेत्र (स्थान के अनुसार स्वतः चयन)'
+                            )}
+                          </option>
+                          {VIDHAN_SABHA_CONSTITUENCIES.map((c) => (
+                            <option key={c.code} value={c.code}>
+                              {currentLang === 'mr' ? c.mr : currentLang === 'hi' ? c.hi : c.en}
+                            </option>
+                          ))}
+                        </select>
+                        <p className="text-[11px] text-slate-600">
+                          {tr(
+                            'Selecting your constituency filters places below — or click any Place directly to auto-select its Vidhan Sabha.',
+                            'मतदारसंघ निवडल्यास खालील ठिकाणे फिल्टर होतील — किंवा खालील ठिकाण निवडल्यास विधानसभा आपोआप निवडली जाईल.',
+                            'निर्वाचन क्षेत्र चुनने पर नीचे के स्थान फ़िल्टर होंगे — या सीधे स्थान चुनकर विधानसभा स्वतः चुनें।'
+                          )}
+                        </p>
+                        {formErrors.assemblyConstituency && (
+                          <p className="text-xs font-semibold text-red-600">
+                            {formErrors.assemblyConstituency}
+                          </p>
+                        )}
+                      </div>
+
+                      {/* 3. Step 4: Station / Town / Place Pill Selector (18 Places + 19th Manual Toggle) */}
+                      <div className="space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <label className="text-xs font-extrabold text-slate-900">
+                            {tr(
+                              '4. Vidhan Sabha / Constituency · Place * · Shown on Card Front',
+                              '४. विधानसभा / मतदारसंघ · ठिकाण * · ओळखपत्राच्या समोर दिसेल',
+                              '4. विधानसभा / क्षेत्र · स्थान * · कार्ड के सामने दिखेगा'
+                            )}
+                          </label>
+                          {draft.stationTown && (
+                            <span
+                              data-testid="selected-place-card-badge"
+                              className="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-mono font-extrabold uppercase tracking-wider bg-[#075A39] text-[#FFFDF8]"
+                            >
+                              {draft.stationTown}
+                            </span>
+                          )}
                         </div>
 
-                        {/* 6. Station / Town (All Vasai-Virar & Palghar Places + Manual Location Entry) */}
-                        <div>
-                          <div className="flex items-end justify-between gap-2 mb-1.5 sm:min-h-[32px]">
-                            <label
-                              htmlFor={
-                                manualLocationMode ? 'bjp-station-town-manual' : 'bjp-station-town'
-                              }
-                              className="block text-xs font-extrabold text-slate-800 leading-tight"
-                            >
-                              {tr(
-                                '6. Station / Town / Village *',
-                                '६. स्थानक / शहर / गाव *',
-                                '6. स्टेशन / शहर / गांव *'
-                              )}
-                            </label>
-                            <button
-                              type="button"
-                              data-testid="bjp-toggle-manual-location"
-                              onClick={() => {
-                                if (manualLocationMode) {
+                        <div
+                          role="group"
+                          aria-label={tr(
+                            'Select your Station, Town, or Place',
+                            'तुमचे स्थानक, शहर किंवा ठिकाण निवडा',
+                            'अपना स्टेशन, शहर या स्थान चुनें'
+                          )}
+                          data-testid="regional-places-grid"
+                          className="flex flex-wrap gap-2"
+                        >
+                          {visibleRegionalPlaces.map((place) => {
+                            const isSelected =
+                              !manualLocationMode && selectedPlaceId === place.placeId;
+                            const label =
+                              currentLang === 'mr'
+                                ? place.nameMr
+                                : currentLang === 'hi'
+                                  ? place.nameHi
+                                  : place.nameEn;
+                            return (
+                              <button
+                                key={place.placeId}
+                                type="button"
+                                data-testid={`place-pill-${place.placeId}`}
+                                aria-pressed={isSelected}
+                                onFocus={() => handleFieldFocus('stationTown')}
+                                onClick={() => {
+                                  setSelectedPlaceId(place.placeId);
+                                  setSelectedTownId(place.townId);
                                   setManualLocationMode(false);
-                                  setSelectedTownId('');
-                                  setDraft((p) => ({ ...p, stationTown: '' }));
-                                } else {
-                                  setManualLocationMode(true);
-                                  setSelectedTownId(MANUAL_LOCATION_VALUE);
+                                  setManualConstituencyMode(false);
+                                  setLocalityManualMode(false);
+                                  setLocalitySearch('');
                                   setDraft((p) => ({
                                     ...p,
-                                    stationTown: '',
-                                    localityId: null
+                                    stationTown: place.cardDisplayLabel,
+                                    assemblyConstituency: place.constituencyCode,
+                                    wardJurisdiction: place.jurisdictionId,
+                                    localityId: null,
+                                    locality: '',
+                                    pinCode: '',
+                                    residentialWardId: '',
+                                    residentialWardNumber: null
                                   }));
-                                }
-                                setFormErrors((er) => ({ ...er, stationTown: undefined }));
-                                handleFieldFocus('stationTown');
-                              }}
-                              className="text-[11px] font-extrabold text-[#B44300] hover:text-[#FF6B00] underline underline-offset-2 cursor-pointer shrink-0"
-                            >
-                              {manualLocationMode
-                                ? tr('Choose from list', 'यादीतून निवडा', 'सूची से चुनें')
-                                : tr('Type manually', 'स्वत: टाइप करा', 'स्वयं लिखें')}
-                            </button>
-                          </div>
+                                  setFormErrors((er) => ({
+                                    ...er,
+                                    stationTown: undefined,
+                                    assemblyConstituency: undefined,
+                                    locality: undefined,
+                                    residentialWard: undefined
+                                  }));
+                                  handleFieldFocus('stationTown');
+                                }}
+                                className={`px-3 py-1.5 min-h-[36px] rounded-full text-xs font-bold border transition-all cursor-pointer ${
+                                  isSelected
+                                    ? 'bg-[#EA580C] text-white border-[#C2410C] shadow-xs ring-2 ring-[#EA580C]/25'
+                                    : place.jurisdictionId === 'VVCMC'
+                                      ? 'bg-white text-slate-800 border-[#E5D3B3] hover:border-[#EA580C] hover:bg-[#FFF6EB]'
+                                      : 'bg-[#FAF8F4] text-slate-700 border-slate-300 hover:border-[#075A39] hover:bg-emerald-50/50'
+                                }`}
+                              >
+                                {label}
+                              </button>
+                            );
+                          })}
 
-                          <select
-                            id="bjp-station-town"
-                            data-testid="bjp-station-town-select"
-                            value={manualLocationMode ? MANUAL_LOCATION_VALUE : selectedTownId}
-                            onFocus={() => handleFieldFocus('stationTown')}
-                            onChange={(e) => {
-                              const nextTownId = e.target.value;
-                              if (nextTownId === MANUAL_LOCATION_VALUE) {
-                                setManualLocationMode(true);
-                                setSelectedTownId(MANUAL_LOCATION_VALUE);
+                          {/* 19th Button: Other / Type Your Location */}
+                          <button
+                            type="button"
+                            data-testid="bjp-toggle-manual-location"
+                            aria-pressed={manualLocationMode}
+                            onClick={() => {
+                              if (manualLocationMode) {
+                                setManualLocationMode(false);
+                                setManualConstituencyMode(false);
+                                setSelectedPlaceId('');
+                                setSelectedTownId('');
+                                setLocalityManualMode(false);
                                 setDraft((p) => ({
                                   ...p,
                                   stationTown: '',
-                                  localityId: null
-                                }));
-                                setFormErrors((er) => ({ ...er, stationTown: undefined }));
-                                return;
-                              }
-
-                              setManualLocationMode(false);
-                              setSelectedTownId(nextTownId);
-                              const placeObj = PALGHAR_DISTRICT_PLACES.find(
-                                (p) => p.townId === nextTownId
-                              );
-                              const bundleTownObj = locationBundle?.towns.find(
-                                (t) => t.townId === nextTownId
-                              );
-                              const nextLabel =
-                                placeObj?.cardDisplayLabel ||
-                                bundleTownObj?.cardDisplayLabel ||
-                                nextTownId;
-                              const nextJurisdiction =
-                                placeObj?.jurisdictionId ||
-                                inferJurisdictionForStationTown(nextLabel);
-                              const inferredConstituency =
-                                placeObj?.defaultConstituency ||
-                                inferVidhanSabhaForStationTown(nextLabel);
-
-                              setDraft((p) => {
-                                const switchingToPalghar =
-                                  isPalgharDistrictJurisdiction(nextJurisdiction);
-                                return {
-                                  ...p,
-                                  stationTown: nextLabel,
-                                  wardJurisdiction: nextJurisdiction,
-                                  residentialWardId: switchingToPalghar ? '' : p.residentialWardId,
-                                  residentialWardNumber: switchingToPalghar
-                                    ? null
-                                    : p.residentialWardNumber,
-                                  assemblyConstituency:
-                                    !manualConstituencyMode && inferredConstituency
-                                      ? inferredConstituency
-                                      : p.assemblyConstituency,
+                                  wardJurisdiction: 'VVCMC',
+                                  assemblyConstituency: '',
                                   localityId: null,
-                                  locality: ''
-                                };
-                              });
+                                  locality: '',
+                                  residentialWardId: '',
+                                  residentialWardNumber: null
+                                }));
+                              } else {
+                                setManualLocationMode(true);
+                                setSelectedPlaceId('');
+                                setSelectedTownId(MANUAL_LOCATION_VALUE);
+                                setLocalityManualMode(true);
+                                setLocalitySearch('');
+                                setDraft((p) => ({
+                                  ...p,
+                                  stationTown: '',
+                                  wardJurisdiction: 'CUSTOM',
+                                  localityId: null,
+                                  residentialWardId: '',
+                                  residentialWardNumber: null
+                                }));
+                              }
                               setFormErrors((er) => ({
                                 ...er,
                                 stationTown: undefined,
-                                ...(inferredConstituency
-                                  ? { assemblyConstituency: undefined }
-                                  : {}),
-                                ...(isPalgharDistrictJurisdiction(nextJurisdiction)
-                                  ? { residentialWard: undefined }
-                                  : {})
+                                residentialWard: undefined
                               }));
+                              handleFieldFocus('stationTown');
                             }}
-                            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF6B00]/40 focus:border-[#FF6B00]"
+                            className={`px-3 py-1.5 min-h-[36px] rounded-full text-xs font-extrabold border transition-all cursor-pointer ${
+                              manualLocationMode
+                                ? 'bg-[#075A39] text-white border-[#05452B] shadow-xs'
+                                : 'bg-white text-[#B44300] border-dashed border-[#D99B52] hover:bg-[#FFF6EB]'
+                            }`}
                           >
-                            <option value="">
-                              {tr(
-                                '-- Select Palghar / Vasai / Virar / Nalasopara / Boisar --',
-                                '-- पालघर / वसई / विरार / नालासोपारा / बोईसर निवडा --',
-                                '-- पालघर / वसई / विरार / नालासोपारा / बोईसर चुनें --'
-                              )}
-                            </option>
-                            <optgroup
-                              label={tr(
-                                'Vasai–Virar Belt (VVCMC)',
-                                'वसई-विरार विभाग (VVCMC)',
-                                'वसई-विरार क्षेत्र (VVCMC)'
-                              )}
-                            >
-                              {PALGHAR_DISTRICT_PLACES.filter(
-                                (p) => p.group === 'vasai_virar'
-                              ).map((t) => (
-                                <option key={t.townId} value={t.townId}>
-                                  {currentLang === 'mr'
-                                    ? `${t.nameMr} (${t.nameEn})`
-                                    : currentLang === 'hi'
-                                      ? `${t.nameHi} (${t.nameEn})`
-                                      : t.nameEn}
-                                </option>
-                              ))}
-                            </optgroup>
-                            <optgroup
-                              label={tr(
-                                'Palghar District & Western Railway Belt',
-                                'पालघर जिल्हा व पश्चिम रेल्वे पट्टा',
-                                'पालघर जिला व पश्चिम रेलवे क्षेत्र'
-                              )}
-                            >
-                              {PALGHAR_DISTRICT_PLACES.filter(
-                                (p) => p.group === 'palghar_district'
-                              ).map((t) => (
-                                <option key={t.townId} value={t.townId}>
-                                  {currentLang === 'mr'
-                                    ? `${t.nameMr} (${t.nameEn})`
-                                    : currentLang === 'hi'
-                                      ? `${t.nameHi} (${t.nameEn})`
-                                      : t.nameEn}
-                                </option>
-                              ))}
-                            </optgroup>
-                            <optgroup
-                              label={tr(
-                                'Other / Custom Location',
-                                'इतर / स्वतःचे ठिकाण',
-                                'अन्य / स्वयं का स्थान'
-                              )}
-                            >
-                              <option value={MANUAL_LOCATION_VALUE}>
-                                {tr(
-                                  'Other — Type Location Manually',
-                                  'इतर — तुमचे ठिकाण स्वतः टाइप करा',
-                                  'अन्य — अपना स्थान स्वयं लिखें'
-                                )}
-                              </option>
-                            </optgroup>
-                          </select>
+                            {tr(
+                              'Other / Type Your Location',
+                              'इतर / तुमचे ठिकाण स्वतः लिहा',
+                              'अन्य / अपना स्थान स्वयं लिखें'
+                            )}
+                          </button>
+                        </div>
 
-                          {manualLocationMode && (
-                            <div className="mt-2 rounded-xl border border-[#F4D391] bg-[#FFFDF7] p-2.5 space-y-1.5">
+                        {/* Manual Custom Location + Optional Custom Constituency Inputs */}
+                        {manualLocationMode && (
+                          <div
+                            data-testid="manual-location-panel"
+                            className="rounded-xl border border-[#F2CE98] bg-white p-3.5 grid grid-cols-1 sm:grid-cols-2 gap-3"
+                          >
+                            <div className="space-y-1">
                               <div className="flex items-center justify-between gap-2">
-                                <span className="text-[11px] font-extrabold text-[#B44300]">
+                                <label
+                                  htmlFor="bjp-station-town-manual"
+                                  className="text-xs font-extrabold text-slate-900"
+                                >
                                   {tr(
-                                    'Enter your Station / Town / Village manually',
-                                    'तुमचे स्थानक / शहर / गाव स्वतः टाइप करा',
-                                    'अपना स्टेशन / शहर / गांव स्वयं लिखें'
+                                    'Town / City / Village *',
+                                    'शहर / गाव / स्थानक *',
+                                    'शहर / गांव / स्टेशन *'
                                   )}
-                                </span>
+                                </label>
                                 <span className="text-[10px] font-mono text-slate-500">
                                   {(draft.stationTown || '').length}/{FIELD_LIMITS.stationTownMax}
                                 </span>
@@ -2192,209 +2312,125 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                                 onFocus={() => handleFieldFocus('stationTown')}
                                 onChange={(e) => {
                                   const nextVal = e.target.value;
-                                  const autoConst = !manualConstituencyMode
-                                    ? inferVidhanSabhaForStationTown(nextVal)
-                                    : '';
                                   setDraft((p) => ({
                                     ...p,
                                     stationTown: nextVal,
-                                    assemblyConstituency:
-                                      !p.assemblyConstituency && autoConst
-                                        ? autoConst
-                                        : p.assemblyConstituency
+                                    wardJurisdiction: 'CUSTOM'
                                   }));
-                                  setFormErrors((er) => ({
-                                    ...er,
-                                    stationTown: undefined,
-                                    ...(autoConst ? { assemblyConstituency: undefined } : {})
-                                  }));
+                                  setFormErrors((er) => ({ ...er, stationTown: undefined }));
                                 }}
                                 placeholder={tr(
-                                  'e.g. Palghar West, Kelve Beach, Rajodi, Bordi, Custom Village...',
-                                  'उदा. पालघर पश्चिम, केळवे बीच, राजोडी, बोर्डी, गावाचे नाव...',
-                                  'उदा. पालघर पश्चिम, केलवे बीच, राजोडी, बोर्डी, गांव का नाम...'
+                                  'e.g. Mira Road, Kelve Beach, Bordi, Custom Village...',
+                                  'उदा. मीरा रोड, केळवे बीच, बोर्डी, गावाचे नाव...',
+                                  'उदा. मीरा रोड, केलवे बीच, बोर्डी, गांव का नाम...'
                                 )}
-                                className="w-full rounded-lg border border-[#F4D391] bg-white px-3 py-2 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF6B00]/40 focus:border-[#FF6B00]"
+                                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#EA580C]/35 focus:border-[#EA580C]"
                               />
-                              <p className="text-[11px] text-slate-600">
-                                {tr(
-                                  'Auto-matches your Vidhan Sabha constituency and records your local place.',
-                                  'विधानसभा मतदारसंघ जुळवण्यासाठी व स्थानिक नोंदणीसाठी वापरले जाईल.',
-                                  'विधानसभा क्षेत्र मिलाने और स्थानीय रिकॉर्ड के लिए उपयोग होगा।'
-                                )}
-                              </p>
                             </div>
-                          )}
 
-                          {formErrors.stationTown && (
-                            <p className="mt-1 text-xs font-semibold text-red-600">
-                              {formErrors.stationTown}
-                            </p>
-                          )}
-                        </div>
-
-                        {/* Vidhan Sabha / Assembly Constituency Section */}
-                        <div
-                          data-testid="bjp-vidhan-sabha-section"
-                          className="sm:col-span-2 rounded-xl border border-[#F4D391] bg-[#FAF9F5] p-3.5 space-y-2.5"
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div>
+                            <div className="space-y-1">
                               <label
-                                htmlFor={
-                                  manualConstituencyMode
-                                    ? 'bjp-constituency-manual'
-                                    : 'bjp-constituency'
-                                }
+                                htmlFor="bjp-constituency-manual"
                                 className="block text-xs font-extrabold text-slate-900"
                               >
                                 {tr(
-                                  'Vidhan Sabha / Constituency * (Front of Card)',
-                                  'विधानसभा / मतदारसंघ * (समोर दिसेल)',
-                                  'विधानसभा / निर्वाचन क्षेत्र * (सामने दिखेगा)'
+                                  'Custom Vidhan Sabha / Constituency (Optional)',
+                                  'विधानसभा मतदारसंघ (ऐच्छिक)',
+                                  'विधानसभा निर्वाचन क्षेत्र (वैकल्पिक)'
                                 )}
                               </label>
-                              <p className="text-[11px] text-slate-600">
-                                {tr(
-                                  'Printed live on the front of your membership card · auto-matched from your Station / Town, or select/type below',
-                                  'तुमच्या ओळखपत्राच्या पुढील बाजूस थेट छापले जाईल · स्थानक / शहरानुसार निवडले जाते किंवा खाली निवडा / टाइप करा',
-                                  'आपके पहचान पत्र के सामने सीधे छपेगा · स्टेशन / शहर से स्वतः चयनित या नीचे चुनें / लिखें'
+                              <input
+                                id="bjp-constituency-manual"
+                                data-testid="bjp-constituency-manual-input"
+                                type="text"
+                                maxLength={FIELD_LIMITS.assemblyConstituencyMax}
+                                value={
+                                  draft.assemblyConstituency === 'OTHER'
+                                    ? ''
+                                    : draft.assemblyConstituency || ''
+                                }
+                                onFocus={() => handleFieldFocus('assemblyConstituency')}
+                                onChange={(e) => {
+                                  setDraft((p) => ({
+                                    ...p,
+                                    assemblyConstituency: e.target.value
+                                  }));
+                                  setFormErrors((er) => ({
+                                    ...er,
+                                    assemblyConstituency: undefined
+                                  }));
+                                }}
+                                placeholder={tr(
+                                  'e.g. 145 – Mira Bhayandar, Bhiwandi Rural...',
+                                  'उदा. १४५ – मीरा भाईंदर, भिवंडी ग्रामीण...',
+                                  'उदा. 145 – मीरा भाईंदर, भिवंडी ग्रामीण...'
                                 )}
-                              </p>
+                                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#EA580C]/35 focus:border-[#EA580C]"
+                              />
                             </div>
+                          </div>
+                        )}
+
+                        {formErrors.stationTown && (
+                          <p className="text-xs font-semibold text-red-600">
+                            {formErrors.stationTown}
+                          </p>
+                        )}
+                      </div>
+
+                      {/* 4. Step 5: Locality / Area Picker (Verified Searchable Picker + "My locality isn't listed" Manual Toggle) */}
+                      <div className="space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <label
+                            htmlFor={
+                              localityManualMode || manualLocationMode
+                                ? 'bjp-locality'
+                                : 'bjp-locality-search'
+                            }
+                            className="text-xs font-extrabold text-slate-900"
+                          >
+                            {tr('5. Locality / Area *', '५. परिसर / विभाग *', '5. क्षेत्र / परिसर *')}
+                          </label>
+                          {!manualLocationMode && (
                             <button
                               type="button"
-                              data-testid="bjp-toggle-manual-constituency"
+                              data-testid="toggle-locality-manual-btn"
                               onClick={() => {
-                                if (manualConstituencyMode) {
-                                  setManualConstituencyMode(false);
-                                  setDraft((p) => ({ ...p, assemblyConstituency: '' }));
-                                } else {
-                                  setManualConstituencyMode(true);
-                                  setDraft((p) => ({ ...p, assemblyConstituency: '' }));
-                                }
-                                setFormErrors((er) => ({
-                                  ...er,
-                                  assemblyConstituency: undefined
-                                }));
-                                handleFieldFocus('assemblyConstituency');
+                                setLocalityManualMode((prev) => {
+                                  const next = !prev;
+                                  if (next) {
+                                    setDraft((p) => ({ ...p, localityId: null }));
+                                  } else {
+                                    setLocalitySearch('');
+                                  }
+                                  return next;
+                                });
                               }}
-                              className="text-[11px] font-extrabold text-[#B44300] hover:text-[#FF6B00] underline underline-offset-2 cursor-pointer shrink-0"
+                              className="text-[11px] font-extrabold text-[#B44300] hover:text-[#EA580C] underline underline-offset-2 cursor-pointer"
                             >
-                              {manualConstituencyMode
-                                ? tr('Choose from 6 Palghar constituencies', 'पालघर मतदारसंघ निवडा', 'पालघर क्षेत्र सूची से चुनें')
-                                : tr('Other constituency (Type manually)', 'इतर मतदारसंघ (स्वत: टाइप करा)', 'अन्य क्षेत्र (स्वयं लिखें)')}
+                              {localityManualMode
+                                ? tr(
+                                    'Choose from verified localities',
+                                    'सत्यापित परिसरातून निवडा',
+                                    'सत्यापित क्षेत्रों से चुनें'
+                                  )
+                                : tr(
+                                    "My locality isn't listed",
+                                    'माझा परिसर यादीत नाही',
+                                    'मेरा क्षेत्र सूची में नहीं है'
+                                  )}
                             </button>
-                          </div>
-
-                          <select
-                            id="bjp-constituency"
-                            data-testid="bjp-constituency-select"
-                            value={
-                              manualConstituencyMode
-                                ? MANUAL_CONSTITUENCY_VALUE
-                                : draft.assemblyConstituency || ''
-                            }
-                            onFocus={() => handleFieldFocus('assemblyConstituency')}
-                            onChange={(e) => {
-                              const nextConst = e.target.value;
-                              if (nextConst === MANUAL_CONSTITUENCY_VALUE) {
-                                setManualConstituencyMode(true);
-                                setDraft((p) => ({ ...p, assemblyConstituency: '' }));
-                                setFormErrors((er) => ({
-                                  ...er,
-                                  assemblyConstituency: undefined
-                                }));
-                                return;
-                              }
-                              setManualConstituencyMode(false);
-                              setDraft((p) => ({ ...p, assemblyConstituency: nextConst }));
-                              setFormErrors((er) => ({
-                                ...er,
-                                assemblyConstituency: undefined
-                              }));
-                            }}
-                            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF6B00]/40 focus:border-[#FF6B00]"
-                          >
-                            <option value="">
-                              {tr(
-                                '-- Select Vidhan Sabha / Constituency --',
-                                '-- तुमचा विधानसभा / मतदारसंघ निवडा --',
-                                '-- अपना विधानसभा / निर्वाचन क्षेत्र चुनें --'
-                              )}
-                            </option>
-                            {VIDHAN_SABHA_CONSTITUENCIES.map((c) => (
-                              <option key={c.value} value={c.value}>
-                                {currentLang === 'mr'
-                                  ? c.mr
-                                  : currentLang === 'hi'
-                                    ? c.hi
-                                    : c.en}
-                              </option>
-                            ))}
-                            <option value={MANUAL_CONSTITUENCY_VALUE}>
-                              {tr(
-                                'Other — Type Vidhan Sabha / Constituency Manually',
-                                'इतर — विधानसभा मतदारसंघ स्वतः टाइप करा',
-                                'अन्य — विधानसभा क्षेत्र स्वयं लिखें'
-                              )}
-                            </option>
-                          </select>
-
-                          {manualConstituencyMode && (
-                            <input
-                              id="bjp-constituency-manual"
-                              data-testid="bjp-constituency-manual-input"
-                              type="text"
-                              maxLength={FIELD_LIMITS.assemblyConstituencyMax}
-                              value={draft.assemblyConstituency || ''}
-                              onFocus={() => handleFieldFocus('assemblyConstituency')}
-                              onChange={(e) => {
-                                setDraft((p) => ({
-                                  ...p,
-                                  assemblyConstituency: e.target.value
-                                }));
-                                setFormErrors((er) => ({
-                                  ...er,
-                                  assemblyConstituency: undefined
-                                }));
-                              }}
-                              placeholder={tr(
-                                'e.g. 145 — Mira Bhayandar, Bhiwandi Rural...',
-                                'उदा. १४५ — मीरा भाईंदर, भिवंडी ग्रामीण...',
-                                'उदा. 145 — मीरा भाईंदर, भिवंडी ग्रामीण...'
-                              )}
-                              className="w-full rounded-xl border border-[#F4D391] bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF6B00]/40 focus:border-[#FF6B00]"
-                            />
-                          )}
-
-                          {formErrors.assemblyConstituency && (
-                            <p className="text-xs font-semibold text-red-600">
-                              {formErrors.assemblyConstituency}
-                            </p>
                           )}
                         </div>
 
-                        {/* 7. Locality / Area with contextual suggestions */}
-                        <div className="relative">
-                          <label
-                            htmlFor="bjp-locality"
-                            className="block text-xs font-extrabold text-slate-800 mb-1.5"
-                          >
-                            {tr('7. Locality / Area *', '७. परिसर / विभाग *', '7. क्षेत्र / परिसर *')}
-                          </label>
+                        {localityManualMode || manualLocationMode ? (
                           <input
                             id="bjp-locality"
+                            data-testid="bjp-locality-manual-input"
                             type="text"
                             maxLength={FIELD_LIMITS.localityMax}
                             value={draft.locality}
-                            onFocus={() => {
-                              handleFieldFocus('locality');
-                              setLocalityDropdownOpen(true);
-                            }}
-                            onBlur={() => {
-                              window.setTimeout(() => setLocalityDropdownOpen(false), 180);
-                            }}
+                            onFocus={() => handleFieldFocus('locality')}
                             onChange={(e) => {
                               setDraft((p) => ({
                                 ...p,
@@ -2402,115 +2438,215 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                                 localityId: null
                               }));
                               setFormErrors((er) => ({ ...er, locality: undefined }));
-                              setLocalityDropdownOpen(true);
                             }}
                             placeholder={tr(
-                              'e.g. Virar West, Evershine City, Achole',
-                              'उदा. विरार पश्चिम, एव्हरशाईन सिटी',
-                              'उदा. विरार पश्चिम, एवरशाइन सिटी'
+                              'Type your exact locality, road, or village area...',
+                              'तुमचा परिसर, रस्ता किंवा गावाचे नाव लिहा...',
+                              'अपना क्षेत्र, मार्ग या गांव का नाम लिखें...'
                             )}
-                            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF6B00]/40 focus:border-[#FF6B00]"
+                            className="w-full rounded-xl border border-[#DFD1B8] bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#EA580C]/35 focus:border-[#EA580C]"
                           />
-
-                          {localityDropdownOpen && contextualLocalities.length > 0 && (
-                            <div className="absolute z-20 mt-1 w-full max-h-52 overflow-y-auto rounded-xl border border-[#F4D391] bg-white shadow-lg divide-y divide-slate-100">
-                              {contextualLocalities.map((loc) => (
-                                <button
-                                  key={loc.localityId}
-                                  type="button"
-                                  onMouseDown={(e) => e.preventDefault()}
-                                  onClick={() => {
-                                    const matchedTown = locationBundle?.towns.find(
-                                      (t) => t.townId === loc.townId
-                                    );
-                                    if (matchedTown && !selectedTownId) {
-                                      setSelectedTownId(matchedTown.townId);
-                                    }
-                                    setDraft((p) => ({
-                                      ...p,
-                                      localityId: loc.localityId,
-                                      locality: loc.nameEn,
-                                      stationTown:
-                                        p.stationTown || matchedTown?.cardDisplayLabel || p.stationTown,
-                                      pinCode: p.pinCode || loc.pinCodes[0] || ''
-                                    }));
-                                    setFormErrors((er) => ({
-                                      ...er,
-                                      locality: undefined,
-                                      stationTown: undefined
-                                    }));
-                                    setLocalityDropdownOpen(false);
-                                  }}
-                                  className="w-full text-left px-3.5 py-2 hover:bg-orange-50 text-xs flex items-center justify-between gap-2 cursor-pointer"
-                                >
-                                  <span className="font-bold text-slate-900">
-                                    {loc.nameEn}
-                                    {loc.nameMr && loc.nameMr !== loc.nameEn ? ` · ${loc.nameMr}` : ''}
-                                  </span>
-                                  {loc.pinCodes[0] && (
-                                    <span className="font-mono text-[10px] text-slate-500 shrink-0">
-                                      {loc.pinCodes[0]}
-                                    </span>
-                                  )}
-                                </button>
-                              ))}
+                        ) : isVvcmcWardRequired(draft.wardJurisdiction) ? (
+                          <div className="space-y-2.5">
+                            <div className="relative">
+                              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                              <input
+                                id="bjp-locality-search"
+                                data-testid="bjp-locality-search-input"
+                                type="text"
+                                value={localitySearch}
+                                onFocus={() => handleFieldFocus('locality')}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setLocalitySearch(val);
+                                  setDraft((p) => ({
+                                    ...p,
+                                    locality: val,
+                                    localityId: null
+                                  }));
+                                  setFormErrors((er) => ({ ...er, locality: undefined }));
+                                }}
+                                placeholder={tr(
+                                  'Search locality in English, Marathi, Hindi, alias or PIN (e.g. Oswal Nagari, 401209)...',
+                                  'परिसर मराठी, हिंदी, इंग्रजी किंवा पिन कोडने शोधा (उदा. ओसवाल नगरी, 401209)...',
+                                  'क्षेत्र हिंदी, मराठी, अंग्रेज़ी या पिन कोड से खोजें (उदा. ओसवाल नगरी, 401209)...'
+                                )}
+                                className="w-full rounded-xl border border-[#DFD1B8] bg-white pl-9 pr-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#EA580C]/35 focus:border-[#EA580C]"
+                              />
                             </div>
-                          )}
 
-                          {formErrors.locality && (
-                            <p className="mt-1 text-xs font-semibold text-red-600">
-                              {formErrors.locality}
-                            </p>
-                          )}
-                        </div>
-
-                        {/* 9. PIN Code (Optional) */}
-                        <div>
-                          <label
-                            htmlFor="bjp-pincode"
-                            className="block text-xs font-extrabold text-slate-800 mb-1.5"
-                          >
-                            {tr(
-                              '9. PIN Code (Optional)',
-                              '९. पिन कोड (ऐच्छिक)',
-                              '9. पिन कोड (वैकल्पिक)'
+                            {contextualLocalities.length > 0 ? (
+                              <div
+                                data-testid="verified-locality-pills"
+                                className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto p-2 rounded-xl border border-[#EFE3CE] bg-white"
+                              >
+                                {contextualLocalities.map((loc) => {
+                                  const isPicked = draft.localityId === loc.localityId;
+                                  const locName =
+                                    currentLang === 'mr'
+                                      ? loc.nameMr
+                                      : currentLang === 'hi'
+                                        ? loc.nameHi
+                                        : loc.nameEn;
+                                  return (
+                                    <button
+                                      key={loc.localityId}
+                                      type="button"
+                                      data-testid={`locality-pill-${loc.localityId}`}
+                                      onClick={() => {
+                                        const matchedRegional = REGIONAL_STATION_TOWNS.find(
+                                          (r) => r.townId === loc.townId
+                                        );
+                                        if (matchedRegional && !selectedPlaceId) {
+                                          setSelectedPlaceId(matchedRegional.placeId);
+                                          setSelectedTownId(matchedRegional.townId);
+                                        }
+                                        setLocalitySearch(locName);
+                                        setDraft((p) => ({
+                                          ...p,
+                                          localityId: loc.localityId,
+                                          locality: loc.nameEn,
+                                          stationTown:
+                                            p.stationTown ||
+                                            matchedRegional?.cardDisplayLabel ||
+                                            p.stationTown,
+                                          assemblyConstituency:
+                                            p.assemblyConstituency ||
+                                            matchedRegional?.constituencyCode ||
+                                            p.assemblyConstituency,
+                                          wardJurisdiction: 'VVCMC',
+                                          pinCode: loc.pinCodes[0] || p.pinCode || '',
+                                          residentialWardId:
+                                            p.localityId === loc.localityId
+                                              ? p.residentialWardId
+                                              : '',
+                                          residentialWardNumber:
+                                            p.localityId === loc.localityId
+                                              ? p.residentialWardNumber
+                                              : null
+                                        }));
+                                        setFormErrors((er) => ({
+                                          ...er,
+                                          locality: undefined,
+                                          stationTown: undefined,
+                                          assemblyConstituency: undefined
+                                        }));
+                                      }}
+                                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                                        isPicked
+                                          ? 'bg-[#075A39] text-white border-[#05452B]'
+                                          : 'bg-[#FAF9F5] text-slate-800 border-[#E5D7BF] hover:border-[#EA580C] hover:bg-[#FFF5E8]'
+                                      }`}
+                                    >
+                                      <span>{locName}</span>
+                                      {loc.pinCodes[0] && (
+                                        <span
+                                          className={`font-mono text-[10px] px-1.5 py-0.5 rounded ${
+                                            isPicked
+                                              ? 'bg-white/20 text-white'
+                                              : 'bg-white text-slate-500 border border-slate-200'
+                                          }`}
+                                        >
+                                          {loc.pinCodes[0]}
+                                        </span>
+                                      )}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              <p className="text-[11px] font-medium text-slate-600 px-1">
+                                {tr(
+                                  'No matching verified locality found. Click "My locality isn\'t listed" above to enter manually.',
+                                  'जुळणारा परिसर आढळला नाही. स्वतः टाइप करण्यासाठी वरील "माझा परिसर यादीत नाही" वर क्लिक करा.',
+                                  'कोई मिलान क्षेत्र नहीं मिला। स्वयं लिखने के लिए ऊपर "मेरा क्षेत्र सूची में नहीं है" पर क्लिक करें।'
+                                )}
+                              </p>
                             )}
-                          </label>
-                          <input
-                            id="bjp-pincode"
-                            type="text"
-                            inputMode="numeric"
-                            maxLength={6}
-                            value={draft.pinCode || ''}
-                            onChange={(e) => {
-                              setDraft((p) => ({
-                                ...p,
-                                pinCode: normalizeIndianPinCode(e.target.value)
-                              }));
-                              setFormErrors((er) => ({ ...er, pinCode: undefined }));
-                            }}
-                            placeholder="401303"
-                            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-mono font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF6B00]/40 focus:border-[#FF6B00]"
-                          />
-                          {formErrors.pinCode && (
-                            <p className="mt-1 text-xs font-semibold text-red-600">
-                              {formErrors.pinCode}
-                            </p>
-                          )}
-                        </div>
+                          </div>
+                        ) : (
+                          /* Non-VVCMC Palghar District Place: Quick-pick defaultLocalities + direct text input */
+                          <div className="space-y-2">
+                            <input
+                              id="bjp-locality-search"
+                              data-testid="bjp-palghar-locality-input"
+                              type="text"
+                              maxLength={FIELD_LIMITS.localityMax}
+                              value={draft.locality}
+                              onFocus={() => handleFieldFocus('locality')}
+                              onChange={(e) => {
+                                setDraft((p) => ({
+                                  ...p,
+                                  locality: e.target.value,
+                                  localityId: null
+                                }));
+                                setFormErrors((er) => ({ ...er, locality: undefined }));
+                              }}
+                              placeholder={tr(
+                                'Pick a suggested area below or type your locality...',
+                                'खालील परिसर निवडा किंवा स्वतः टाइप करा...',
+                                'नीचे सुझाया क्षेत्र चुनें या स्वयं लिखें...'
+                              )}
+                              className="w-full rounded-xl border border-[#DFD1B8] bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#EA580C]/35 focus:border-[#EA580C]"
+                            />
+                            {selectedRegionalPlace &&
+                              selectedRegionalPlace.defaultLocalities.length > 0 && (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {selectedRegionalPlace.defaultLocalities.map((locName) => {
+                                    const active = draft.locality === locName;
+                                    return (
+                                      <button
+                                        key={locName}
+                                        type="button"
+                                        onClick={() => {
+                                          setDraft((p) => ({
+                                            ...p,
+                                            locality: locName,
+                                            localityId: null
+                                          }));
+                                          setFormErrors((er) => ({ ...er, locality: undefined }));
+                                        }}
+                                        className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                                          active
+                                            ? 'bg-[#075A39] text-white border-[#05452B]'
+                                            : 'bg-white text-slate-700 border-slate-300 hover:border-[#075A39]'
+                                        }`}
+                                      >
+                                        {locName}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                          </div>
+                        )}
 
-                        {/* 8. Residential Address */}
-                        <div className="sm:col-span-2">
-                          <label
-                            htmlFor="bjp-address"
-                            className="block text-xs font-extrabold text-slate-800 mb-1.5"
-                          >
-                            {tr(
-                              '8. Full Residential Address * (Back of Card)',
-                              '८. संपूर्ण निवासी पत्ता * (मागील बाजूस)',
-                              '8. पूरा निवासी पता * (कार्ड के पीछे)'
-                            )}
-                          </label>
+                        {formErrors.locality && (
+                          <p className="text-xs font-semibold text-red-600">{formErrors.locality}</p>
+                        )}
+                      </div>
+
+                      {/* 5. Step 6: Residential Address (with 0/180 counter) + 6-Digit PIN Code Grid */}
+                      <div className="grid grid-cols-1 sm:grid-cols-[1fr_150px] gap-3 items-start">
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <label
+                              htmlFor="bjp-address"
+                              className="text-xs font-extrabold text-slate-900"
+                            >
+                              {tr(
+                                '6. Residential Address * (Back of Card)',
+                                '६. संपूर्ण निवासी पत्ता * (मागील बाजूस)',
+                                '6. निवासी पता * (कार्ड के पीछे)'
+                              )}
+                            </label>
+                            <span
+                              data-testid="bjp-address-counter"
+                              className="text-[11px] font-mono font-semibold text-slate-500"
+                            >
+                              {draft.address.length}/{FIELD_LIMITS.addressMax}
+                            </span>
+                          </div>
                           <textarea
                             id="bjp-address"
                             rows={2}
@@ -2526,161 +2662,295 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                               'फ्लॅट / घर क्र., इमारत / सोसायटी, रस्ता, जवळची खूण',
                               'फ्लैट / मकान नं., बिल्डिंग / सोसायटी, मार्ग, लैंडमार्क'
                             )}
-                            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF6B00]/40 focus:border-[#FF6B00]"
+                            className="w-full rounded-xl border border-[#DFD1B8] bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#EA580C]/35 focus:border-[#EA580C]"
                           />
                           {formErrors.address && (
-                            <p className="mt-1 text-xs font-semibold text-red-600">
+                            <p className="text-xs font-semibold text-red-600">
                               {formErrors.address}
                             </p>
                           )}
                         </div>
 
-                        {/* 10. Verified Municipal Ward + Smart Suggestions */}
-                        <div className="sm:col-span-2 space-y-2.5">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <label
-                              htmlFor="bjp-ward"
-                              className="text-xs font-extrabold text-slate-800"
-                            >
-                              {isPalgharDistrictJurisdiction(draft.wardJurisdiction)
-                                ? tr(
-                                    '10. Municipal Ward (Not required outside VVCMC)',
-                                    '१०. महानगरपालिका प्रभाग (VVCMC बाहेरील क्षेत्रासाठी आवश्यक नाही)',
-                                    '10. महानगरपालिका वार्ड (VVCMC के बाहर आवश्यक नहीं)'
-                                  )
-                                : tr(
-                                    '10. Municipal Ward (VVCMC) * (Back of Card)',
-                                    '१०. महानगरपालिका प्रभाग (VVCMC) * (मागील बाजूस)',
-                                    '10. महानगरपालिका वार्ड (VVCMC) * (कार्ड के पीछे)'
-                                  )}
-                            </label>
-                            {wardSuggestBusy && !isPalgharDistrictJurisdiction(draft.wardJurisdiction) && (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#B44300]">
-                                <Loader2 className="w-3 h-3 animate-spin" />
-                                {tr('Checking ward matches...', 'प्रभाग शोधत आहे...', 'वार्ड जांच रहा है...')}
-                              </span>
-                            )}
-                          </div>
-
-                          {isPalgharDistrictJurisdiction(draft.wardJurisdiction) ? (
-                            <div
-                              data-testid="bjp-palghar-ward-notice"
-                              className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs font-semibold text-[#075A39]"
-                            >
-                              {tr(
-                                'Palghar District (Municipal Council / Gram Panchayat) selected — VVCMC Ward number is not required. Your Station / Town and Vidhan Sabha Constituency are recorded directly.',
-                                'पालघर जिल्हा (नगरपरिषद / ग्रामपंचायत) निवडले आहे — VVCMC प्रभाग क्रमांक आवश्यक नाही. तुमचे स्थानक / शहर आणि विधानसभा मतदारसंघ थेट नोंदवले जातील.',
-                                'पालघर जिला (नगर परिषद / ग्राम पंचायत) चयनित है — VVCMC वार्ड संख्या आवश्यक नहीं है। आपका स्टेशन / शहर और विधानसभा क्षेत्र सीधे दर्ज होंगे।'
-                              )}
-                            </div>
-                          ) : (
-                            <>
-                              {/* Smart Ward Suggestions */}
-                              {wardSuggestion && wardSuggestion.suggestions.length > 0 && (
-                                <div className="rounded-xl border border-[#F4D391] bg-[#FAF9F5] p-3 space-y-2">
-                                  <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#B44300]">
-                                    <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                                    <span>
-                                      {currentLang === 'mr'
-                                        ? wardSuggestion.advisoryMr
-                                        : currentLang === 'hi'
-                                          ? wardSuggestion.advisoryHi
-                                          : wardSuggestion.advisoryEn}
-                                    </span>
-                                  </div>
-                                  <div className="flex flex-wrap gap-2">
-                                    {wardSuggestion.suggestions.slice(0, 4).map((cand) => {
-                                      const isSelected =
-                                        draft.residentialWardNumber === cand.wardNumber;
-                                      return (
-                                        <button
-                                          key={cand.wardId}
-                                          type="button"
-                                          onClick={() => handleSelectSuggestedWard(cand)}
-                                          className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
-                                            isSelected
-                                              ? 'bg-[#075A39] text-white border-[#075A39]'
-                                              : 'bg-white text-slate-800 border-slate-300 hover:border-[#FF6B00]'
-                                          }`}
-                                        >
-                                          {tr(
-                                            `Ward ${cand.wardNumber} — ${cand.wardNameEn}`,
-                                            `प्रभाग ${cand.wardNumber} — ${cand.wardNameMr}`,
-                                            `वार्ड ${cand.wardNumber} — ${cand.wardNameHi}`
-                                          )}
-                                        </button>
-                                      );
-                                    })}
-                                  </div>
-                                </div>
-                              )}
-
-                              <select
-                                id="bjp-ward"
-                                value={draft.residentialWardNumber ?? ''}
-                                onFocus={() => handleFieldFocus('ward')}
-                                onChange={(e) => {
-                                  const num = Number(e.target.value);
-                                  if (!num) {
-                                    setDraft((p) => ({
-                                      ...p,
-                                      residentialWardId: '',
-                                      residentialWardNumber: null
-                                    }));
-                                    return;
-                                  }
-                                  const matched = jurisdictionWards.find(
-                                    (w) => w.wardNumber === num
-                                  );
-                                  setDraft((p) => ({
-                                    ...p,
-                                    residentialWardId:
-                                      matched?.wardId || `VVCMC-W${String(num).padStart(3, '0')}`,
-                                    residentialWardNumber: num,
-                                    assemblyConstituency:
-                                      !p.assemblyConstituency && matched?.assemblyConstituency
-                                        ? matched.assemblyConstituency
-                                        : p.assemblyConstituency
-                                  }));
-                                  setFormErrors((er) => ({
-                                    ...er,
-                                    residentialWard: undefined
-                                  }));
-                                }}
-                                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#FF6B00]/40 focus:border-[#FF6B00]"
-                              >
-                                <option value="">
-                                  {tr(
-                                    '-- Confirm your verified VVCMC Municipal Ward --',
-                                    '-- तुमचा सत्यापित VVCMC प्रभाग निवडा --',
-                                    '-- अपना सत्यापित VVCMC वार्ड चुनें --'
-                                  )}
-                                </option>
-                                {jurisdictionWards.map((w) => (
-                                  <option key={w.wardId} value={w.wardNumber}>
-                                    {tr(
-                                      `Ward ${w.wardNumber} — ${w.wardNameEn} (${w.assemblyConstituency})`,
-                                      `प्रभाग ${w.wardNumber} — ${w.wardNameMr}`,
-                                      `वार्ड ${w.wardNumber} — ${w.wardNameHi}`
-                                    )}
-                                  </option>
-                                ))}
-                              </select>
-                              <p className="text-[11px] text-slate-500">
-                                {tr(
-                                  'Your residential ward is always based on your home address — independent of any referral code.',
-                                  'तुमचा निवासी प्रभाग नेहमी तुमच्या पत्त्यानुसार असतो — संदर्भ कोडपासून स्वतंत्र.',
-                                  'आपका निवासी वार्ड हमेशा आपके पते के अनुसार होता है — किसी भी संदर्भ कोड से स्वतंत्र।'
-                                )}
-                              </p>
-                              {formErrors.residentialWard && (
-                                <p className="text-xs font-semibold text-red-600">
-                                  {formErrors.residentialWard}
-                                </p>
-                              )}
-                            </>
+                        <div className="space-y-1.5">
+                          <label
+                            htmlFor="bjp-pincode"
+                            className="block text-xs font-extrabold text-slate-900"
+                          >
+                            {tr('PIN Code', 'पिन कोड', 'पिन कोड')}
+                          </label>
+                          <input
+                            id="bjp-pincode"
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={6}
+                            value={draft.pinCode || ''}
+                            onChange={(e) => {
+                              setDraft((p) => ({
+                                ...p,
+                                pinCode: normalizeIndianPinCode(e.target.value)
+                              }));
+                              setFormErrors((er) => ({ ...er, pinCode: undefined }));
+                            }}
+                            placeholder="401209"
+                            className="w-full rounded-xl border border-[#DFD1B8] bg-white px-3.5 py-2.5 text-sm font-mono font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#EA580C]/35 focus:border-[#EA580C]"
+                          />
+                          {formErrors.pinCode && (
+                            <p className="text-xs font-semibold text-red-600">
+                              {formErrors.pinCode}
+                            </p>
                           )}
                         </div>
+                      </div>
+
+                      {/* 6. Assisted Municipal Ward Suggestions Panel (VVCMC only, never silently auto-assigns) */}
+                      {isVvcmcWardRequired(draft.wardJurisdiction) &&
+                        !manualLocationMode &&
+                        wardSuggestion && (
+                          <div
+                            data-testid="ward-suggestions-panel"
+                            className="rounded-xl border border-[#E7C992] bg-[#FFF8EB] p-3.5 sm:p-4 space-y-3"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 text-xs font-extrabold text-[#9A3412]">
+                                <Sparkles className="w-4 h-4 shrink-0 text-[#EA580C]" />
+                                <span>
+                                  {tr(
+                                    'Suggested Municipal Wards (Please Confirm)',
+                                    'सुचवलेले महानगरपालिका प्रभाग (कृपया खात्री करा)',
+                                    'सुझाए गए नगर निगम वार्ड (कृपया पुष्टि करें)'
+                                  )}
+                                </span>
+                              </div>
+                              {wardSuggestBusy && (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#B44300]">
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  <span>
+                                    {tr('Verifying...', 'पडताळणी सुरू...', 'सत्यापन जारी...')}
+                                  </span>
+                                </span>
+                              )}
+                            </div>
+
+                            <p className="text-xs font-medium text-[#7C4A1D] leading-relaxed">
+                              {currentLang === 'mr'
+                                ? wardSuggestion.advisoryMr
+                                : currentLang === 'hi'
+                                  ? wardSuggestion.advisoryHi
+                                  : wardSuggestion.advisoryEn}
+                            </p>
+
+                            {wardSuggestion.suggestions.length > 0 && (
+                              <div className="space-y-2">
+                                {wardSuggestion.suggestions.slice(0, 4).map((cand) => {
+                                  const isConfirmed =
+                                    draft.residentialWardNumber === cand.wardNumber;
+                                  const wardTitle =
+                                    currentLang === 'mr'
+                                      ? cand.wardNameMr
+                                      : currentLang === 'hi'
+                                        ? cand.wardNameHi
+                                        : cand.wardNameEn;
+                                  const explanation =
+                                    currentLang === 'mr'
+                                      ? cand.explanationMr
+                                      : currentLang === 'hi'
+                                        ? cand.explanationHi
+                                        : cand.explanationEn;
+
+                                  return (
+                                    <div
+                                      key={cand.wardId}
+                                      data-testid={`ward-suggestion-card-${cand.wardNumber}`}
+                                      data-match-type={cand.matchType}
+                                      data-confidence={cand.confidence}
+                                      className={`rounded-xl border p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
+                                        isConfirmed
+                                          ? 'border-[#075A39] bg-emerald-50/70'
+                                          : 'border-[#EAD3A8] bg-white'
+                                      }`}
+                                    >
+                                      <div className="min-w-0 space-y-1">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                          <span className="font-mono text-xs sm:text-sm font-extrabold text-[#171D1A]">
+                                            {tr(
+                                              `Ward No. ${cand.wardNumber} · VVCMC — ${wardTitle}`,
+                                              `प्रभाग क्र. ${cand.wardNumber} · VVCMC — ${wardTitle}`,
+                                              `वार्ड क्र. ${cand.wardNumber} · VVCMC — ${wardTitle}`
+                                            )}
+                                          </span>
+                                          <span
+                                            className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-extrabold uppercase tracking-wider border ${
+                                              cand.matchType === 'primary' ||
+                                              cand.matchType === 'address_match'
+                                                ? 'bg-[#FFF2E0] text-[#B44300] border-[#F2CE98]'
+                                                : cand.matchType === 'neighboring'
+                                                  ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                                  : 'bg-slate-100 text-slate-700 border-slate-200'
+                                            }`}
+                                          >
+                                            {cand.matchType === 'primary'
+                                              ? tr('Primary Match', 'प्रमुख जुळणी', 'प्राथमिक मिलान')
+                                              : cand.matchType === 'address_match'
+                                                ? tr('Address Match', 'पत्ता जुळणी', 'पता मिलान')
+                                                : cand.matchType === 'neighboring'
+                                                  ? tr('Neighboring', 'लगतचा प्रभाग', 'निकटवर्ती')
+                                                  : tr('PIN Match', 'पिन जुळणी', 'पिन मिलान')}
+                                          </span>
+                                        </div>
+                                        <p className="text-[11px] text-slate-600 leading-snug">
+                                          {explanation}
+                                        </p>
+                                      </div>
+
+                                      <button
+                                        type="button"
+                                        data-testid={`confirm-ward-btn-${cand.wardNumber}`}
+                                        onClick={() => handleSelectSuggestedWard(cand)}
+                                        className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[38px] rounded-lg text-xs font-extrabold cursor-pointer shrink-0 transition-colors ${
+                                          isConfirmed
+                                            ? 'bg-[#075A39] text-white shadow-xs'
+                                            : 'bg-[#EA580C] hover:bg-[#C2410C] text-white shadow-xs'
+                                        }`}
+                                      >
+                                        {isConfirmed ? (
+                                          <>
+                                            <Check className="w-3.5 h-3.5 shrink-0" />
+                                            <span>
+                                              {tr('Confirmed', 'निश्चित केले', 'पुष्टीकृत')}
+                                            </span>
+                                          </>
+                                        ) : (
+                                          <span>
+                                            {tr(
+                                              'Confirm This Ward',
+                                              'हा प्रभाग निश्चित करा',
+                                              'इस वार्ड की पुष्टि करें'
+                                            )}
+                                          </span>
+                                        )}
+                                      </button>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                      {/* 7. Step 7: Official Municipal Ward Confirmation Dropdown (Required for VVCMC, Optional outside) */}
+                      <div className="space-y-2 pt-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <label
+                            htmlFor="bjp-ward"
+                            className="text-xs font-extrabold text-slate-900"
+                          >
+                            {isVvcmcWardRequired(draft.wardJurisdiction) && !manualLocationMode
+                              ? tr(
+                                  '7. Your Municipal Ward (Required) · Back of Card',
+                                  '७. तुमचा महानगरपालिका प्रभाग (आवश्यक) · मागील बाजूस',
+                                  '7. आपका नगर निगम वार्ड (आवश्यक) · कार्ड के पीछे'
+                                )
+                              : tr(
+                                  '7. Your Municipal Ward (Optional — Outside VVCMC)',
+                                  '७. महानगरपालिका प्रभाग (ऐच्छिक — VVCMC बाहेरील)',
+                                  '7. नगर निगम वार्ड (वैकल्पिक — VVCMC के बाहर)'
+                                )}
+                          </label>
+
+                          {isVvcmcWardRequired(draft.wardJurisdiction) &&
+                            !manualLocationMode &&
+                            draft.residentialWardNumber && (
+                              <span
+                                data-testid="confirmed-ward-badge"
+                                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-extrabold bg-emerald-50 text-[#075A39] border border-emerald-200"
+                              >
+                                <Check className="w-3 h-3 shrink-0" />
+                                <span>
+                                  {tr(
+                                    `Ward No. ${draft.residentialWardNumber} · VVCMC`,
+                                    `प्रभाग क्र. ${draft.residentialWardNumber} · VVCMC`,
+                                    `वार्ड क्र. ${draft.residentialWardNumber} · VVCMC`
+                                  )}
+                                </span>
+                              </span>
+                            )}
+                        </div>
+
+                        {!isVvcmcWardRequired(draft.wardJurisdiction) || manualLocationMode ? (
+                          <div
+                            data-testid="bjp-palghar-ward-notice"
+                            className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs font-semibold text-[#075A39]"
+                          >
+                            {tr(
+                              'This location is outside Vasai–Virar City Municipal Corporation (VVCMC). Municipal Ward confirmation is optional — your Place and Vidhan Sabha Constituency are saved directly.',
+                              'हे ठिकाण वसई-विरार शहर महानगरपालिकेच्या (VVCMC) बाहेरील आहे. महानगरपालिका प्रभाग ऐच्छिक आहे — तुमचे ठिकाण आणि विधानसभा मतदारसंघ थेट जतन होतील.',
+                              'यह स्थान वसई-विरार शहर महानगरपालिका (VVCMC) के बाहर है। नगर निगम वार्ड वैकल्पिक है — आपका स्थान और विधानसभा निर्वाचन क्षेत्र सीधे सहेजे जाएंगे।'
+                            )}
+                          </div>
+                        ) : (
+                          <>
+                            <select
+                              id="bjp-ward"
+                              data-testid="bjp-ward-select"
+                              value={draft.residentialWardNumber ?? ''}
+                              onFocus={() => handleFieldFocus('ward')}
+                              onChange={(e) => {
+                                const num = Number(e.target.value);
+                                if (!num) {
+                                  setDraft((p) => ({
+                                    ...p,
+                                    residentialWardId: '',
+                                    residentialWardNumber: null
+                                  }));
+                                  return;
+                                }
+                                const matched = jurisdictionWards.find((w) => w.wardNumber === num);
+                                setDraft((p) => ({
+                                  ...p,
+                                  wardJurisdiction: 'VVCMC',
+                                  residentialWardId:
+                                    matched?.wardId ||
+                                    `VVCMC-W${String(num).padStart(2, '0')}`,
+                                  residentialWardNumber: num
+                                }));
+                                setFormErrors((er) => ({
+                                  ...er,
+                                  residentialWard: undefined
+                                }));
+                              }}
+                              className="w-full rounded-xl border border-[#DFD1B8] bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#EA580C]/35 focus:border-[#EA580C]"
+                            >
+                              <option value="">
+                                {tr(
+                                  '-- Select & Confirm Your Official VVCMC Ward (1–29) --',
+                                  '-- तुमचा अधिकृत VVCMC प्रभाग निवडा (१–२९) --',
+                                  '-- अपना आधिकारिक VVCMC वार्ड चुनें (1–29) --'
+                                )}
+                              </option>
+                              {jurisdictionWards.map((w) => (
+                                <option key={w.wardId} value={w.wardNumber}>
+                                  {tr(
+                                    `Ward No. ${w.wardNumber} · VVCMC — ${w.wardNameEn}`,
+                                    `प्रभाग क्र. ${w.wardNumber} · VVCMC — ${w.wardNameMr}`,
+                                    `वार्ड क्र. ${w.wardNumber} · VVCMC — ${w.wardNameHi}`
+                                  )}
+                                </option>
+                              ))}
+                            </select>
+                            <p className="text-[11px] text-slate-500">
+                              {tr(
+                                'Your residential ward is always based on your home address — independent of any referral code.',
+                                'तुमचा निवासी प्रभाग नेहमी तुमच्या पत्त्यानुसार असतो — संदर्भ कोडपासून स्वतंत्र.',
+                                'आपका निवासी वार्ड हमेशा आपके पते के अनुसार होता है — किसी भी संदर्भ कोड से स्वतंत्र।'
+                              )}
+                            </p>
+                            {formErrors.residentialWard && (
+                              <p className="text-xs font-semibold text-red-600">
+                                {formErrors.residentialWard}
+                              </p>
+                            )}
+                          </>
+                        )}
                       </div>
                     </div>
 

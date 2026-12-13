@@ -34,8 +34,16 @@ function loadImageCached(src: string): Promise<HTMLImageElement> {
   const promise = new Promise<HTMLImageElement>((resolve, reject) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
+    const timer = window.setTimeout(() => {
+      imageCache.delete(src);
+      reject(new Error(`Timed out loading image asset: ${src.slice(0, 64)}`));
+    }, 5000);
+    img.onload = () => {
+      window.clearTimeout(timer);
+      resolve(img);
+    };
     img.onerror = () => {
+      window.clearTimeout(timer);
       imageCache.delete(src);
       reject(new Error(`Failed to load image asset: ${src.slice(0, 64)}`));
     };
@@ -362,7 +370,10 @@ export async function renderMembershipCardSideToCanvas(
   }
 ): Promise<HTMLCanvasElement> {
   if (typeof document !== 'undefined' && document.fonts?.ready) {
-    await document.fonts.ready;
+    await Promise.race([
+      document.fonts.ready,
+      new Promise<void>((resolve) => window.setTimeout(resolve, 1200))
+    ]);
   }
 
   const canvas = document.createElement('canvas');

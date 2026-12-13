@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import express from 'express';
 import Database from 'better-sqlite3';
 import { PNG } from 'pngjs';
 import QRCode from 'qrcode';
@@ -12,6 +14,8 @@ import {
   SlidingWindowRateLimiter,
   generateCryptographicMembershipCode
 } from './membershipStore';
+import { createMembershipApiRouter } from './membershipApiRouter';
+import { EphemeralMembershipStore } from './ephemeralMembershipStore';
 import {
   verifyPersonalAccessToken,
   hashMobileNumber,
@@ -612,5 +616,215 @@ test('legacy records without mobile_number_encrypted auto-backfill on verified l
   } finally {
     store.close();
     fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test('Membership API router serves 29 VVCMC wards, deterministic suggestions, and enforces VVCMC vs PALGHAR/CUSTOM conditional ward rules', async () => {
+  const store = new EphemeralMembershipStore({ filePath: null });
+  const api = createMembershipApiRouter({
+    store,
+    publicOrigin: 'https://bjp-vv.example.org'
+  });
+  const app = express();
+  app.use('/api/memberships', api.router);
+
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = (server.address() as { port: number }).port;
+  const baseUrl = `http://127.0.0.1:${port}/api/memberships`;
+  const samplePhoto = makeSamplePngDataUrl(false);
+
+  try {
+    // 1. GET /wards returns all 29 official VVCMC wards (1–29)
+    const wardsRes = await fetch(`${baseUrl}/wards`);
+    assert.equal(wardsRes.status, 200);
+    const wardsJson = (await wardsRes.json()) as { wards: Array<{ wardNumber: number }> };
+    assert.equal(wardsJson.wards.length, 29);
+    assert.equal(wardsJson.wards[0].wardNumber, 1);
+    assert.equal(wardsJson.wards[28].wardNumber, 29);
+
+    // 2. POST /suggest-wards returns honest ranked candidates for Oswal Nagari + 401209
+    const suggestRes = await fetch(`${baseUrl}/suggest-wards`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        jurisdictionId: 'VVCMC',
+        townId: 'VVCMC-NALASOPARA',
+        stationTown: 'NALASOPARA',
+        vidhanSabhaConstituency: 'AC-132-NALASOPARA',
+        localityText: 'Oswal Nagari',
+        addressText: 'B-204, Oswal Nagari, Nalasopara East',
+        pinCode: '401209'
+      })
+    });
+    assert.equal(suggestRes.status, 200);
+    const suggestJson = (await suggestRes.json()) as {
+      status: string;
+      suggestions: Array<{ wardNumber: number; matchType: string; confidence: string }>;
+    };
+    assert.equal(suggestJson.status, 'multiple_candidates');
+    assert.equal(suggestJson.suggestions[0].wardNumber, 19);
+    assert.equal(suggestJson.suggestions[0].matchType, 'primary');
+
+    // 3. POST / with VVCMC & missing ward MUST be rejected (400)
+    const missingWardRes = await fetch(baseUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Idempotency-Key': 'idem-api-vvcmc-missing-ward'
+      },
+      body: JSON.stringify({
+        fullName: 'Ramesh Patil',
+        mobileNumber: '9820111001',
+        dateOfBirth: '1990-04-12',
+        bloodGroup: 'O+',
+        stationTown: 'NALASOPARA',
+        vidhanSabhaConstituency: 'AC-132-NALASOPARA',
+        locality: 'Oswal Nagari',
+        pinCode: '401209',
+        address: 'B-204, Oswal Nagari, Nalasopara East',
+        wardJurisdiction: 'VVCMC',
+        residentialWardId: '',
+        residentialWardNumber: null,
+        cardLanguage: 'en',
+        photoDataUrl: samplePhoto,
+        gender: 'male',
+        motherTongue: 'marathi',
+        consentVoluntary: true,
+        consentPublicCard: true
+      })
+    });
+    assert.equal(missingWardRes.status, 400);
+
+    // 4. POST / with VVCMC & confirmed Ward 19 succeeds (201)
+    const vvcmcRes = await fetch(baseUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Idempotency-Key': 'idem-api-vvcmc-ward-19'
+      },
+      body: JSON.stringify({
+        fullName: 'Ramesh Patil',
+        mobileNumber: '9820111002',
+        dateOfBirth: '1990-04-12',
+        bloodGroup: 'O+',
+        stationTown: 'NALASOPARA',
+        vidhanSabhaConstituency: 'AC-132-NALASOPARA',
+        locality: 'Oswal Nagari',
+        pinCode: '401209',
+        address: 'B-204, Oswal Nagari, Nalasopara East',
+        wardJurisdiction: 'VVCMC',
+        residentialWardId: 'VVCMC-W19',
+        residentialWardNumber: 19,
+        cardLanguage: 'en',
+        photoDataUrl: samplePhoto,
+        gender: 'male',
+        motherTongue: 'marathi',
+        consentVoluntary: true,
+        consentPublicCard: true
+      })
+    });
+    assert.equal(vvcmcRes.status, 201);
+    const vvcmcJson = (await vvcmcRes.json()) as {
+      record: {
+        wardJurisdiction: string;
+        residentialWardId: string | null;
+        residentialWardNumber: number | null;
+        assemblyConstituency: string;
+        stationTown: string;
+      };
+    };
+    assert.equal(vvcmcJson.record.wardJurisdiction, 'VVCMC');
+    assert.equal(vvcmcJson.record.residentialWardId, 'VVCMC-W19');
+    assert.equal(vvcmcJson.record.residentialWardNumber, 19);
+    assert.equal(vvcmcJson.record.assemblyConstituency, 'AC-132-NALASOPARA');
+    assert.equal(vvcmcJson.record.stationTown, 'NALASOPARA');
+
+    // 5. POST / with Palghar District (outside VVCMC) succeeds cleanly without a VVCMC ward
+    const palgharRes = await fetch(baseUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Idempotency-Key': 'idem-api-palghar-no-ward'
+      },
+      body: JSON.stringify({
+        fullName: 'Suresh Raut',
+        mobileNumber: '9820111003',
+        dateOfBirth: '1988-06-21',
+        bloodGroup: 'A+',
+        stationTown: 'PALGHAR',
+        vidhanSabhaConstituency: 'AC-130-PALGHAR',
+        locality: 'Palghar West',
+        pinCode: '401404',
+        address: 'House No. 42, Station Road, Palghar West',
+        wardJurisdiction: 'PALGHAR',
+        residentialWardId: '',
+        residentialWardNumber: null,
+        cardLanguage: 'en',
+        photoDataUrl: samplePhoto,
+        gender: 'male',
+        motherTongue: 'marathi',
+        consentVoluntary: true,
+        consentPublicCard: true
+      })
+    });
+    assert.equal(palgharRes.status, 201);
+    const palgharJson = (await palgharRes.json()) as {
+      record: {
+        wardJurisdiction: string;
+        residentialWardId: string | null;
+        residentialWardNumber: number | null;
+        stationTown: string;
+        assemblyConstituency: string;
+      };
+    };
+    assert.equal(palgharJson.record.wardJurisdiction, 'PALGHAR');
+    assert.equal(palgharJson.record.residentialWardId, null);
+    assert.equal(palgharJson.record.residentialWardNumber, null);
+    assert.equal(palgharJson.record.stationTown, 'PALGHAR');
+    assert.equal(palgharJson.record.assemblyConstituency, 'AC-130-PALGHAR');
+
+    // 6. POST / with Manual Custom Location succeeds cleanly with CUSTOM jurisdiction & null ward
+    const customRes = await fetch(baseUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Idempotency-Key': 'idem-api-custom-no-ward'
+      },
+      body: JSON.stringify({
+        fullName: 'Neha Deshmukh',
+        mobileNumber: '9820111004',
+        dateOfBirth: '1993-02-10',
+        bloodGroup: 'B+',
+        stationTown: 'Mira Road',
+        vidhanSabhaConstituency: '145 – Mira Bhayandar',
+        locality: 'Shanti Park',
+        pinCode: '401107',
+        address: 'Flat 301, Shanti Park, Mira Road East',
+        wardJurisdiction: 'CUSTOM',
+        residentialWardId: '',
+        residentialWardNumber: null,
+        cardLanguage: 'en',
+        photoDataUrl: samplePhoto,
+        gender: 'female',
+        motherTongue: 'marathi',
+        consentVoluntary: true,
+        consentPublicCard: true
+      })
+    });
+    assert.equal(customRes.status, 201);
+    const customJson = (await customRes.json()) as {
+      record: {
+        wardJurisdiction: string;
+        residentialWardId: string | null;
+        residentialWardNumber: number | null;
+      };
+    };
+    assert.equal(customJson.record.wardJurisdiction, 'CUSTOM');
+    assert.equal(customJson.record.residentialWardId, null);
+    assert.equal(customJson.record.residentialWardNumber, null);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await api.close();
   }
 });

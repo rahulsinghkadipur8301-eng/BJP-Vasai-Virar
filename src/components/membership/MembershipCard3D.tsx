@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
   FlipHorizontal2,
   Move3d,
@@ -62,7 +61,7 @@ function createRoundedRectShape(width: number, height: number, radius: number): 
 
 function createRoundedFaceGeometry(width: number, height: number, radius: number): THREE.ShapeGeometry {
   const shape = createRoundedRectShape(width, height, radius);
-  const geom = new THREE.ShapeGeometry(shape, 24);
+  const geom = new THREE.ShapeGeometry(shape, 28);
   const pos = geom.attributes.position;
   const uvs = new Float32Array(pos.count * 2);
   for (let i = 0; i < pos.count; i++) {
@@ -75,6 +74,158 @@ function createRoundedFaceGeometry(width: number, height: number, radius: number
   return geom;
 }
 
+/**
+ * Builds a high-contrast physical product-photography studio softbox rig for PMREM baking.
+ * Unlike a uniformly bright room box, dark walls + bright angled softboxes produce crisp,
+ * lifelike brushed-gold specular flashes and realistic glossy laminate reflections.
+ */
+function buildStudioSoftboxEnv(renderer: THREE.WebGLRenderer): THREE.WebGLRenderTarget {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color('#101513');
+
+  const envDisposables: Array<{ dispose: () => void }> = [];
+
+  const addLightPanel = (
+    w: number,
+    h: number,
+    colorHex: string,
+    intensity: number,
+    pos: [number, number, number],
+    lookAt: [number, number, number] = [0, 0, 0]
+  ) => {
+    const geom = new THREE.PlaneGeometry(w, h);
+    const color = new THREE.Color(colorHex).multiplyScalar(intensity);
+    const mat = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(geom, mat);
+    mesh.position.set(pos[0], pos[1], pos[2]);
+    mesh.lookAt(lookAt[0], lookAt[1], lookAt[2]);
+    envScene.add(mesh);
+    envDisposables.push(geom, mat);
+  };
+
+  // Overhead crisp white strip softbox (gives smooth glossy reflection sweep across laminated PVC)
+  addLightPanel(12, 3.2, '#FFFFFF', 4.6, [0, 7.5, 2.2]);
+  // Front-left warm key softbox
+  addLightPanel(6.5, 5.5, '#FFF2DC', 4.2, [-7.8, 3.2, 6.4]);
+  // Front-right golden champagne kicker (makes brushed gold bevel gleam)
+  addLightPanel(4.2, 6.2, '#FFE0A6', 3.8, [7.6, 2.2, 5.8]);
+  // Rear-left warm softbox (lights back face & reverse bezel equally well)
+  addLightPanel(6.8, 5.4, '#FFF2DC', 4.2, [7.4, 3.0, -6.5]);
+  // Rear-right cool-white rim accent
+  addLightPanel(4.8, 5.6, '#E8F3FF', 3.4, [-7.2, 2.4, -5.8]);
+  // Subtle warm golden floor bounce
+  addLightPanel(11, 11, '#4A3820', 1.4, [0, -6.5, 0]);
+
+  const target = pmrem.fromScene(envScene, 0.032);
+  envDisposables.forEach((d) => d.dispose());
+  pmrem.dispose();
+  return target;
+}
+
+/**
+ * Generates procedural fine brushed-metal grain maps so the beveled 22K gold rim & core
+ * shimmer like CNC-machined brushed metal rather than flat yellow plastic.
+ */
+function createBrushedMetalMaps(): {
+  roughnessMap: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  const w = 512;
+  const h = 256;
+  const roughCanvas = document.createElement('canvas');
+  roughCanvas.width = w;
+  roughCanvas.height = h;
+  const rCtx = roughCanvas.getContext('2d');
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = w;
+  bumpCanvas.height = h;
+  const bCtx = bumpCanvas.getContext('2d');
+
+  if (rCtx && bCtx) {
+    rCtx.fillStyle = '#3A3A3A';
+    rCtx.fillRect(0, 0, w, h);
+    bCtx.fillStyle = '#808080';
+    bCtx.fillRect(0, 0, w, h);
+
+    // Deterministic fine brushed horizontal micro-grooves
+    for (let y = 0; y < h; y++) {
+      const wave = Math.sin(y * 0.73) * 0.5 + Math.cos(y * 1.91) * 0.5;
+      const rVal = Math.round(48 + wave * 24 + ((y * 37) % 19));
+      const bVal = Math.round(112 + wave * 28 + ((y * 53) % 22));
+      rCtx.fillStyle = `rgb(${rVal},${rVal},${rVal})`;
+      rCtx.fillRect(0, y, w, 1);
+      bCtx.fillStyle = `rgb(${bVal},${bVal},${bVal})`;
+      bCtx.fillRect(0, y, w, 1);
+    }
+  }
+
+  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(3, 3);
+  roughnessMap.needsUpdate = true;
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(3, 3);
+  bumpMap.needsUpdate = true;
+
+  return { roughnessMap, bumpMap };
+}
+
+/**
+ * Adds a subtle physical recessed-edge shadow & print-ink vibrance finishing pass
+ * so the printed PVC card artwork looks physically inlaid inside the beveled metallic gold frame.
+ */
+function finishCardFaceCanvasFor3D(sourceCanvas: HTMLCanvasElement): HTMLCanvasElement {
+  const out = document.createElement('canvas');
+  out.width = sourceCanvas.width;
+  out.height = sourceCanvas.height;
+  const ctx = out.getContext('2d');
+  if (!ctx) return sourceCanvas;
+
+  // Crisp print-rich color calibration (subtle saturation & contrast boost for PBR rendering)
+  ctx.filter = 'saturate(1.12) contrast(1.04)';
+  ctx.drawImage(sourceCanvas, 0, 0);
+  ctx.filter = 'none';
+
+  // Delicate inner recessed perimeter edge vignette (makes the face feel seated inside the gold rim)
+  const w = out.width;
+  const h = out.height;
+  const edge = Math.round(w * 0.012);
+
+  const topGrad = ctx.createLinearGradient(0, 0, 0, edge);
+  topGrad.addColorStop(0, 'rgba(20, 14, 6, 0.24)');
+  topGrad.addColorStop(1, 'rgba(20, 14, 6, 0)');
+  ctx.fillStyle = topGrad;
+  ctx.fillRect(0, 0, w, edge);
+
+  const botGrad = ctx.createLinearGradient(0, h - edge, 0, h);
+  botGrad.addColorStop(0, 'rgba(20, 14, 6, 0)');
+  botGrad.addColorStop(1, 'rgba(20, 14, 6, 0.24)');
+  ctx.fillStyle = botGrad;
+  ctx.fillRect(0, h - edge, w, edge);
+
+  const leftGrad = ctx.createLinearGradient(0, 0, edge, 0);
+  leftGrad.addColorStop(0, 'rgba(20, 14, 6, 0.20)');
+  leftGrad.addColorStop(1, 'rgba(20, 14, 6, 0)');
+  ctx.fillStyle = leftGrad;
+  ctx.fillRect(0, 0, edge, h);
+
+  const rightGrad = ctx.createLinearGradient(w - edge, 0, w, 0);
+  rightGrad.addColorStop(0, 'rgba(20, 14, 6, 0)');
+  rightGrad.addColorStop(1, 'rgba(20, 14, 6, 0.20)');
+  ctx.fillStyle = rightGrad;
+  ctx.fillRect(w - edge, 0, edge, h);
+
+  return out;
+}
+
 function createPlaceholderCardTexture(side: CardSide): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -85,16 +236,16 @@ function createPlaceholderCardTexture(side: CardSide): THREE.CanvasTexture {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     const headerGrad = ctx.createLinearGradient(0, 0, canvas.width, 82);
-    headerGrad.addColorStop(0, '#9E3E04');
-    headerGrad.addColorStop(0.5, '#D46A18');
-    headerGrad.addColorStop(1, '#F28B32');
+    headerGrad.addColorStop(0, '#B44300');
+    headerGrad.addColorStop(0.5, '#EA580C');
+    headerGrad.addColorStop(1, '#FF801A');
     ctx.fillStyle = headerGrad;
     ctx.fillRect(0, 0, canvas.width, 82);
 
     ctx.fillStyle = '#F4D391';
-    ctx.fillRect(0, 81, canvas.width, 2);
+    ctx.fillRect(0, 81, canvas.width, 2.5);
 
-    ctx.fillStyle = '#174F3B';
+    ctx.fillStyle = '#12593E';
     ctx.fillRect(0, canvas.height - 46, canvas.width, 46);
 
     ctx.fillStyle = '#9A3412';
@@ -113,17 +264,17 @@ function createPlaceholderCardTexture(side: CardSide): THREE.CanvasTexture {
   return tex;
 }
 
-function createRadialShadowTexture(): THREE.CanvasTexture {
+function createStudioFloorGlowTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    const grad = ctx.createRadialGradient(128, 128, 12, 128, 128, 122);
-    grad.addColorStop(0, 'rgba(38, 28, 14, 0.30)');
-    grad.addColorStop(0.45, 'rgba(92, 62, 24, 0.14)');
-    grad.addColorStop(0.78, 'rgba(180, 130, 56, 0.04)');
-    grad.addColorStop(1, 'rgba(180, 130, 56, 0)');
+    const grad = ctx.createRadialGradient(128, 128, 6, 128, 128, 124);
+    grad.addColorStop(0, 'rgba(6, 10, 8, 0.72)');
+    grad.addColorStop(0.38, 'rgba(10, 16, 13, 0.42)');
+    grad.addColorStop(0.68, 'rgba(242, 178, 76, 0.14)');
+    grad.addColorStop(1, 'rgba(242, 178, 76, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 256, 256);
   }
@@ -138,35 +289,15 @@ function createSparkleTexture(): THREE.CanvasTexture {
   canvas.height = 64;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
-    grad.addColorStop(0, 'rgba(255, 248, 224, 1)');
-    grad.addColorStop(0.35, 'rgba(246, 198, 102, 0.72)');
+    const grad = ctx.createRadialGradient(32, 32, 1, 32, 32, 30);
+    grad.addColorStop(0, 'rgba(255, 252, 236, 1)');
+    grad.addColorStop(0.32, 'rgba(252, 206, 104, 0.85)');
+    grad.addColorStop(0.68, 'rgba(242, 139, 50, 0.22)');
     grad.addColorStop(1, 'rgba(242, 139, 50, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 64, 64);
   }
   const tex = new THREE.CanvasTexture(canvas);
-  tex.needsUpdate = true;
-  return tex;
-}
-
-function createHoloStripTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 160;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    const grad = ctx.createLinearGradient(0, 0, 256, 160);
-    grad.addColorStop(0, 'rgba(255, 220, 140, 0)');
-    grad.addColorStop(0.38, 'rgba(255, 226, 152, 0.14)');
-    grad.addColorStop(0.5, 'rgba(255, 255, 255, 0.34)');
-    grad.addColorStop(0.62, 'rgba(242, 139, 50, 0.12)');
-    grad.addColorStop(1, 'rgba(255, 220, 140, 0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 256, 160);
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
   return tex;
 }
@@ -216,13 +347,14 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
 
   const modelRef = useRef<MembershipCardModel>(model);
   modelRef.current = model;
+  const modelTextureKeyRef = useRef<string>(modelTextureKey);
+  modelTextureKeyRef.current = modelTextureKey;
   const autoRotateRef = useRef<boolean>(autoRotate);
   autoRotateRef.current = autoRotate;
   const facingSideRef = useRef<CardSide>('front');
   const onFacingSideChangeRef = useRef(onFacingSideChange);
   onFacingSideChangeRef.current = onFacingSideChange;
 
-  // Imperative bridge into the Three.js scene loop
   const controlsApiRef = useRef<{
     flip180: () => void;
     spin360: () => void;
@@ -231,7 +363,6 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
     requestRender: () => void;
   } | null>(null);
 
-  // Main Three.js Scene Lifecycle
   useEffect(() => {
     const host = hostRef.current;
     if (!host || prefersReducedMotion) return;
@@ -248,15 +379,15 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
       return;
     }
 
-    // Detect software WebGL (SwiftShader / llvmpipe) to pace renders cleanly
     const gl = renderer.getContext();
     const debugInfo = gl.getExtension('WEBGL_debug_renderer_info');
     const rendererStr = debugInfo ? String(gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL)) : '';
     const isSoftwareGl = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(rendererStr);
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isSoftwareGl ? 1.25 : 2));
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.95;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isSoftwareGl ? 1.5 : 2));
+    // Khronos PBR Neutral tone mapping preserves vibrant true-to-life saffron, ivory, and emerald pigments
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    renderer.toneMappingExposure = 1.06;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
@@ -268,58 +399,57 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
 
     const scene = new THREE.Scene();
 
-    // Studio metallic environment map via PMREMGenerator
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const envTarget = pmrem.fromScene(new RoomEnvironment(), 0.04);
+    // Custom high-contrast photography studio softbox environment map
+    const envTarget = buildStudioSoftboxEnv(renderer);
     scene.environment = envTarget.texture;
-    pmrem.dispose();
 
     const width = host.clientWidth || 520;
     const height = host.clientHeight || 380;
-    const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 40);
+    const camera = new THREE.PerspectiveCamera(33, width / height, 0.1, 40);
     const updateCameraDistance = (w: number, h: number) => {
       const aspect = Math.max(0.65, w / Math.max(1, h));
       camera.aspect = aspect;
       const halfVFovTan = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
-      // Guarantee full 360° rotation clearance (including bevels, plinth ring, and hover bob) on every screen width
-      const requiredHalfHeight = 1.66;
-      const requiredHalfWidth = 2.22;
+      const requiredHalfHeight = 1.62;
+      const requiredHalfWidth = 2.18;
       const distForHeight = requiredHalfHeight / halfVFovTan;
       const distForWidth = requiredHalfWidth / (halfVFovTan * aspect);
-      const fitZ = Math.max(distForHeight, distForWidth) * 1.06;
-      camera.position.set(0, 0.14, fitZ);
-      camera.lookAt(0, -0.06, 0);
+      const fitZ = Math.max(distForHeight, distForWidth) * 1.04;
+      camera.position.set(0, 0.16, fitZ);
+      camera.lookAt(0, -0.05, 0);
       camera.updateProjectionMatrix();
     };
     updateCameraDistance(width, height);
     renderer.setSize(width, height, false);
 
-    // Balanced dual-sided studio lighting: keeps printed card artwork crisp & high-contrast
-    // while RoomEnvironment makes the beveled gold metallic edges gleam richly
-    const hemiLight = new THREE.HemisphereLight('#FFFDF8', '#E5D3B3', 0.54);
-    scene.add(hemiLight);
+    // Crisp studio lighting rig: vivid printed ink clarity + specular glossy sheen on both sides
+    const ambientFill = new THREE.HemisphereLight('#FFFFFF', '#3B2D1E', 0.85);
+    scene.add(ambientFill);
 
-    const frontKey = new THREE.DirectionalLight('#FFF7EA', 0.84);
-    frontKey.position.set(4.5, 4.6, 6.2);
+    const frontKey = new THREE.DirectionalLight('#FFFDF9', 1.55);
+    frontKey.position.set(3.8, 4.4, 6.8);
     scene.add(frontKey);
 
-    const frontFill = new THREE.DirectionalLight('#EEF6FF', 0.36);
-    frontFill.position.set(-5.2, 2.2, 4.6);
+    const frontFill = new THREE.DirectionalLight('#F5FAFF', 0.65);
+    frontFill.position.set(-5.0, 1.8, 5.0);
     scene.add(frontFill);
 
-    const backKey = new THREE.DirectionalLight('#FFF6E6', 0.82);
-    backKey.position.set(-4.2, 4.0, -6.2);
+    const backKey = new THREE.DirectionalLight('#FFFDF9', 1.52);
+    backKey.position.set(-3.8, 4.2, -6.8);
     scene.add(backKey);
 
-    const backRim = new THREE.DirectionalLight('#FFD99E', 0.42);
-    backRim.position.set(4.8, 1.8, -4.4);
-    scene.add(backRim);
+    const backFill = new THREE.DirectionalLight('#FFF1D6', 0.68);
+    backFill.position.set(5.0, 1.8, -5.0);
+    scene.add(backFill);
 
-    // Root stage group for gentle vertical floating
+    // Subtle warm golden overhead rim spot for crisp 3D depth on the metallic bevels
+    const topRim = new THREE.DirectionalLight('#FFD98C', 0.9);
+    topRim.position.set(0.4, 6.2, 0.5);
+    scene.add(topRim);
+
     const stageGroup = new THREE.Group();
     scene.add(stageGroup);
 
-    // Card assembly pivot (rotates 360° smoothly on Y and tilts cleanly on X)
     const cardPivot = new THREE.Group();
     stageGroup.add(cardPivot);
 
@@ -334,52 +464,61 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
     const disposableMaterials: THREE.Material[] = [];
     const disposableTextures: THREE.Texture[] = [];
 
-    // 1. Sculpted Beveled Metallic Card Core
+    const { roughnessMap: brushedRoughMap, bumpMap: brushedBumpMap } = createBrushedMetalMaps();
+    disposableTextures.push(brushedRoughMap, brushedBumpMap);
+
+    // 1. Sculpted CNC-Beveled 22K Brushed Gold Metallic Core
     const coreShape = createRoundedRectShape(W, H, R);
     const coreGeom = new THREE.ExtrudeGeometry(coreShape, {
       depth: D,
       bevelEnabled: true,
       bevelThickness: B,
       bevelSize: B,
-      bevelSegments: 5,
-      curveSegments: 24
+      bevelSegments: 6,
+      curveSegments: 28
     });
     coreGeom.translate(0, 0, -D / 2);
     disposableGeometries.push(coreGeom);
 
     const coreMat = new THREE.MeshPhysicalMaterial({
-      color: '#CFA450',
-      metalness: 0.92,
-      roughness: 0.19,
-      clearcoat: 0.94,
-      clearcoatRoughness: 0.1,
-      envMapIntensity: 1.8
+      color: '#E7B952',
+      metalness: 0.94,
+      roughness: 0.24,
+      roughnessMap: brushedRoughMap,
+      bumpMap: brushedBumpMap,
+      bumpScale: 0.0035,
+      clearcoat: 0.9,
+      clearcoatRoughness: 0.12,
+      envMapIntensity: 1.45
     });
     disposableMaterials.push(coreMat);
     const coreMesh = new THREE.Mesh(coreGeom, coreMat);
     cardPivot.add(coreMesh);
 
-    // 2. Gleaming Inlaid Champagne-Gold Perimeter Rim Frame (Front & Back)
-    const bezelOuter = createRoundedRectShape(W + 0.014, H + 0.014, R + 0.014);
-    const bezelHole = createRoundedRectShape(W - 0.056, H - 0.056, R - 0.028);
+    // 2. Gleaming Polished Champagne-Gold Raised Perimeter Chamfer Bezel (Front & Back)
+    const bezelOuter = createRoundedRectShape(W + 0.015, H + 0.015, R + 0.015);
+    const bezelHole = createRoundedRectShape(W - 0.052, H - 0.052, R - 0.026);
     bezelOuter.holes.push(bezelHole);
     const bezelGeom = new THREE.ExtrudeGeometry(bezelOuter, {
-      depth: 0.012,
+      depth: 0.013,
       bevelEnabled: true,
-      bevelThickness: 0.005,
-      bevelSize: 0.005,
-      bevelSegments: 3,
-      curveSegments: 24
+      bevelThickness: 0.0055,
+      bevelSize: 0.0055,
+      bevelSegments: 4,
+      curveSegments: 28
     });
     disposableGeometries.push(bezelGeom);
 
     const bezelMat = new THREE.MeshPhysicalMaterial({
-      color: '#ECC973',
-      metalness: 0.95,
+      color: '#F7D884',
+      metalness: 0.97,
       roughness: 0.14,
+      roughnessMap: brushedRoughMap,
+      bumpMap: brushedBumpMap,
+      bumpScale: 0.002,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.08,
-      envMapIntensity: 2.05
+      clearcoatRoughness: 0.06,
+      envMapIntensity: 1.7
     });
     disposableMaterials.push(bezelMat);
 
@@ -392,48 +531,50 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
     backBezel.position.z = -(halfTotalZ - 0.009);
     cardPivot.add(backBezel);
 
-    // 3. Bespoke Saffron & Forest-Emerald Metallic Flank Trim Bands (visible when spinning edge-on)
-    const flankStripeGeom = new THREE.BoxGeometry(0.008, H * 0.64, D * 0.34);
+    // 3. Vibrant Enamel Saffron & Forest-Emerald Side Flank Inlay Strips (visible during 360° spin)
+    const flankStripeGeom = new THREE.BoxGeometry(0.01, H * 0.66, D * 0.34);
     disposableGeometries.push(flankStripeGeom);
 
     const saffronFlankMat = new THREE.MeshPhysicalMaterial({
-      color: '#F28B32',
-      metalness: 0.65,
-      roughness: 0.24,
-      clearcoat: 0.85,
-      emissive: '#B84A06',
-      emissiveIntensity: 0.18
+      color: '#FF7014',
+      metalness: 0.45,
+      roughness: 0.18,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.06,
+      emissive: '#B84200',
+      emissiveIntensity: 0.25
     });
     const emeraldFlankMat = new THREE.MeshPhysicalMaterial({
-      color: '#174F3B',
-      metalness: 0.65,
-      roughness: 0.24,
-      clearcoat: 0.85,
-      emissive: '#0B2F22',
-      emissiveIntensity: 0.14
+      color: '#167A50',
+      metalness: 0.45,
+      roughness: 0.18,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.06,
+      emissive: '#083823',
+      emissiveIntensity: 0.22
     });
     disposableMaterials.push(saffronFlankMat, emeraldFlankMat);
 
     const rightSaffronStrip = new THREE.Mesh(flankStripeGeom, saffronFlankMat);
-    rightSaffronStrip.position.set(W / 2 + B + 0.001, 0, D * 0.18);
+    rightSaffronStrip.position.set(W / 2 + B + 0.001, 0, D * 0.19);
     cardPivot.add(rightSaffronStrip);
 
     const rightEmeraldStrip = new THREE.Mesh(flankStripeGeom, emeraldFlankMat);
-    rightEmeraldStrip.position.set(W / 2 + B + 0.001, 0, -D * 0.18);
+    rightEmeraldStrip.position.set(W / 2 + B + 0.001, 0, -D * 0.19);
     cardPivot.add(rightEmeraldStrip);
 
     const leftSaffronStrip = new THREE.Mesh(flankStripeGeom, saffronFlankMat);
-    leftSaffronStrip.position.set(-(W / 2 + B + 0.001), 0, D * 0.18);
+    leftSaffronStrip.position.set(-(W / 2 + B + 0.001), 0, D * 0.19);
     cardPivot.add(leftSaffronStrip);
 
     const leftEmeraldStrip = new THREE.Mesh(flankStripeGeom, emeraldFlankMat);
-    leftEmeraldStrip.position.set(-(W / 2 + B + 0.001), 0, -D * 0.18);
+    leftEmeraldStrip.position.set(-(W / 2 + B + 0.001), 0, -D * 0.19);
     cardPivot.add(leftEmeraldStrip);
 
-    // 4. High-Resolution Front & Back Laminated Card Face Planes
-    const faceW = W - 0.022;
-    const faceH = H - 0.022;
-    const faceR = R - 0.015;
+    // 4. Ultra-Crisp Glossy Polycarbonate Laminated Front & Back Card Faces
+    const faceW = W - 0.02;
+    const faceH = H - 0.02;
+    const faceR = R - 0.014;
     const faceGeom = createRoundedFaceGeometry(faceW, faceH, faceR);
     disposableGeometries.push(faceGeom);
 
@@ -443,21 +584,26 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
     activeFrontTex.anisotropy = maxAniso;
     activeBackTex.anisotropy = maxAniso;
 
+    // Glossy PVC laminate: pure white albedo + crisp clearcoat specular reflection from studio softboxes
     const frontFaceMat = new THREE.MeshPhysicalMaterial({
       map: activeFrontTex,
-      roughness: 0.36,
+      color: '#FFFFFF',
+      roughness: 0.26,
       metalness: 0.02,
-      clearcoat: 0.5,
-      clearcoatRoughness: 0.18,
-      envMapIntensity: 0.24
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.07,
+      reflectivity: 0.9,
+      envMapIntensity: 0.36
     });
     const backFaceMat = new THREE.MeshPhysicalMaterial({
       map: activeBackTex,
-      roughness: 0.36,
+      color: '#FFFFFF',
+      roughness: 0.26,
       metalness: 0.02,
-      clearcoat: 0.5,
-      clearcoatRoughness: 0.18,
-      envMapIntensity: 0.24
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.07,
+      reflectivity: 0.9,
+      envMapIntensity: 0.36
     });
     disposableMaterials.push(frontFaceMat, backFaceMat);
 
@@ -470,79 +616,55 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
     backFaceMesh.position.z = -(halfTotalZ + 0.003);
     cardPivot.add(backFaceMesh);
 
-    // 5. Delicate Iridescent Holographic Gloss Sheen Overlay (catches subtle specular highlight without washing out print)
-    const holoTex = createHoloStripTexture();
-    disposableTextures.push(holoTex);
-    const holoMat = new THREE.MeshPhysicalMaterial({
-      map: holoTex,
-      transparent: true,
-      opacity: 0.08,
-      roughness: 0.14,
-      metalness: 0.2,
-      iridescence: 0.85,
-      iridescenceIOR: 1.35,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending
-    });
-    disposableMaterials.push(holoMat);
-
-    const frontHolo = new THREE.Mesh(faceGeom, holoMat);
-    frontHolo.position.z = halfTotalZ + 0.0055;
-    cardPivot.add(frontHolo);
-
-    const backHolo = new THREE.Mesh(faceGeom, holoMat);
-    backHolo.rotation.y = Math.PI;
-    backHolo.position.z = -(halfTotalZ + 0.0055);
-    cardPivot.add(backHolo);
-
-    // 6. Floating Champagne-Gold Architectural Plinth Rings & Contact Shadow (Lotus3D aesthetic)
+    // 5. Floating Luxury Studio Pedestal: Brushed Gold & Emerald Rings + Grounded Contact Shadow
     const plinthGroup = new THREE.Group();
-    plinthGroup.position.set(0, -1.46, 0);
+    plinthGroup.position.set(0, -1.44, 0);
     scene.add(plinthGroup);
 
-    const outerRingGeom = new THREE.TorusGeometry(1.48, 0.014, 16, 84);
+    const outerRingGeom = new THREE.TorusGeometry(1.52, 0.016, 18, 96);
     const outerRingMat = new THREE.MeshPhysicalMaterial({
-      color: '#D9B160',
-      metalness: 0.92,
-      roughness: 0.18,
-      clearcoat: 0.85,
-      envMapIntensity: 1.35
+      color: '#F2CA6B',
+      metalness: 0.96,
+      roughness: 0.16,
+      clearcoat: 0.95,
+      envMapIntensity: 1.75
     });
     const outerRing = new THREE.Mesh(outerRingGeom, outerRingMat);
     outerRing.rotation.x = Math.PI / 2;
     plinthGroup.add(outerRing);
 
-    const innerRingGeom = new THREE.TorusGeometry(1.18, 0.007, 12, 72);
+    const innerRingGeom = new THREE.TorusGeometry(1.22, 0.009, 14, 80);
     const innerRingMat = new THREE.MeshPhysicalMaterial({
-      color: '#174F3B',
+      color: '#259B69',
       metalness: 0.72,
-      roughness: 0.26,
-      envMapIntensity: 1.0
+      roughness: 0.22,
+      clearcoat: 0.9,
+      envMapIntensity: 1.25
     });
     const innerRing = new THREE.Mesh(innerRingGeom, innerRingMat);
     innerRing.rotation.x = Math.PI / 2;
-    innerRing.position.y = -0.01;
+    innerRing.position.y = -0.012;
     plinthGroup.add(innerRing);
 
-    const shadowTex = createRadialShadowTexture();
-    const shadowGeom = new THREE.PlaneGeometry(4.2, 2.35);
+    const floorGlowTex = createStudioFloorGlowTexture();
+    const shadowGeom = new THREE.PlaneGeometry(4.6, 2.6);
     const shadowMat = new THREE.MeshBasicMaterial({
-      map: shadowTex,
+      map: floorGlowTex,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.9,
       depthWrite: false
     });
     const shadowPlane = new THREE.Mesh(shadowGeom, shadowMat);
     shadowPlane.rotation.x = -Math.PI / 2;
-    shadowPlane.position.y = -0.015;
+    shadowPlane.position.y = -0.018;
     plinthGroup.add(shadowPlane);
 
     disposableGeometries.push(outerRingGeom, innerRingGeom, shadowGeom);
     disposableMaterials.push(outerRingMat, innerRingMat, shadowMat);
-    disposableTextures.push(shadowTex);
+    disposableTextures.push(floorGlowTex);
 
-    // 7. Subtle Warm Golden Shimmer Dust Motes orbiting around the card
-    const particleCount = 36;
+    // 6. Warm Golden Studio Light Motes orbiting subtly behind & around the card
+    const particleCount = 34;
     const particlePositions = new Float32Array(particleCount * 3);
     const particleAngles = new Float32Array(particleCount);
     const particleRadii = new Float32Array(particleCount);
@@ -550,27 +672,27 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
     const particleSpeeds = new Float32Array(particleCount);
     for (let i = 0; i < particleCount; i++) {
       const angle = (i / particleCount) * Math.PI * 2 + (i % 5) * 0.21;
-      const radius = 1.9 + ((i * 37) % 100) / 100 * 1.15;
-      const y = -1.05 + ((i * 53) % 100) / 100 * 2.15;
+      const radius = 2.0 + ((i * 37) % 100) / 100 * 1.15;
+      const y = -1.0 + ((i * 53) % 100) / 100 * 2.1;
       particleAngles[i] = angle;
       particleRadii[i] = radius;
       particleHeights[i] = y;
       particleSpeeds[i] = 0.14 + ((i * 19) % 100) / 100 * 0.2;
       particlePositions[i * 3] = Math.cos(angle) * radius;
       particlePositions[i * 3 + 1] = y;
-      particlePositions[i * 3 + 2] = Math.sin(angle) * radius * 0.55;
+      particlePositions[i * 3 + 2] = Math.sin(angle) * radius * 0.55 - 0.35;
     }
     const sparkleGeom = new THREE.BufferGeometry();
     sparkleGeom.setAttribute('position', new THREE.BufferAttribute(particlePositions, 3));
     const sparkleTex = createSparkleTexture();
     const sparkleMat = new THREE.PointsMaterial({
       map: sparkleTex,
-      size: 0.13,
+      size: 0.12,
       transparent: true,
-      opacity: 0.52,
+      opacity: 0.55,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
-      color: '#F6C667'
+      color: '#FFD77A'
     });
     const sparkles = new THREE.Points(sparkleGeom, sparkleMat);
     scene.add(sparkles);
@@ -578,7 +700,7 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
     disposableMaterials.push(sparkleMat);
     disposableTextures.push(sparkleTex);
 
-    // Kinematics & Interaction State
+    // Kinematics & 360° Interaction State
     let currentYaw = playRevealFlourish && !isSoftwareGl ? -Math.PI * 1.25 : CARD_3D_DEFAULT_YAW_RAD;
     let targetYaw = CARD_3D_DEFAULT_YAW_RAD;
     let currentPitch = CARD_3D_DEFAULT_PITCH_RAD;
@@ -608,13 +730,11 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
       elapsed += dt;
 
       if (!isDragging) {
-        // Apply residual pointer inertia smoothly
         if (Math.abs(velocityYaw) > 0.0004) {
           targetYaw += velocityYaw * dt * 60;
           velocityYaw *= Math.pow(0.88, dt * 60);
         }
 
-        // Smooth continuous 360° automatic rotation (like Lotus3D)
         if (autoRotateRef.current && !isSoftwareGl && performance.now() >= pauseAutoUntil) {
           const speedScale = isHovering ? 0.34 : 1.0;
           targetYaw += CARD_3D_AUTO_SPIN_SPEED_RAD_S * speedScale * dt;
@@ -628,7 +748,6 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
       cardPivot.rotation.y = currentYaw;
       cardPivot.rotation.x = currentPitch;
 
-      // Gentle breathing hover float + subtle scale flourish
       const floatY = isSoftwareGl ? 0.02 : Math.sin(elapsed * 1.55) * 0.055;
       stageGroup.position.y = floatY;
 
@@ -638,15 +757,13 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
       const scaleVal = 1 + Math.sin(flourishBoost * Math.PI) * 0.035;
       cardPivot.scale.setScalar(scaleVal);
 
-      // Subtle architectural plinth motion & contact shadow breathing
       outerRing.rotation.z = -elapsed * 0.22;
       innerRing.rotation.z = elapsed * 0.3;
-      const shadowScale = 1 - floatY * 0.65;
+      const shadowScale = 1 - floatY * 0.6;
       shadowPlane.scale.set(shadowScale, shadowScale, 1);
-      shadowMat.opacity = 0.68 - floatY * 0.9;
+      shadowMat.opacity = 0.88 - floatY * 0.65;
 
-      // Update floating champagne sparkles
-      sparkleMat.opacity = 0.42 + flourishBoost * 0.45;
+      sparkleMat.opacity = 0.44 + flourishBoost * 0.42;
       const posAttr = sparkleGeom.attributes.position as THREE.BufferAttribute;
       for (let i = 0; i < particleCount; i++) {
         const a = particleAngles[i] + elapsed * particleSpeeds[i];
@@ -655,13 +772,10 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
           i,
           Math.cos(a) * r,
           particleHeights[i] + Math.sin(elapsed * 0.9 + i) * 0.09,
-          Math.sin(a) * r * 0.52
+          Math.sin(a) * r * 0.52 - 0.35
         );
       }
       posAttr.needsUpdate = true;
-
-      // Subtle holographic shimmer sweep across front & back without washing out print contrast
-      holoMat.opacity = 0.04 + Math.abs(Math.sin(currentYaw * 1.5)) * 0.08 + flourishBoost * 0.06;
 
       syncFacingSideState(currentYaw);
       renderer.render(scene, camera);
@@ -727,7 +841,6 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
     dom.addEventListener('pointerenter', onPointerEnter);
     dom.addEventListener('pointerleave', onPointerLeave);
 
-    // ResizeObserver for crisp responsive desktop & mobile framing
     const resizeObserver = new ResizeObserver((entries) => {
       if (disposed) return;
       const rect = entries[0]?.contentRect;
@@ -742,12 +855,11 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
     });
     resizeObserver.observe(host);
 
-    // Async real card canvas texture generation & hot-swap
     let textureGenToken = 0;
     const syncTextures = async (nextModel: MembershipCardModel) => {
       const token = ++textureGenToken;
       try {
-        const [frontCanvas, backCanvas] = await Promise.all([
+        const [rawFrontCanvas, rawBackCanvas] = await Promise.all([
           renderMembershipCardSideToCanvas(nextModel, 'front', {
             width: CARD_3D_TEXTURE_WIDTH,
             height: CARD_3D_TEXTURE_HEIGHT
@@ -760,14 +872,21 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
 
         if (disposed || token !== textureGenToken) return;
 
+        const frontCanvas = finishCardFaceCanvasFor3D(rawFrontCanvas);
+        const backCanvas = finishCardFaceCanvasFor3D(rawBackCanvas);
+
         const nextFrontTex = new THREE.CanvasTexture(frontCanvas);
         nextFrontTex.colorSpace = THREE.SRGBColorSpace;
         nextFrontTex.anisotropy = maxAniso;
+        nextFrontTex.minFilter = THREE.LinearMipmapLinearFilter;
+        nextFrontTex.magFilter = THREE.LinearFilter;
         nextFrontTex.needsUpdate = true;
 
         const nextBackTex = new THREE.CanvasTexture(backCanvas);
         nextBackTex.colorSpace = THREE.SRGBColorSpace;
         nextBackTex.anisotropy = maxAniso;
+        nextBackTex.minFilter = THREE.LinearMipmapLinearFilter;
+        nextBackTex.magFilter = THREE.LinearFilter;
         nextBackTex.needsUpdate = true;
 
         const oldFront = activeFrontTex;
@@ -830,11 +949,10 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
       }
     };
 
-    // Kick off initial texture render immediately
+    const syncedKeyRef = { current: modelTextureKeyRef.current };
     void syncTextures(modelRef.current);
 
     if (isSoftwareGl) {
-      // On SwiftShader / headless environments, render deterministically on demand
       renderFrame(0.016);
     } else {
       const tick = (now: number) => {
@@ -846,6 +964,12 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
       };
       rafId = window.requestAnimationFrame(tick);
     }
+
+    controlsApiRef.current.syncTextures = async (nextModel: MembershipCardModel) => {
+      if (syncedKeyRef.current === modelTextureKeyRef.current) return;
+      syncedKeyRef.current = modelTextureKeyRef.current;
+      await syncTextures(nextModel);
+    };
 
     return () => {
       disposed = true;
@@ -872,13 +996,11 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
     };
   }, [prefersReducedMotion, playRevealFlourish]);
 
-  // Hot-update 3D textures cleanly when the user switches card language (EN / मराठी / हिन्दी) or record details
   useEffect(() => {
     if (!controlsApiRef.current) return;
-    void controlsApiRef.current.syncTextures(model);
-  }, [modelTextureKey, model]);
+    void controlsApiRef.current.syncTextures(modelRef.current);
+  }, [modelTextureKey]);
 
-  // Accessible fallback when WebGL is unavailable or user prefers reduced motion
   if (webglUnavailable || prefersReducedMotion) {
     return (
       <div
@@ -914,7 +1036,7 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
       data-facing-side={facingSide}
       data-auto-rotate={autoRotate ? 'on' : 'off'}
       data-textures-ready={texturesReady ? 'true' : 'false'}
-      className="rounded-2xl border border-[#E2CFAF] bg-gradient-to-b from-[#FFFDF9] via-[#FAF4E8] to-[#F2E7D3] shadow-[0_18px_46px_-22px_rgba(23,29,26,0.28)] overflow-hidden"
+      className="rounded-2xl border border-[#DEC9A2] bg-[#FFFDF9] shadow-[0_22px_54px_-22px_rgba(14,24,20,0.42)] overflow-hidden"
     >
       {/* Top Micro Studio Caption Bar (outside the WebGL viewport — zero overlap on the 3D card) */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 sm:px-4 py-2.5 border-b border-[#E8DAC2] bg-[#FFFDF8]">
@@ -924,9 +1046,9 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
           </span>
           <span className="text-[11px] sm:text-xs font-extrabold tracking-wide text-[#171D1A] truncate">
             {tr(
-              '3D Interactive Metallic Card · 360° Spin',
-              '३D संवादात्मक ओळखपत्र · ३६०° फिरवा',
-              '3D इंटरैक्टिव कार्ड · 360° घुमाएँ'
+              '3D Metallic Edition Card · 360° Studio View',
+              '३D मेटॅलिक ओळखपत्र · ३६०° स्टुडिओ दृश्य',
+              '3D मेटैलिक कार्ड · 360° स्टूडियो दृश्य'
             )}
           </span>
         </div>
@@ -945,15 +1067,30 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
         </span>
       </div>
 
-      {/* Dedicated WebGL Canvas Stage (zero overlays or backdrop-filter over canvas) */}
-      <div className="relative w-full">
+      {/* Rich Deep Heritage Forest-Emerald & Warm Gold Spotlight Studio Showcase (gives razor-sharp realism & figure-ground pop) */}
+      <div
+        className="relative w-full overflow-hidden"
+        style={{
+          background:
+            'radial-gradient(ellipse 68% 60% at 50% 44%, #263E35 0%, #162620 52%, #0B1310 100%)'
+        }}
+      >
+        {/* Subtle warm golden studio rim spotlight halo behind the hovering card */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(circle at 50% 46%, rgba(246, 186, 86, 0.22) 0%, rgba(234, 88, 12, 0.08) 34%, rgba(0, 0, 0, 0) 68%)'
+          }}
+        />
         <div
           ref={hostRef}
           data-testid="membership-card-3d-canvas-host"
-          className={`w-full select-none ${
+          className={`relative z-10 w-full select-none ${
             compact
-              ? 'h-[260px] sm:h-[300px]'
-              : 'h-[290px] sm:h-[360px] lg:h-[395px]'
+              ? 'h-[268px] sm:h-[305px]'
+              : 'h-[300px] sm:h-[370px] lg:h-[405px]'
           }`}
         />
       </div>

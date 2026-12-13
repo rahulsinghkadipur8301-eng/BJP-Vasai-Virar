@@ -461,8 +461,15 @@ export class PostgresMembershipStore implements MembershipRepository {
         }
       }
 
-      // Resolve residential ward (compulsory verified ward for VVCMC; optional for Palghar District outside VVCMC)
-      const isPalgharDistrict = isPalgharDistrictJurisdiction(params.input.wardJurisdiction);
+      // Resolve residential ward (compulsory verified ward for VVCMC; optional for Palghar District / Custom outside VVCMC)
+      const rawJurisdiction = (params.input.wardJurisdiction || 'VVCMC').trim().toUpperCase();
+      const isNonVvcmc = isPalgharDistrictJurisdiction(rawJurisdiction);
+      const normalizedNonVvcmcJurisdiction =
+        rawJurisdiction === 'CUSTOM'
+          ? 'CUSTOM'
+          : rawJurisdiction === 'PALGHAR'
+            ? 'PALGHAR'
+            : 'PALGHAR_DISTRICT';
       const requestedWardId = (params.input.residentialWardId || '').trim();
       const requestedWardNum =
         typeof params.input.residentialWardNumber === 'number' &&
@@ -473,12 +480,17 @@ export class PostgresMembershipStore implements MembershipRepository {
 
       let residentialWardId: string | null = null;
       let residentialWardNumber: number | null = null;
-      let wardJurisdiction = isPalgharDistrict ? 'PALGHAR_DISTRICT' : 'VVCMC';
-      let wardBoundaryVersion = isPalgharDistrict ? 'PALGHAR-DIST-2026-v1' : 'VVCMC-2026-v1';
-      let wardVerificationStatus = 'confirmed_by_applicant';
+      let wardJurisdiction = isNonVvcmc ? normalizedNonVvcmcJurisdiction : 'VVCMC';
+      let wardBoundaryVersion =
+        wardJurisdiction === 'CUSTOM'
+          ? 'CUSTOM-2026-v1'
+          : isNonVvcmc
+            ? 'PALGHAR-DIST-2026-v1'
+            : 'VVCMC-2026-v1';
+      let wardVerificationStatus = isNonVvcmc ? 'not_applicable' : 'confirmed_by_applicant';
       let matchedWardConstituency = '';
 
-      if (!isPalgharDistrict || requestedWardId || requestedWardNum !== null) {
+      if (!isNonVvcmc || requestedWardId || requestedWardNum !== null) {
         const wardRows = requestedWardId
           ? await db.select().from(bvaWards).where(eq(bvaWards.wardId, requestedWardId)).limit(1)
           : requestedWardNum !== null
@@ -490,7 +502,7 @@ export class PostgresMembershipStore implements MembershipRepository {
             : [];
 
         const matchedWard = wardRows[0];
-        if (!matchedWard && !isPalgharDistrict) {
+        if (!matchedWard && !isNonVvcmc) {
           return {
             ok: false,
             status: 400,

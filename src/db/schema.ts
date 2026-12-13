@@ -286,7 +286,8 @@ export const bvaMemberships = pgTable(
     mobileNumberEncrypted: text('mobile_number_encrypted'),
     dateOfBirth: text('date_of_birth').notNull(),
     bloodGroup: text('blood_group'), // A+ | A- | B+ | B- | AB+ | AB- | O+ | O- | null (Displayed on FRONT of card)
-    stationTown: text('station_town').notNull().default(''), // Displayed on FRONT of card (e.g. VIRAR)
+    stationTown: text('station_town').notNull().default(''), // Displayed on FRONT of card (e.g. VIRAR / PALGHAR)
+    assemblyConstituency: text('assembly_constituency').notNull().default(''), // Vidhan Sabha / Constituency (e.g. 130 — Palghar (ST))
     localityId: text('locality_id'),
     locality: text('locality').notNull(),
     pinCode: text('pin_code').notNull().default(''),
@@ -345,6 +346,7 @@ export const bvaMemberships = pgTable(
     index('idx_bva_memberships_gender').on(table.gender),
     index('idx_bva_memberships_mother_tongue').on(table.motherTongue),
     index('idx_bva_memberships_blood_group').on(table.bloodGroup),
+    index('idx_bva_memberships_constituency').on(table.assemblyConstituency),
     index('idx_bva_memberships_card_status').on(table.cardStatus),
     index('idx_bva_memberships_correction_status').on(table.correctionStatus),
     index('idx_bva_memberships_mobile_last4_status').on(table.mobileLast4, table.recordStatus, table.issuedAt),

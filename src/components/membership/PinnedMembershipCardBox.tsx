@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Check,
@@ -6,6 +6,7 @@ import {
   IdCard,
   Loader2,
   Lock,
+  Move3d,
   Pin,
   QrCode,
   RefreshCw,
@@ -36,6 +37,10 @@ import {
   resolvePinnedCardActionGate
 } from '../../utils/pwaRules';
 import { MembershipCardPreview } from './MembershipCardPreview';
+
+const MembershipCard3D = lazy(() =>
+  import('./MembershipCard3D').then((m) => ({ default: m.MembershipCard3D }))
+);
 
 interface PinnedMembershipCardBoxProps {
   currentLang: Lang;
@@ -71,6 +76,7 @@ export const PinnedMembershipCardBox: React.FC<PinnedMembershipCardBoxProps> = (
     pinnedCard?.cardLanguage ?? currentLang
   );
   const [copiedLocal, setCopiedLocal] = useState<boolean>(false);
+  const [pinnedViewMode, setPinnedViewMode] = useState<'2d' | '3d'>('2d');
   const [pendingAction, setPendingAction] = useState<PinnedCardManageAction | null>(null);
   const [verifyMobileInput, setVerifyMobileInput] = useState<string>('');
   const [verifyBusy, setVerifyBusy] = useState<boolean>(false);
@@ -461,12 +467,60 @@ export const PinnedMembershipCardBox: React.FC<PinnedMembershipCardBoxProps> = (
           data-testid="fixed-saved-card-display"
           className="grid grid-cols-1 lg:grid-cols-[minmax(0,440px)_minmax(0,1fr)] gap-5 items-center"
         >
-          <div className="w-full max-w-[440px] mx-auto lg:mx-0">
-            <MembershipCardPreview
-              model={pinnedCardModel}
-              activeSide="front"
-              prefersReducedMotion={prefersReducedMotion}
-            />
+          <div className="w-full max-w-[460px] mx-auto lg:mx-0 space-y-2.5">
+            <div className="flex items-center justify-end">
+              <div className="inline-flex rounded-lg border border-[#DFC9A4] bg-[#FAF6EE] p-0.5">
+                <button
+                  type="button"
+                  data-testid="fixed-card-2d-btn"
+                  onClick={() => setPinnedViewMode('2d')}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-extrabold cursor-pointer transition-colors ${
+                    pinnedViewMode === '2d'
+                      ? 'bg-white text-[#171D1A] shadow-xs'
+                      : 'text-[#5A4B3C] hover:text-[#171D1A]'
+                  }`}
+                >
+                  {tr('2D Card', '२D कार्ड', '2D कार्ड')}
+                </button>
+                <button
+                  type="button"
+                  data-testid="fixed-card-3d-btn"
+                  onClick={() => setPinnedViewMode('3d')}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-extrabold cursor-pointer transition-colors ${
+                    pinnedViewMode === '3d'
+                      ? 'bg-[#EA580C] text-white shadow-xs'
+                      : 'text-[#5A4B3C] hover:text-[#171D1A]'
+                  }`}
+                >
+                  <Move3d className="w-3 h-3 shrink-0" aria-hidden="true" />
+                  <span>{tr('3D 360°', '३D ३६०°', '3D 360°')}</span>
+                </button>
+              </div>
+            </div>
+
+            {pinnedViewMode === '3d' ? (
+              <Suspense
+                fallback={
+                  <div className="rounded-2xl border border-[#E2CFAF] bg-[#FAF4E8] h-[270px] flex items-center justify-center">
+                    <Loader2 className="w-5 h-5 text-[#EA580C] animate-spin" />
+                  </div>
+                }
+              >
+                <MembershipCard3D
+                  model={pinnedCardModel}
+                  currentLang={currentLang}
+                  prefersReducedMotion={prefersReducedMotion}
+                  playRevealFlourish={true}
+                  compact={true}
+                />
+              </Suspense>
+            ) : (
+              <MembershipCardPreview
+                model={pinnedCardModel}
+                activeSide="front"
+                prefersReducedMotion={prefersReducedMotion}
+              />
+            )}
           </div>
 
           <div className="space-y-4 min-w-0">
@@ -487,11 +541,11 @@ export const PinnedMembershipCardBox: React.FC<PinnedMembershipCardBoxProps> = (
                 >
                   {pinnedCard.membershipCode}
                 </span>
-                {(pinnedCard.stationTown || pinnedCard.locality) && (
+                {(pinnedCard.assemblyConstituency || pinnedCard.stationTown || pinnedCard.locality) && (
                   <>
                     <span aria-hidden="true">·</span>
                     <span className="font-marathi">
-                      {pinnedCard.stationTown || pinnedCard.locality}
+                      {pinnedCard.assemblyConstituency || pinnedCard.stationTown || pinnedCard.locality}
                     </span>
                   </>
                 )}
@@ -926,7 +980,7 @@ export const PinnedMembershipCardBox: React.FC<PinnedMembershipCardBoxProps> = (
                         {item.membershipCode}
                       </p>
                       <p className="text-[11px] text-slate-500 truncate">
-                        {item.stationTown || item.locality}
+                        {item.assemblyConstituency || item.stationTown || item.locality}
                       </p>
                     </div>
                   </button>

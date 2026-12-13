@@ -185,7 +185,7 @@ export const ElectionResultsSection: React.FC<ElectionResultsSectionProps> = ({
                 ))}
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 {VVCMC_2026_RESULT_SUMMARY.partyBreakdown.map((row) => (
                   <div
                     key={row.party}

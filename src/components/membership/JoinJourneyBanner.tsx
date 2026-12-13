@@ -74,14 +74,31 @@ const JoinJourneyArtwork: React.FC<JoinJourneyArtworkProps> = ({
               />
             </picture>
 
-            {/* Precision interactive button aligned to the artwork's "Join BJP" orange CTA (54.83%, 63.51%, 10.46% × 7.70%) */}
+            {/* Precision interactive button aligned to the artwork's "Join BJP" orange CTA (54.83%, 63.51%, 10.46% × 7.70%) with saffron motion glow */}
             <button
               type="button"
               data-testid={`${testIdPrefix}-join-btn`}
               onClick={onJoin}
               aria-label={joinLabel}
-              className="absolute left-[54.4%] top-[62.8%] w-[11.4%] h-[9.1%] rounded-[6px] sm:rounded-[8px] cursor-pointer bg-transparent hover:bg-white/15 hover:shadow-[0_0_0_2px_rgba(255,255,255,0.92),0_10px_24px_rgba(234,88,12,0.45)] active:scale-[0.97] transition-[transform,background-color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#EA580C]"
+              className="bjp-join-glow-btn group absolute left-[54.72%] top-[63.35%] w-[10.72%] h-[8.05%] rounded-[6px] sm:rounded-[8px] cursor-pointer bg-transparent hover:scale-[1.035] active:scale-[0.97] transition-transform duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#EA580C]"
             >
+              {/* Soft breathing saffron-gold aura halo */}
+              <span
+                aria-hidden="true"
+                className="bjp-join-glow-aura pointer-events-none absolute inset-0 -z-10 rounded-[inherit]"
+              />
+              {/* Radiating luminous pulse ring */}
+              <span
+                aria-hidden="true"
+                className="bjp-join-glow-ring pointer-events-none absolute inset-0 rounded-[inherit]"
+              />
+              {/* Crisp luminous border + sweeping light sheen clipped neatly to the button face */}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit] ring-1 ring-[#FFE3A3]/80 shadow-[0_0_16px_rgba(255,138,28,0.68),0_0_28px_rgba(234,88,12,0.42)] group-hover:bg-white/15 group-hover:ring-white group-hover:shadow-[0_0_24px_rgba(255,153,51,0.92),0_0_40px_rgba(234,88,12,0.65)] transition-[background-color,box-shadow] duration-150"
+              >
+                <span className="bjp-join-glow-sheen absolute -inset-y-1 left-0 w-[56%]" />
+              </span>
               <span className="sr-only">{joinLabel}</span>
             </button>
           </>
@@ -100,10 +117,15 @@ const JoinJourneyArtwork: React.FC<JoinJourneyArtworkProps> = ({
               type="button"
               data-testid={`${testIdPrefix}-join-btn`}
               onClick={onJoin}
-              className="mt-4 inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#F06D0A] hover:bg-[#D95C00] text-white font-bold text-sm shadow-md cursor-pointer"
+              className="bjp-join-glow-btn relative mt-4 inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#F06D0A] hover:bg-[#D95C00] hover:scale-[1.03] active:scale-[0.98] text-white font-bold text-sm shadow-[0_0_20px_rgba(240,109,10,0.58)] transition-[transform,background-color,box-shadow] duration-150 cursor-pointer"
             >
-              <span>{mobileCtaLabel}</span>
-              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              <span aria-hidden="true" className="bjp-join-glow-aura pointer-events-none absolute inset-0 -z-10 rounded-[inherit]" />
+              <span aria-hidden="true" className="bjp-join-glow-ring pointer-events-none absolute inset-0 rounded-[inherit]" />
+              <span aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]">
+                <span className="bjp-join-glow-sheen absolute -inset-y-1 left-0 w-[52%]" />
+              </span>
+              <span className="relative z-10">{mobileCtaLabel}</span>
+              <ArrowRight className="relative z-10 w-4 h-4" aria-hidden="true" />
             </button>
           </div>
         )}
@@ -118,10 +140,15 @@ const JoinJourneyArtwork: React.FC<JoinJourneyArtworkProps> = ({
           type="button"
           data-testid={`${testIdPrefix}-join-btn-mobile`}
           onClick={onJoin}
-          className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-xl bg-[#F06D0A] hover:bg-[#D95C00] active:scale-[0.98] text-white text-sm font-bold shadow-sm transition-[transform,background-color] duration-150 cursor-pointer whitespace-nowrap shrink-0"
+          className="bjp-join-glow-btn relative inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[44px] rounded-xl bg-[#F06D0A] hover:bg-[#D95C00] active:scale-[0.98] text-white text-sm font-bold shadow-[0_0_18px_rgba(240,109,10,0.55)] transition-[transform,background-color,box-shadow] duration-150 cursor-pointer whitespace-nowrap shrink-0"
         >
-          <span>{mobileCtaLabel}</span>
-          <ArrowRight className="w-4 h-4" aria-hidden="true" />
+          <span aria-hidden="true" className="bjp-join-glow-aura pointer-events-none absolute inset-0 -z-10 rounded-[inherit]" />
+          <span aria-hidden="true" className="bjp-join-glow-ring pointer-events-none absolute inset-0 rounded-[inherit]" />
+          <span aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]">
+            <span className="bjp-join-glow-sheen absolute -inset-y-1 left-0 w-[54%]" />
+          </span>
+          <span className="relative z-10">{mobileCtaLabel}</span>
+          <ArrowRight className="relative z-10 w-4 h-4" aria-hidden="true" />
         </button>
       </div>
     </div>

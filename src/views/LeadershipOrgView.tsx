@@ -11,6 +11,7 @@ import {
   PRIMARY_REGIONAL_LEADERS
 } from '../components/leadership/LeaderCard';
 import { NationalStateLeadership } from '../components/leadership/NationalStateLeadership';
+import { NationalMilestonesTeaser } from '../components/milestones/NationalMilestonesTeaser';
 
 interface LeadershipOrgViewProps {
   currentLang: Lang;
@@ -162,8 +163,21 @@ export const LeadershipOrgView: React.FC<LeadershipOrgViewProps> = ({
           </div>
         </section>
 
+        {/* National Milestones Since 2014 (Compact Teaser -> Dedicated Full Page) */}
+        <section
+          id="leadership-national-milestones"
+          aria-labelledby="leadership-national-milestones-heading"
+          className="pt-8 border-t border-[#E6DFD3]"
+        >
+          <NationalMilestonesTeaser
+            currentLang={currentLang}
+            variant="leadership"
+            onOpenMilestonesPage={(category) => onNavigate?.('national-milestones', category)}
+          />
+        </section>
+
         {/* Local Municipal & District Leadership */}
-        <section aria-labelledby="local-executive-heading" className="space-y-6">
+        <section aria-labelledby="local-executive-heading" className="space-y-6 pt-4 border-t border-[#E6DFD3]">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
               <p className="bva-section-eyebrow">

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { useReducedMotion } from 'motion/react';
 import {
   ArrowRight,
@@ -8,17 +8,41 @@ import {
 } from 'lucide-react';
 import { Hero } from '../components/Hero';
 import { LeaderCard, PRIMARY_REGIONAL_LEADERS } from '../components/leadership/LeaderCard';
-import { OfficeDirectory } from '../components/offices/OfficeDirectory';
-import { ElectionResultsSection } from '../components/elections/ElectionResultsSection';
-import { DevelopmentTabs } from '../components/development/DevelopmentTabs';
-import { BvaMembershipSection } from '../components/membership/BvaMembershipSection';
-import { GovernmentSchemesSection } from '../components/schemes/GovernmentSchemesSection';
 import {
   MAHARASHTRA_GOVERNMENT_SCHEMES,
   NATIONAL_GOVERNMENT_SCHEMES
 } from '../data/dossier/schemesV2';
 import { Lang, RouteId, t } from '../data/dossier/types';
 import { PUBLIC_CIVIC_HELPLINES } from '../data/dossier/jansamparkOffices';
+
+const OfficeDirectory = lazy(() =>
+  import('../components/offices/OfficeDirectory').then((m) => ({ default: m.OfficeDirectory }))
+);
+const ElectionResultsSection = lazy(() =>
+  import('../components/elections/ElectionResultsSection').then((m) => ({
+    default: m.ElectionResultsSection
+  }))
+);
+const NationalMilestonesTeaser = lazy(() =>
+  import('../components/milestones/NationalMilestonesTeaser').then((m) => ({
+    default: m.NationalMilestonesTeaser
+  }))
+);
+const DevelopmentTabs = lazy(() =>
+  import('../components/development/DevelopmentTabs').then((m) => ({
+    default: m.DevelopmentTabs
+  }))
+);
+const BvaMembershipSection = lazy(() =>
+  import('../components/membership/BvaMembershipSection').then((m) => ({
+    default: m.BvaMembershipSection
+  }))
+);
+const GovernmentSchemesSection = lazy(() =>
+  import('../components/schemes/GovernmentSchemesSection').then((m) => ({
+    default: m.GovernmentSchemesSection
+  }))
+);
 
 interface HomeViewProps {
   currentLang: Lang;
@@ -41,6 +65,18 @@ interface HomeViewProps {
  */
 export const HomeView: React.FC<HomeViewProps> = ({ currentLang, onNavigate }) => {
   const prefersReduced = Boolean(useReducedMotion());
+  const [isDesktopViewport, setIsDesktopViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(min-width: 768px)');
+    const sync = () => setIsDesktopViewport(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
 
   const scrollToSection = (sectionId: string) => {
     const target = document.getElementById(sectionId);
@@ -49,6 +85,12 @@ export const HomeView: React.FC<HomeViewProps> = ({ currentLang, onNavigate }) =
     const top = Math.max(0, target.getBoundingClientRect().top + window.scrollY - offset);
     window.scrollTo({ top, behavior: prefersReduced ? 'auto' : 'smooth' });
   };
+
+  const sectionFallback = (
+    <div className="bva-container py-12">
+      <div className="h-44 rounded-3xl bg-[#F3EDE2]/65 border border-[#E6DFD3]" />
+    </div>
+  );
 
   return (
     <div className="relative overflow-x-clip flex-1 min-h-0 flex flex-col md:block">
@@ -61,7 +103,8 @@ export const HomeView: React.FC<HomeViewProps> = ({ currentLang, onNavigate }) =
         onScrollToSection={scrollToSection}
       />
 
-      {/* DESKTOP & TABLET FULL EDITORIAL HOMEPAGE SECTIONS (md+) — Mobile homepage shows Hero only */}
+      {/* DESKTOP & TABLET FULL EDITORIAL HOMEPAGE SECTIONS (md+) — Mobile homepage mounts Hero only */}
+      {isDesktopViewport && (
       <div className="hidden md:block">
       {/* ============================================================
           02 · REGIONAL ELECTED LEADERSHIP (Savara · Rajan Balkrishna Naik · Sneha Dube Pandit)
@@ -143,14 +186,16 @@ export const HomeView: React.FC<HomeViewProps> = ({ currentLang, onNavigate }) =
       <section
         id="home-offices"
         aria-labelledby="heading-jansampark-offices"
-        className="bva-section bg-[#F5F2EB]/45 border-b border-[#E6DFD3]/85 scroll-mt-24"
+        className="bva-section bg-[#F5F2EB]/45 border-b border-[#E6DFD3]/85 scroll-mt-24 [content-visibility:auto] [contain-intrinsic-size:1px_640px]"
       >
         <div className="bva-container">
-          <OfficeDirectory
-            currentLang={currentLang}
-            mode="homepage"
-            onOpenFullPage={() => onNavigate('jansampark-karyalay', undefined, 'home-offices')}
-          />
+          <Suspense fallback={sectionFallback}>
+            <OfficeDirectory
+              currentLang={currentLang}
+              mode="homepage"
+              onOpenFullPage={() => onNavigate('jansampark-karyalay', undefined, 'home-offices')}
+            />
+          </Suspense>
         </div>
       </section>
 
@@ -160,14 +205,37 @@ export const HomeView: React.FC<HomeViewProps> = ({ currentLang, onNavigate }) =
       <section
         id="home-elections"
         aria-labelledby="heading-elections-lotus"
-        className="bva-section border-b border-[#E6DFD3]/85 scroll-mt-24"
+        className="bva-section border-b border-[#E6DFD3]/85 scroll-mt-24 [content-visibility:auto] [contain-intrinsic-size:1px_760px]"
       >
         <div className="bva-container">
-          <ElectionResultsSection
-            currentLang={currentLang}
-            prefersReducedMotion={prefersReduced}
-            onNavigate={onNavigate}
-          />
+          <Suspense fallback={sectionFallback}>
+            <ElectionResultsSection
+              currentLang={currentLang}
+              prefersReducedMotion={prefersReduced}
+              onNavigate={onNavigate}
+            />
+          </Suspense>
+        </div>
+      </section>
+
+      {/* ============================================================
+          05B · NATIONAL MILESTONES SINCE 2014 (COMPACT TEASER -> DEDICATED PAGE)
+         ============================================================ */}
+      <section
+        id="home-national-milestones"
+        aria-labelledby="heading-national-milestones"
+        className="bva-section bg-white/45 border-b border-[#E6DFD3]/85 scroll-mt-24 [content-visibility:auto] [contain-intrinsic-size:1px_520px]"
+      >
+        <div className="bva-container">
+          <Suspense fallback={sectionFallback}>
+            <NationalMilestonesTeaser
+              currentLang={currentLang}
+              variant="homepage"
+              onOpenMilestonesPage={(category) =>
+                onNavigate('national-milestones', category, 'home-national-milestones')
+              }
+            />
+          </Suspense>
         </div>
       </section>
 
@@ -177,13 +245,15 @@ export const HomeView: React.FC<HomeViewProps> = ({ currentLang, onNavigate }) =
       <section
         id="home-development"
         aria-labelledby="heading-development-work"
-        className="bva-section bg-[#F5F2EB]/45 border-b border-[#E6DFD3]/85 scroll-mt-24"
+        className="bva-section bg-[#F5F2EB]/45 border-b border-[#E6DFD3]/85 scroll-mt-24 [content-visibility:auto] [contain-intrinsic-size:1px_640px]"
       >
         <div className="bva-container">
-          <DevelopmentTabs
-            currentLang={currentLang}
-            onOpenFullDossier={() => onNavigate('development', undefined, 'home-development')}
-          />
+          <Suspense fallback={sectionFallback}>
+            <DevelopmentTabs
+              currentLang={currentLang}
+              onOpenFullDossier={() => onNavigate('development', undefined, 'home-development')}
+            />
+          </Suspense>
         </div>
       </section>
 
@@ -194,7 +264,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ currentLang, onNavigate }) =
         id="home-membership"
         data-testid="home-membership"
         aria-labelledby="heading-digital-membership"
-        className="bva-section border-b border-[#E6DFD3]/85 scroll-mt-24"
+        className="bva-section border-b border-[#E6DFD3]/85 scroll-mt-24 [content-visibility:auto] [contain-intrinsic-size:1px_760px]"
       >
         <div className="bva-container space-y-7">
           <header className="bva-section-header">
@@ -231,65 +301,71 @@ export const HomeView: React.FC<HomeViewProps> = ({ currentLang, onNavigate }) =
           </header>
 
           {/* Full Working Membership Registration, Live 2-Sided Preview, Offline Saved Card & QR Verification */}
-          <BvaMembershipSection
-            currentLang={currentLang}
-            prefersReducedMotion={prefersReduced}
-            embedded={true}
-          />
+          <Suspense fallback={sectionFallback}>
+            <BvaMembershipSection
+              currentLang={currentLang}
+              prefersReducedMotion={prefersReduced}
+              embedded={true}
+            />
+          </Suspense>
         </div>
       </section>
 
       {/* ============================================================
           08 · NATIONAL GOVERNMENT SCHEMES (8 EQUAL CARDS)
          ============================================================ */}
-      <GovernmentSchemesSection
-        sectionId="home-national-schemes"
-        jurisdiction="national"
-        eyebrow={{
-          mr: 'भारत सरकार · केंद्रीय लोककल्याण योजना',
-          en: 'Government of India · Central Public Welfare',
-          hi: 'भारत सरकार · केंद्रीय जनकल्याण योजनाएँ'
-        }}
-        title={{
-          mr: 'राष्ट्रीय शासकीय योजना',
-          en: 'National Government Schemes',
-          hi: 'राष्ट्रीय सरकारी योजनाएँ'
-        }}
-        summary={{
-          mr: 'गृहनिर्माण, आरोग्य विमा, स्वच्छ इंधन, कृषी सहाय्य, पेयजल, कारागीर कौशल्य व सूक्ष्म उद्योगासाठीच्या ८ प्रमुख केंद्रीय योजना.',
-          en: 'Eight major Government of India public welfare schemes spanning housing, healthcare, clean fuel, farmer income, drinking water, artisans, and micro-enterprise.',
-          hi: 'आवास, स्वास्थ्य बीमा, स्वच्छ ईंधन, कृषि सहायता, पेयजल, कारीगर कौशल एवं सूक्ष्म उद्यम की 8 प्रमुख केंद्रीय योजनाएँ।'
-        }}
-        schemes={NATIONAL_GOVERNMENT_SCHEMES}
-        currentLang={currentLang}
-        tinted={true}
-      />
+      <Suspense fallback={sectionFallback}>
+        <GovernmentSchemesSection
+          sectionId="home-national-schemes"
+          jurisdiction="national"
+          eyebrow={{
+            mr: 'भारत सरकार · केंद्रीय लोककल्याण योजना',
+            en: 'Government of India · Central Public Welfare',
+            hi: 'भारत सरकार · केंद्रीय जनकल्याण योजनाएँ'
+          }}
+          title={{
+            mr: 'राष्ट्रीय शासकीय योजना',
+            en: 'National Government Schemes',
+            hi: 'राष्ट्रीय सरकारी योजनाएँ'
+          }}
+          summary={{
+            mr: 'गृहनिर्माण, आरोग्य विमा, स्वच्छ इंधन, कृषी सहाय्य, पेयजल, कारागीर कौशल्य व सूक्ष्म उद्योगासाठीच्या ८ प्रमुख केंद्रीय योजना.',
+            en: 'Eight major Government of India public welfare schemes spanning housing, healthcare, clean fuel, farmer income, drinking water, artisans, and micro-enterprise.',
+            hi: 'आवास, स्वास्थ्य बीमा, स्वच्छ ईंधन, कृषि सहायता, पेयजल, कारीगर कौशल एवं सूक्ष्म उद्यम की 8 प्रमुख केंद्रीय योजनाएँ।'
+          }}
+          schemes={NATIONAL_GOVERNMENT_SCHEMES}
+          currentLang={currentLang}
+          tinted={true}
+        />
+      </Suspense>
 
       {/* ============================================================
           09 · MAHARASHTRA GOVERNMENT SCHEMES (8 EQUAL CARDS)
          ============================================================ */}
-      <GovernmentSchemesSection
-        sectionId="home-maharashtra-schemes"
-        jurisdiction="maharashtra"
-        eyebrow={{
-          mr: 'महाराष्ट्र शासन · राज्य लोककल्याण योजना',
-          en: 'Government of Maharashtra · State Public Welfare',
-          hi: 'महाराष्ट्र शासन · राज्य जनकल्याण योजनाएँ'
-        }}
-        title={{
-          mr: 'महाराष्ट्र शासकीय योजना',
-          en: 'Maharashtra Government Schemes',
-          hi: 'महाराष्ट्र सरकारी योजनाएँ'
-        }}
-        summary={{
-          mr: 'महिला सक्षमीकरण, मुलींचे शिक्षण, शेतकरी सन्मान, युवक कार्य प्रशिक्षण, ज्येष्ठ नागरिक सहाय्य व कृषी वीज सवलतीच्या ८ प्रमुख राज्य योजना.',
-          en: 'Eight key Government of Maharashtra programmes supporting women empowerment, girl-child education, farmers, youth internships, senior citizens, and farm power relief.',
-          hi: 'महिला सशक्तिकरण, बालिका शिक्षा, किसान सहायता, युवा प्रशिक्षण, वरिष्ठ नागरिक एवं कृषि बिजली राहत की 8 प्रमुख राज्य योजनाएँ।'
-        }}
-        schemes={MAHARASHTRA_GOVERNMENT_SCHEMES}
-        currentLang={currentLang}
-        tinted={false}
-      />
+      <Suspense fallback={sectionFallback}>
+        <GovernmentSchemesSection
+          sectionId="home-maharashtra-schemes"
+          jurisdiction="maharashtra"
+          eyebrow={{
+            mr: 'महाराष्ट्र शासन · राज्य लोककल्याण योजना',
+            en: 'Government of Maharashtra · State Public Welfare',
+            hi: 'महाराष्ट्र शासन · राज्य जनकल्याण योजनाएँ'
+          }}
+          title={{
+            mr: 'महाराष्ट्र शासकीय योजना',
+            en: 'Maharashtra Government Schemes',
+            hi: 'महाराष्ट्र सरकारी योजनाएँ'
+          }}
+          summary={{
+            mr: 'महिला सक्षमीकरण, मुलींचे शिक्षण, शेतकरी सन्मान, युवक कार्य प्रशिक्षण, ज्येष्ठ नागरिक सहाय्य व कृषी वीज सवलतीच्या ८ प्रमुख राज्य योजना.',
+            en: 'Eight key Government of Maharashtra programmes supporting women empowerment, girl-child education, farmers, youth internships, senior citizens, and farm power relief.',
+            hi: 'महिला सशक्तिकरण, बालिका शिक्षा, किसान सहायता, युवा प्रशिक्षण, वरिष्ठ नागरिक एवं कृषि बिजली राहत की 8 प्रमुख राज्य योजनाएँ।'
+          }}
+          schemes={MAHARASHTRA_GOVERNMENT_SCHEMES}
+          currentLang={currentLang}
+          tinted={false}
+        />
+      </Suspense>
 
       {/* ============================================================
           10 · CIVIC HELPLINES & PUBLIC CONTACTS
@@ -375,6 +451,7 @@ export const HomeView: React.FC<HomeViewProps> = ({ currentLang, onNavigate }) =
         </div>
       </section>
       </div>
+      )}
     </div>
   );
 };

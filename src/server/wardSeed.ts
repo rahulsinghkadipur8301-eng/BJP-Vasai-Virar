@@ -12,6 +12,7 @@ import {
   bvaWards
 } from '../db/schema.ts';
 import { WARD_GEO_PROFILES } from '../data/dossier/wardProfiles.ts';
+import { PALGHAR_DISTRICT_PLACES } from '../utils/membershipRules.ts';
 import {
   type LocalityOption,
   type LocationReferenceBundle,
@@ -96,49 +97,31 @@ export function getStaticJurisdictions(): MunicipalJurisdictionOption[] {
       activeBoundaryVersion: 'VVCMC-2026-v1',
       sourceDocument: 'VVCMC Official Ward Delimitation & Jan 2026 Municipal Gazette',
       verificationStatus: 'verified'
+    },
+    {
+      jurisdictionId: 'PALGHAR_DISTRICT',
+      nameEn: 'Palghar District — Municipal Council / Gram Panchayat',
+      nameMr: 'पालघर जिल्हा — नगरपरिषद / ग्रामपंचायत',
+      nameHi: 'पालघर जिला — नगर परिषद / ग्राम पंचायत',
+      district: 'Palghar',
+      state: 'Maharashtra',
+      activeBoundaryVersion: 'PALGHAR-DIST-2026-v1',
+      sourceDocument: 'Palghar District Collectorate & Assembly Constituency Directory',
+      verificationStatus: 'verified'
     }
   ];
 }
 
 export function getStaticTowns(): TownStationOption[] {
-  return [
-    {
-      townId: 'VVCMC-VIRAR',
-      jurisdictionId: 'VVCMC',
-      nameEn: 'Virar',
-      nameMr: 'विरार',
-      nameHi: 'विरार',
-      cardDisplayLabel: 'VIRAR',
-      sortOrder: 10
-    },
-    {
-      townId: 'VVCMC-NALASOPARA',
-      jurisdictionId: 'VVCMC',
-      nameEn: 'Nalasopara',
-      nameMr: 'नालासोपारा',
-      nameHi: 'नालासोपारा',
-      cardDisplayLabel: 'NALASOPARA',
-      sortOrder: 20
-    },
-    {
-      townId: 'VVCMC-VASAI',
-      jurisdictionId: 'VVCMC',
-      nameEn: 'Vasai',
-      nameMr: 'वसई',
-      nameHi: 'वसई',
-      cardDisplayLabel: 'VASAI',
-      sortOrder: 30
-    },
-    {
-      townId: 'VVCMC-NAIGAON',
-      jurisdictionId: 'VVCMC',
-      nameEn: 'Naigaon',
-      nameMr: 'नायगाव',
-      nameHi: 'नायगांव',
-      cardDisplayLabel: 'NAIGAON',
-      sortOrder: 40
-    }
-  ];
+  return PALGHAR_DISTRICT_PLACES.map((p) => ({
+    townId: p.townId,
+    jurisdictionId: p.jurisdictionId,
+    nameEn: p.nameEn,
+    nameMr: p.nameMr,
+    nameHi: p.nameHi,
+    cardDisplayLabel: p.cardDisplayLabel,
+    sortOrder: p.sortOrder
+  }));
 }
 
 export function getStaticVerifiedWards(): VerifiedWardOption[] {
@@ -546,9 +529,22 @@ export async function getLocationReferenceBundle(): Promise<LocationReferenceBun
       noteEn: r.noteEn
     }));
 
+    const staticBundle = getStaticLocationReferenceBundle();
+    const seenJurisdictions = new Set(jurisdictions.map((j) => j.jurisdictionId));
+    const mergedJurisdictions = [
+      ...jurisdictions,
+      ...staticBundle.jurisdictions.filter((j) => !seenJurisdictions.has(j.jurisdictionId))
+    ];
+
+    const seenTowns = new Set(towns.map((t) => t.townId));
+    const mergedTowns = [
+      ...towns,
+      ...staticBundle.towns.filter((t) => !seenTowns.has(t.townId))
+    ].sort((a, b) => a.sortOrder - b.sortOrder);
+
     const bundle: LocationReferenceBundle = {
-      jurisdictions,
-      towns,
+      jurisdictions: mergedJurisdictions,
+      towns: mergedTowns,
       localities,
       wardLocalityRelations,
       wards

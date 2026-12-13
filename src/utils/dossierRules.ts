@@ -18,6 +18,7 @@ export const VALID_ROUTES: RouteId[] = [
   'organisation',
   'jansampark-karyalay',
   'work',
+  'national-milestones',
   'development',
   'vision',
   'elections',
@@ -37,6 +38,7 @@ export const HOME_SECTION_IDS = [
   'home-leadership',
   'home-offices',
   'home-elections',
+  'home-national-milestones',
   'home-development',
   'home-schemes',
   'home-national-schemes',
@@ -80,6 +82,11 @@ export const HOME_SECTION_LABELS: Record<HomeSectionId, LocalizedText> = {
   'home-leadership': { mr: 'आमचे नेतृत्व', en: 'Leadership', hi: 'नेतृत्व' },
   'home-offices': { mr: 'जनसंपर्क कार्यालय', en: 'Jansampark Karyalay', hi: 'जनसंपर्क कार्यालय' },
   'home-elections': { mr: 'निवडणुका व नगरसेवक', en: 'Election Results', hi: 'चुनाव परिणाम' },
+  'home-national-milestones': {
+    mr: '२०१४ पासूनचे राष्ट्रीय टप्पे',
+    en: 'National Milestones Since 2014',
+    hi: '2014 से राष्ट्रीय मील के पत्थर'
+  },
   'home-development': { mr: 'वसई–विरार विकास कामे', en: 'Development Work', hi: 'विकास कार्य' },
   'home-schemes': { mr: 'शासकीय योजना', en: 'Government Schemes', hi: 'सरकारी योजनाएँ' },
   'home-national-schemes': {
@@ -179,6 +186,8 @@ export function parseRouteFromHash(hash: string): ParsedRoute {
     'our-leaders': 'leadership',
     'membership-card': 'membership',
     'member-card': 'membership',
+    milestones: 'national-milestones',
+    'national-work': 'national-milestones',
     operations: 'ops',
     'ops-centre': 'ops',
     admin: 'ops'
@@ -240,6 +249,10 @@ export function buildHashFromRoute(
   if (route === 'event') {
     const cleanSub = (subTab || '').replace(/^\/+|\/+$/g, '');
     return cleanSub ? `/event/${cleanSub}` : '/event';
+  }
+  if (route === 'national-milestones') {
+    const cleanSub = (subTab || '').replace(/^\/+|\/+$/g, '');
+    return cleanSub ? `/national-milestones/${cleanSub}` : '/national-milestones';
   }
   if (route === 'jansampark-karyalay') return '/jansampark-karyalay';
   if (route === 'explore' && !subTab) return '/explore-vasai-virar';

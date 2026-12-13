@@ -47,13 +47,6 @@ export const VVCMC_2026_RESULT_SUMMARY = {
   },
   partyBreakdown: [
     {
-      party: 'Bahujan Vikas Aaghadi',
-      partyLocalized: { mr: 'बहुजन विकास आघाडी', en: 'Bahujan Vikas Aaghadi', hi: 'बहुजन विकास आघाडी' },
-      seats: 70,
-      seatSharePct: 60.87,
-      color: '#475569'
-    },
-    {
       party: 'Bharatiya Janata Party',
       partyLocalized: { mr: 'भारतीय जनता पक्ष (भाजप)', en: 'Bharatiya Janata Party (BJP)', hi: 'भारतीय जनता पार्टी (भाजपा)' },
       seats: 43,
@@ -460,16 +453,16 @@ export const ELECTION_RECORDS: ElectionRecordItem[] = [
       hi: 'वसई–विरार शहर महानगरपालिका (VVCMC) आम चुनाव — जनवरी 2026'
     },
     summary: {
-      mr: '२९ निवडणूक प्रभाग आणि ११५ एकूण जागांमध्ये (बहुमत मर्यादा ५८) भारतीय जनता पक्षाने ४३ जागा (३७.३९% जागा हिस्सा) जिंकल्या. संशोधन बीज तक्ता: बहुजन विकास आघाडी ७०, भाजप ४३, शिवसेना १, काँग्रेस १.',
-      en: 'Across 29 electoral wards and 115 seats (majority threshold 58), BJP won 43 seats (37.39% seat share). Research seed tally: Bahujan Vikas Aaghadi 70, Bharatiya Janata Party 43, Shiv Sena 1, Indian National Congress 1.',
-      hi: '29 चुनावी वार्डों की 115 सीटों (बहुमत 58) में भाजपा ने 43 सीटें (37.39% सीट हिस्सा) जीतीं। शोध तालिका: बहुजन विकास आघाडी 70, भाजपा 43, शिवसेना 1, कांग्रेस 1।'
+      mr: '२९ निवडणूक प्रभाग आणि ११५ एकूण जागांमध्ये भारतीय जनता पक्षाने ४३ जागा (३७.३९% जागा हिस्सा) जिंकल्या. नोंदवलेला तपशील: भाजप ४३, शिवसेना १, काँग्रेस १.',
+      en: 'Across 29 electoral wards and 115 total seats, BJP won 43 seats (37.39% seat share). Recorded tally: Bharatiya Janata Party 43, Shiv Sena 1, Indian National Congress 1.',
+      hi: '29 चुनावी वार्डों की 115 कुल सीटों में भाजपा ने 43 सीटें (37.39% सीट हिस्सा) जीतीं। अभिलेखित तालिका: भाजपा 43, शिवसेना 1, कांग्रेस 1।'
     },
     seatsWon: 43,
     totalSeats: 115,
     candidatesNote: {
-      mr: 'भाजप: ४३ जागा (३७.३९%) · बविआ: ७० · शिवसेना: १ · काँग्रेस: १ · महापालिका गटनेते: अशोक शेळके (पुष्टीच्या अधीन)',
-      en: 'BJP: 43 seats (37.39% seat share) · BVA: 70 · Shiv Sena: 1 · INC: 1 · BJP Municipal Group Leader: Ashok Shelke (subject to confirmation)',
-      hi: 'भाजपा: 43 सीटें (37.39%) · बविआ: 70 · शिवसेना: 1 · कांग्रेस: 1 · भाजपा समूह नेता: अशोक शेलके'
+      mr: 'भाजप: ४३ जागा (३७.३९%) · शिवसेना: १ · काँग्रेस: १ · महापालिका गटनेते: अशोक शेळके (पुष्टीच्या अधीन)',
+      en: 'BJP: 43 seats (37.39% seat share) · Shiv Sena: 1 · INC: 1 · BJP Municipal Group Leader: Ashok Shelke (subject to confirmation)',
+      hi: 'भाजपा: 43 सीटें (37.39%) · शिवसेना: 1 · कांग्रेस: 1 · भाजपा समूह नेता: अशोक शेलके'
     },
     reconciliationNote: {
       mr: 'टीप: जागा हिस्सा (३७.३९%) हा मतहिस्स्यापेक्षा स्वतंत्र आहे. अंतिम प्रमाणित निकालांसाठी महाराष्ट्र राज्य निवडणूक आयोगाच्या (SEC) राजपत्राशी पडताळणी करावी.',

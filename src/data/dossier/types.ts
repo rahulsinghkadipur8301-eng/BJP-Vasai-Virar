@@ -28,6 +28,7 @@ export type RouteId =
   | 'organisation'
   | 'jansampark-karyalay'
   | 'work'
+  | 'national-milestones'
   | 'development'
   | 'vision'
   | 'elections'

@@ -667,22 +667,29 @@ export const MembershipCardPreview: React.FC<MembershipCardPreviewProps> = ({
           style={{
             padding: '2px 8px 6px',
             borderBottom: '1.5px solid rgba(244, 211, 145, 0.7)',
-            ...focusRingStyle('stationTown')
+            ...focusRingStyle(
+              focusedField === 'assemblyConstituency' ? 'assemblyConstituency' : 'stationTown'
+            )
           }}
         >
           <div style={{ color: '#9A3412', fontSize: 15, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-            {model.labels.stationTown}
+            {model.labels.assemblyConstituency}
           </div>
           <div
+            data-testid="card-front-constituency-value"
             style={{
               color: '#111827',
               fontFamily: "'Mukta', 'Noto Sans Devanagari', 'Inter', sans-serif",
-              fontSize: 22,
+              fontSize: (model.assemblyConstituency || model.stationTown || '').length > 26 ? 19 : 22,
               fontWeight: 700,
-              marginTop: 1
+              lineHeight: 1.2,
+              marginTop: 1,
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis'
             }}
           >
-            {model.stationTown || '—'}
+            {model.assemblyConstituency || model.stationTown || '—'}
           </div>
         </div>
 

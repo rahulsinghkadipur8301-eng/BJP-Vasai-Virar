@@ -322,6 +322,8 @@ export function createMembershipApiRouter(options?: {
                 ? (normalizeBloodGroupCode(body.bloodGroup) ?? (body.bloodGroup.trim() as never))
                 : '',
             stationTown: typeof body.stationTown === 'string' ? body.stationTown : '',
+            assemblyConstituency:
+              typeof body.assemblyConstituency === 'string' ? body.assemblyConstituency : '',
             localityId: typeof body.localityId === 'string' ? body.localityId.trim() : null,
             locality: typeof body.locality === 'string' ? body.locality : '',
             pinCode: typeof body.pinCode === 'string' ? body.pinCode : '',

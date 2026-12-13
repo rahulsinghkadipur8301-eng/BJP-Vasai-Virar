@@ -9,8 +9,10 @@ import {
   type PersonalMembershipCardRecord,
   type PublicMembershipCardRecord,
   buildPublicMembershipQrUrl,
+  inferVidhanSabhaForStationTown,
   isValidIndianMobileFormat,
   isValidMembershipCode,
+  normalizeAssemblyConstituency,
   normalizeBloodGroupCode,
   normalizeMembershipCode,
   normalizeMobileDigits,
@@ -53,6 +55,7 @@ interface StoredMemberEntry {
   dateOfBirth: string;
   bloodGroup?: BloodGroupCode | null;
   stationTown: string;
+  assemblyConstituency?: string;
   locality: string;
   pinCode: string;
   wardJurisdiction: string;
@@ -86,6 +89,7 @@ function toPublicRecord(
     fullName: row.fullName,
     bloodGroup: normalizeBloodGroupCode(row.bloodGroup),
     stationTown: row.stationTown || row.locality,
+    assemblyConstituency: row.assemblyConstituency || '',
     locality: row.locality,
     wardJurisdiction: row.wardJurisdiction || 'VVCMC',
     residentialWardId: row.residentialWardId,
@@ -111,6 +115,7 @@ function toPersonalRecord(
     fullName: row.fullName,
     bloodGroup: normalizeBloodGroupCode(row.bloodGroup),
     stationTown: row.stationTown || row.locality,
+    assemblyConstituency: row.assemblyConstituency || '',
     locality: row.locality,
     pinCode: row.pinCode || '',
     wardJurisdiction: row.wardJurisdiction || 'VVCMC',
@@ -289,6 +294,9 @@ export class EphemeralMembershipStore implements MembershipRepository {
     const cleanDob = params.input.dateOfBirth.trim();
     const cleanBloodGroup = normalizeBloodGroupCode(params.input.bloodGroup);
     const cleanStationTown = sanitizeCardText(params.input.stationTown || '').toUpperCase();
+    const cleanConstituency =
+      normalizeAssemblyConstituency(params.input.assemblyConstituency) ||
+      inferVidhanSabhaForStationTown(cleanStationTown);
     const cleanLocality = sanitizeCardText(params.input.locality);
     const cleanPinCode = sanitizeCardText(params.input.pinCode || '').slice(0, 6);
     const cleanJurisdiction = sanitizeCardText(params.input.wardJurisdiction || 'VVCMC') || 'VVCMC';
@@ -351,6 +359,7 @@ export class EphemeralMembershipStore implements MembershipRepository {
       dateOfBirth: cleanDob,
       bloodGroup: cleanBloodGroup,
       stationTown: cleanStationTown || cleanLocality,
+      assemblyConstituency: cleanConstituency,
       locality: cleanLocality,
       pinCode: cleanPinCode,
       wardJurisdiction: cleanJurisdiction,

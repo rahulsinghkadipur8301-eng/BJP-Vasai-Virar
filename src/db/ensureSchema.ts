@@ -23,6 +23,7 @@ const REQUIRED_TABLES = [
 const REQUIRED_MEMBERSHIP_COLUMNS = [
   'mobile_number_encrypted',
   'station_town',
+  'assembly_constituency',
   'pin_code',
   'residential_ward_id',
   'residential_ward_number',
@@ -237,6 +238,7 @@ export const POSTGRES_SCHEMA_COMPAT_STATEMENTS: readonly string[] = [
     date_of_birth TEXT NOT NULL,
     blood_group TEXT,
     station_town TEXT NOT NULL DEFAULT '',
+    assembly_constituency TEXT NOT NULL DEFAULT '',
     locality_id TEXT,
     locality TEXT NOT NULL,
     pin_code TEXT NOT NULL DEFAULT '',
@@ -279,6 +281,7 @@ export const POSTGRES_SCHEMA_COMPAT_STATEMENTS: readonly string[] = [
   `ALTER TABLE bva_memberships
     ADD COLUMN IF NOT EXISTS mobile_number_encrypted TEXT,
     ADD COLUMN IF NOT EXISTS station_town TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS assembly_constituency TEXT NOT NULL DEFAULT '',
     ADD COLUMN IF NOT EXISTS locality_id TEXT,
     ADD COLUMN IF NOT EXISTS pin_code TEXT NOT NULL DEFAULT '',
     ADD COLUMN IF NOT EXISTS owner_firebase_uid TEXT,

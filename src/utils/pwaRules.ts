@@ -84,6 +84,7 @@ export function sanitizeCardForOfflineCache(
     fullName: record.fullName,
     bloodGroup: record.bloodGroup ?? null,
     stationTown: record.stationTown,
+    assemblyConstituency: record.assemblyConstituency,
     locality: record.locality,
     cardLanguage: record.cardLanguage,
     photoDataUrl,

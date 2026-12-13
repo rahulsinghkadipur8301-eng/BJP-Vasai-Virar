@@ -65,7 +65,10 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
       route: 'development',
       icon: Hammer,
       label: currentLang === 'mr' ? 'विकास' : currentLang === 'hi' ? 'विकास' : 'Work',
-      active: activeRoute === 'development' || activeRoute === 'work'
+      active:
+        activeRoute === 'development' ||
+        activeRoute === 'work' ||
+        activeRoute === 'national-milestones'
     },
     {
       id: 'membership',

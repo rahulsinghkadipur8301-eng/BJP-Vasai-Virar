@@ -24,9 +24,12 @@ import {
   type ReferralOwnerType,
   buildPublicMembershipQrUrl,
   detectReferralCodeFormat,
+  inferVidhanSabhaForStationTown,
+  isPalgharDistrictJurisdiction,
   isValidIndianMobileFormat,
   isValidMembershipCode,
   isValidReferralCodeFormat,
+  normalizeAssemblyConstituency,
   normalizeBloodGroupCode,
   normalizeGenderCode,
   normalizeIndianPinCode,
@@ -225,6 +228,7 @@ function toPublicRecord(
     fullName: string;
     bloodGroup?: string | null;
     stationTown: string;
+    assemblyConstituency?: string | null;
     locality: string;
     cardLanguage: string;
     photoObjectKey: string;
@@ -244,6 +248,7 @@ function toPublicRecord(
     fullName: row.fullName,
     bloodGroup: normalizeBloodGroupCode(row.bloodGroup),
     stationTown: row.stationTown || row.locality,
+    assemblyConstituency: row.assemblyConstituency || '',
     locality: row.locality,
     cardLanguage: normalizeCardLanguage(row.cardLanguage),
     photoDataUrl: buildPhotoRouteUrl(row.photoObjectKey),
@@ -267,6 +272,7 @@ function toPersonalRecord(
     fullName: string;
     bloodGroup?: string | null;
     stationTown: string;
+    assemblyConstituency?: string | null;
     locality: string;
     pinCode?: string | null;
     dateOfBirth: string;
@@ -288,6 +294,7 @@ function toPersonalRecord(
     fullName: row.fullName,
     bloodGroup: normalizeBloodGroupCode(row.bloodGroup),
     stationTown: row.stationTown || row.locality,
+    assemblyConstituency: row.assemblyConstituency || '',
     locality: row.locality,
     pinCode: row.pinCode || '',
     dateOfBirth: row.dateOfBirth,
@@ -403,6 +410,7 @@ export class PostgresMembershipStore implements MembershipRepository {
           fullName: bvaMemberships.fullName,
           bloodGroup: bvaMemberships.bloodGroup,
           stationTown: bvaMemberships.stationTown,
+          assemblyConstituency: bvaMemberships.assemblyConstituency,
           locality: bvaMemberships.locality,
           pinCode: bvaMemberships.pinCode,
           dateOfBirth: bvaMemberships.dateOfBirth,
@@ -453,7 +461,8 @@ export class PostgresMembershipStore implements MembershipRepository {
         }
       }
 
-      // Resolve COMPULSORY verified residential ward (strictly independent of any referral code)
+      // Resolve residential ward (compulsory verified ward for VVCMC; optional for Palghar District outside VVCMC)
+      const isPalgharDistrict = isPalgharDistrictJurisdiction(params.input.wardJurisdiction);
       const requestedWardId = (params.input.residentialWardId || '').trim();
       const requestedWardNum =
         typeof params.input.residentialWardNumber === 'number' &&
@@ -462,35 +471,52 @@ export class PostgresMembershipStore implements MembershipRepository {
           ? params.input.residentialWardNumber
           : null;
 
-      const wardRows = requestedWardId
-        ? await db.select().from(bvaWards).where(eq(bvaWards.wardId, requestedWardId)).limit(1)
-        : requestedWardNum !== null
-          ? await db
-              .select()
-              .from(bvaWards)
-              .where(eq(bvaWards.wardNumber, requestedWardNum))
-              .limit(1)
-          : [];
+      let residentialWardId: string | null = null;
+      let residentialWardNumber: number | null = null;
+      let wardJurisdiction = isPalgharDistrict ? 'PALGHAR_DISTRICT' : 'VVCMC';
+      let wardBoundaryVersion = isPalgharDistrict ? 'PALGHAR-DIST-2026-v1' : 'VVCMC-2026-v1';
+      let wardVerificationStatus = 'confirmed_by_applicant';
+      let matchedWardConstituency = '';
 
-      const matchedWard = wardRows[0];
-      if (!matchedWard) {
-        return {
-          ok: false,
-          status: 400,
-          code: 'WARD_REQUIRED',
-          message: 'Please select a verified Municipal Ward from the official VVCMC directory.',
-          fieldErrors: {
-            residentialWard: 'Select and confirm a valid Municipal Ward (Required).'
-          }
-        };
+      if (!isPalgharDistrict || requestedWardId || requestedWardNum !== null) {
+        const wardRows = requestedWardId
+          ? await db.select().from(bvaWards).where(eq(bvaWards.wardId, requestedWardId)).limit(1)
+          : requestedWardNum !== null
+            ? await db
+                .select()
+                .from(bvaWards)
+                .where(eq(bvaWards.wardNumber, requestedWardNum))
+                .limit(1)
+            : [];
+
+        const matchedWard = wardRows[0];
+        if (!matchedWard && !isPalgharDistrict) {
+          return {
+            ok: false,
+            status: 400,
+            code: 'WARD_REQUIRED',
+            message: 'Please select a verified Municipal Ward from the official VVCMC directory.',
+            fieldErrors: {
+              residentialWard: 'Select and confirm a valid Municipal Ward (Required).'
+            }
+          };
+        }
+
+        if (matchedWard) {
+          residentialWardId = matchedWard.wardId;
+          residentialWardNumber = matchedWard.wardNumber;
+          wardJurisdiction = matchedWard.jurisdiction;
+          wardBoundaryVersion = matchedWard.boundaryVersion;
+          wardVerificationStatus =
+            matchedWard.verificationStatus === 'verified' ? 'verified' : 'confirmed_by_applicant';
+          matchedWardConstituency = matchedWard.assemblyConstituency || '';
+        }
       }
 
-      const residentialWardId = matchedWard.wardId;
-      const residentialWardNumber = matchedWard.wardNumber;
-      const wardJurisdiction = matchedWard.jurisdiction;
-      const wardBoundaryVersion = matchedWard.boundaryVersion;
-      const wardVerificationStatus =
-        matchedWard.verificationStatus === 'verified' ? 'verified' : 'confirmed_by_applicant';
+      const cleanAssemblyConstituency =
+        normalizeAssemblyConstituency(params.input.assemblyConstituency) ||
+        normalizeAssemblyConstituency(matchedWardConstituency) ||
+        inferVidhanSabhaForStationTown(cleanStationTown);
 
       // Resolve optional referral attribution via GLOBAL bva_referral_codes registry
       // Strictly 1 primary source: DIRECT | WARD_REPRESENTATIVE | MEMBER_REFERRAL | NAMED_PERSON_REFERRAL
@@ -680,6 +706,7 @@ export class PostgresMembershipStore implements MembershipRepository {
                 dateOfBirth: cleanDob,
                 bloodGroup: cleanBloodGroup,
                 stationTown: cleanStationTown,
+                assemblyConstituency: cleanAssemblyConstituency,
                 localityId: cleanLocalityId,
                 locality: cleanLocality,
                 pinCode: cleanPinCode,
@@ -719,6 +746,7 @@ export class PostgresMembershipStore implements MembershipRepository {
                 fullName: bvaMemberships.fullName,
                 bloodGroup: bvaMemberships.bloodGroup,
                 stationTown: bvaMemberships.stationTown,
+                assemblyConstituency: bvaMemberships.assemblyConstituency,
                 locality: bvaMemberships.locality,
                 pinCode: bvaMemberships.pinCode,
                 dateOfBirth: bvaMemberships.dateOfBirth,
@@ -853,6 +881,7 @@ export class PostgresMembershipStore implements MembershipRepository {
           fullName: bvaMemberships.fullName,
           bloodGroup: bvaMemberships.bloodGroup,
           stationTown: bvaMemberships.stationTown,
+          assemblyConstituency: bvaMemberships.assemblyConstituency,
           locality: bvaMemberships.locality,
           cardLanguage: bvaMemberships.cardLanguage,
           photoObjectKey: bvaMemberships.photoObjectKey,
@@ -930,6 +959,7 @@ export class PostgresMembershipStore implements MembershipRepository {
         fullName: bvaMemberships.fullName,
         bloodGroup: bvaMemberships.bloodGroup,
         stationTown: bvaMemberships.stationTown,
+        assemblyConstituency: bvaMemberships.assemblyConstituency,
         locality: bvaMemberships.locality,
         cardLanguage: bvaMemberships.cardLanguage,
         photoObjectKey: bvaMemberships.photoObjectKey,
@@ -1039,6 +1069,7 @@ export class PostgresMembershipStore implements MembershipRepository {
         fullName: bvaMemberships.fullName,
         bloodGroup: bvaMemberships.bloodGroup,
         stationTown: bvaMemberships.stationTown,
+        assemblyConstituency: bvaMemberships.assemblyConstituency,
         locality: bvaMemberships.locality,
         pinCode: bvaMemberships.pinCode,
         dateOfBirth: bvaMemberships.dateOfBirth,
@@ -1163,6 +1194,7 @@ export class PostgresMembershipStore implements MembershipRepository {
           fullName: bvaMemberships.fullName,
           bloodGroup: bvaMemberships.bloodGroup,
           stationTown: bvaMemberships.stationTown,
+          assemblyConstituency: bvaMemberships.assemblyConstituency,
           locality: bvaMemberships.locality,
           pinCode: bvaMemberships.pinCode,
           dateOfBirth: bvaMemberships.dateOfBirth,

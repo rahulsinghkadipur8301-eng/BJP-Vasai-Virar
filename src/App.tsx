@@ -32,6 +32,9 @@ const LeadershipOrgView = lazy(() =>
 const WorkView = lazy(() =>
   import('./views/WorkView').then((m) => ({ default: m.WorkView }))
 );
+const NationalMilestonesView = lazy(() =>
+  import('./views/NationalMilestonesView').then((m) => ({ default: m.NationalMilestonesView }))
+);
 const DevelopmentView = lazy(() =>
   import('./views/DevelopmentView').then((m) => ({ default: m.DevelopmentView }))
 );
@@ -81,6 +84,11 @@ const ROUTE_TITLES: Record<RouteId, { mr: string; en: string; hi: string }> = {
   organisation: { mr: 'जिल्हा संघटना रचना', en: 'District Organisation', hi: 'जिला संगठन संरचना' },
   'jansampark-karyalay': { mr: 'जनसंपर्क कार्यालये', en: 'Jansampark Offices', hi: 'जनसंपर्क कार्यालय' },
   work: { mr: 'शासकीय योजना व उपक्रम', en: 'Government Schemes', hi: 'सरकारी योजनाएँ' },
+  'national-milestones': {
+    mr: '२०१४ पासूनचे राष्ट्रीय टप्पे',
+    en: 'National Milestones Since 2014',
+    hi: '2014 से राष्ट्रीय मील के पत्थर'
+  },
   development: { mr: 'आमचे कार्य व विकास प्रकल्प', en: 'Our Work & Projects', hi: 'हमारा कार्य एवं प्रकल्प' },
   vision: { mr: 'प्रादेशिक प्राधान्ये', en: 'Regional Priorities', hi: 'क्षेत्रीय प्राथमिकताएँ' },
   elections: { mr: 'निवडणुका व ४३ नगरसेवक', en: 'Elections & 43 Corporators', hi: 'चुनाव एवं 43 पार्षद' },
@@ -134,7 +142,8 @@ export default function App() {
     if (
       initialParsed.route === 'ops' ||
       initialParsed.route === 'event' ||
-      initialParsed.route === 'membership'
+      initialParsed.route === 'membership' ||
+      initialParsed.route === 'national-milestones'
     ) {
       return false;
     }
@@ -484,9 +493,21 @@ export default function App() {
         return <JansamparkKaryalayView currentLang={currentLang} />;
       case 'work':
         return <WorkView currentLang={currentLang} initialSubTab={navState.subTab} />;
+      case 'national-milestones':
+        return (
+          <NationalMilestonesView
+            currentLang={currentLang}
+            initialCategory={navState.subTab}
+            onNavigate={handleNavigate}
+          />
+        );
       case 'development':
         return (
-          <DevelopmentView currentLang={currentLang} initialProjectId={navState.subTab} />
+          <DevelopmentView
+            currentLang={currentLang}
+            initialProjectId={navState.subTab}
+            onNavigate={handleNavigate}
+          />
         );
       case 'vision':
         return <VisionView currentLang={currentLang} />;

@@ -490,16 +490,17 @@ export async function renderMembershipCardSideToCanvas(
     ctx.fillText(model.membershipCode || 'BJPVV-XXXXX', colX, cursorY);
     drawDivider(cursorY + 34);
 
-    // 3. Station / Town
+    // 3. Vidhan Sabha / Constituency
     cursorY += 44;
     ctx.fillStyle = '#9A3412';
     ctx.font = labelFont;
-    ctx.fillText(model.labels.stationTown.toUpperCase(), colX, cursorY);
+    ctx.fillText(model.labels.assemblyConstituency.toUpperCase(), colX, cursorY);
     cursorY += 20;
 
+    const frontConstituencyText = model.assemblyConstituency || model.stationTown || '—';
     ctx.fillStyle = '#111827';
-    ctx.font = `700 22px ${devFont}`;
-    const locLines = wrapTextLines(ctx, model.stationTown || '—', maxW, 1);
+    ctx.font = `700 ${frontConstituencyText.length > 26 ? 19 : 22}px ${devFont}`;
+    const locLines = wrapTextLines(ctx, frontConstituencyText, maxW, 1);
     ctx.fillText(locLines[0] || '—', colX, cursorY);
     drawDivider(cursorY + 32);
 

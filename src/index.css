@@ -632,6 +632,84 @@ html[lang="hi"] .bva-body-text {
   animation: bjp-map-float 16s ease-in-out infinite;
 }
 
+/* Motion Glowing Effect for the "Join BJP" Primary CTA Button */
+@keyframes bjp-join-aura-pulse {
+  0%, 100% {
+    opacity: 0.55;
+    transform: scale(0.98);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes bjp-join-ring-radiate {
+  0% {
+    opacity: 0.85;
+    transform: scale(1, 1);
+  }
+  70% {
+    opacity: 0;
+    transform: scale(1.16, 1.36);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.16, 1.36);
+  }
+}
+
+@keyframes bjp-join-sheen-sweep {
+  0%, 18% {
+    transform: translate3d(-150%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.95;
+  }
+  58% {
+    transform: translate3d(260%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(260%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+.bjp-join-glow-btn {
+  isolation: isolate;
+}
+
+.bjp-join-glow-aura {
+  background: transparent;
+  box-shadow:
+    0 0 18px 4px rgba(255, 138, 28, 0.78),
+    0 0 36px 10px rgba(255, 179, 71, 0.52);
+  will-change: transform, opacity;
+  animation: bjp-join-aura-pulse 2.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.bjp-join-glow-ring {
+  border: 2px solid rgba(255, 153, 51, 0.92);
+  box-shadow: 0 0 14px rgba(255, 138, 28, 0.7), inset 0 0 6px rgba(255, 224, 150, 0.45);
+  will-change: transform, opacity;
+  animation: bjp-join-ring-radiate 2.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.bjp-join-glow-sheen {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 248, 225, 0.18) 28%,
+    rgba(255, 255, 255, 0.68) 50%,
+    rgba(255, 232, 170, 0.22) 72%,
+    transparent 100%
+  );
+  will-change: transform, opacity;
+  animation: bjp-join-sheen-sweep 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     animation-duration: 0.01ms !important;
@@ -657,5 +735,61 @@ html[lang="hi"] .bva-body-text {
   .selectable-text {
     -webkit-user-select: text;
     user-select: text;
+  }
+}
+
+/* Animated Saffron-Gold Crest Shimmer for A4 Campaign Poster */
+.bjp-poster-gold-shimmer {
+  background: linear-gradient(
+    90deg,
+    #B45309 0%,
+    #F5B841 25%,
+    #FEF08A 50%,
+    #F5B841 75%,
+    #B45309 100%
+  );
+  background-size: 200% 100%;
+  animation: bjp-flow-gradient 4.2s linear infinite;
+}
+
+/* Exact 1-Page Full-Fit A4 Portrait Print Support */
+@page {
+  size: A4 portrait;
+  margin: 0;
+}
+
+@media print {
+  html,
+  body {
+    width: 210mm;
+    height: 297mm;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #FFFDF7 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body * {
+    visibility: hidden;
+  }
+
+  .bjp-a4-poster-print-root,
+  .bjp-a4-poster-print-root * {
+    visibility: visible !important;
+  }
+
+  .bjp-a4-poster-print-root {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 210mm !important;
+    height: 297mm !important;
+    max-width: none !important;
+    max-height: none !important;
+    margin: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    page-break-after: avoid !important;
+    break-inside: avoid !important;
   }
 }

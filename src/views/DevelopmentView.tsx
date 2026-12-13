@@ -1,5 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { Building2, Clock, ExternalLink, Landmark, MapPin, Newspaper, ShieldCheck } from 'lucide-react';
+import {
+  Building2,
+  Clock,
+  ExternalLink,
+  Landmark,
+  MapPin,
+  Newspaper,
+  ShieldCheck
+} from 'lucide-react';
 import { SuryaWater3D } from '../components/three/SuryaWater3D';
 import { EditorialPlate } from '../components/common/EditorialPlate';
 import { SectionHeader } from '../components/common/SectionHeader';
@@ -10,13 +18,15 @@ import {
   ProjectStatusTag,
   SourcesDrawer
 } from '../components/common/SourceAttribution';
-import { Lang, t } from '../data/dossier/types';
+import { Lang, RouteId, t } from '../data/dossier/types';
 import { DEVELOPMENT_PROJECTS } from '../data/dossier/developmentDossier';
 import { DevelopmentTabs } from '../components/development/DevelopmentTabs';
+import { MobileWorkMilestonesSection } from '../components/milestones/MobileWorkMilestonesSection';
 
 interface DevelopmentViewProps {
   currentLang: Lang;
   initialProjectId?: string;
+  onNavigate?: (route: RouteId, subTab?: string) => void;
 }
 
 export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
@@ -38,27 +48,45 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
   const activeProject =
     DEVELOPMENT_PROJECTS.find((p) => p.id === selectedId) || DEVELOPMENT_PROJECTS[0];
 
+  const handleJumpToLocalProjects = () => {
+    const localEl = document.getElementById('development-local-projects-start');
+    if (localEl) {
+      const top = Math.max(0, localEl.getBoundingClientRect().top + window.scrollY - 68);
+      window.scrollTo({ top, behavior: 'smooth' });
+    }
+  };
+
   return (
     <div className="w-full bg-white/60">
+      {/* MOBILE-ONLY FIRST SECTION: Full Union Governance Record · 2014–2026 (All 20 Milestones, 4 Works Per Screen) */}
+      <MobileWorkMilestonesSection
+        currentLang={currentLang}
+        onJumpToLocalProjects={handleJumpToLocalProjects}
+      />
+
+      {/* EXISTING PAGE CONTENT (Banner, Project Selector, Active Project Detail, Categorized Tabs) */}
       {/* Banner */}
-      <section className="relative overflow-hidden bg-[#FAF9F5] text-[#111827] bva-section border-b border-[#E5E7EB]">
+      <section
+        id="development-local-projects-start"
+        className="relative overflow-hidden bg-[#FAF9F5] text-[#111827] bva-section border-b border-[#E5E7EB] scroll-mt-20"
+      >
         <AmbientMotionBackdrop variant="warm" />
         <div className="bva-container relative z-10">
           <SectionHeader
             as="h1"
             eyebrow={
               currentLang === 'mr'
-                ? 'प्रादेशिक पायाभूत सुविधा व विकास प्रकल्प · वसई–विरार–पालघर'
+                ? 'वसई–विरार विकास कार्य व प्रादेशिक पायाभूत सुविधा'
                 : currentLang === 'hi'
-                ? 'क्षेत्रीय बुनियादी ढांचा एवं विकास परियोजनाएँ · वसई–विरार–पालघर'
-                : 'REGIONAL INFRASTRUCTURE & DEVELOPMENT · VASAI–VIRAR–PALGHAR'
+                ? 'वसई–विरार विकास कार्य एवं क्षेत्रीय अवसंरचना'
+                : 'VASAI–VIRAR DEVELOPMENT WORK & REGIONAL INFRASTRUCTURE'
             }
             title={
               currentLang === 'mr'
-                ? 'पायाभूत प्रकल्प, अंमलबजावणी प्राधिकरण व सद्यस्थिती'
+                ? 'वसई–विरार विकास प्रकल्प व अंमलबजावणी प्राधिकरण'
                 : currentLang === 'hi'
-                ? 'बुनियादी ढांचा परियोजनाएं एवं कार्यान्वयन प्राधिकरण'
-                : 'Regional Infrastructure Projects & Authority Attribution'
+                ? 'वसई–विरार विकास परियोजनाएँ एवं कार्यान्वयन प्राधिकरण'
+                : 'Vasai–Virar Development Projects & Authority Attribution'
             }
             summary={
               currentLang === 'mr'
@@ -91,7 +119,10 @@ export const DevelopmentView: React.FC<DevelopmentViewProps> = ({
       </div>
 
       {/* Active Project Detail */}
-      <section className="bva-section border-b border-[#E5E7EB]">
+      <section
+        id="development-active-project-detail"
+        className="bva-section border-b border-[#E5E7EB] scroll-mt-24"
+      >
         <div className="bva-container space-y-6">
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-3">

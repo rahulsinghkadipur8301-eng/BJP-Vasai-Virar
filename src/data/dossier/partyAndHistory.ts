@@ -511,9 +511,9 @@ export const HISTORICAL_TIMELINE: TimelineMilestone[] = [
       hi: '29 चुनावी वार्डों की 115 सीटों में से भाजपा ने 43 सीटें (37.39% सीट हिस्सा) जीतीं तथा अशोक गजानन शेलके को भाजपा नगर निगम समूह नेता घोषित किया गया।'
     },
     detail: {
-      mr: 'संशोधन बीज आकडेवारी (अंतिम महाराष्ट्र राज्य निवडणूक आयोग तक्त्याशी पडताळणीयोग्य): बहुजन विकास आघाडी ७०, भारतीय जनता पक्ष ४३, शिवसेना १, भारतीय राष्ट्रीय काँग्रेस १ (एकूण ११५). सर्व ४३ भाजप नगरसेवकांची प्रभागनिहाय व प्रशासकीय प्रभाग (A–I) निर्देशिका या पोर्टलवर उपलब्ध आहे.',
-      en: 'Research seed tally (verify against final Maharashtra SEC gazette): Bahujan Vikas Aaghadi 70, Bharatiya Janata Party 43, Shiv Sena 1, Indian National Congress 1 (Total 115). All 43 BJP corporator records are searchable by name, seat, and administrative ward A–I.',
-      hi: 'शोध अभिलेख (राज्य निर्वाचन आयोग के अंतिम राजपत्र से सत्यापन योग्य): बहुजन विकास आघाडी 70, भारतीय जनता पार्टी 43, शिवसेना 1, भारतीय राष्ट्रीय कांग्रेस 1 (कुल 115)।'
+      mr: 'नोंदवलेला तपशील (अंतिम महाराष्ट्र राज्य निवडणूक आयोग तक्त्याशी पडताळणीयोग्य): भारतीय जनता पक्ष ४३, शिवसेना १, भारतीय राष्ट्रीय काँग्रेस १ (एकूण ११५ जागांपैकी). सर्व ४३ भाजप नगरसेवकांची प्रभागनिहाय व प्रशासकीय प्रभाग (A–I) निर्देशिका या पोर्टलवर उपलब्ध आहे.',
+      en: 'Recorded tally (verify against final Maharashtra SEC gazette): Bharatiya Janata Party 43, Shiv Sena 1, Indian National Congress 1 (of 115 total seats). All 43 BJP corporator records are searchable by name, seat, and administrative ward A–I.',
+      hi: 'अभिलेखित तालिका (राज्य निर्वाचन आयोग के अंतिम राजपत्र से सत्यापन योग्य): भारतीय जनता पार्टी 43, शिवसेना 1, भारतीय राष्ट्रीय कांग्रेस 1 (कुल 115 सीटों में से)।'
     },
     reconciliationNote: {
       mr: 'अंतिम प्रमाणित प्रभागनिहाय निकालांसाठी महाराष्ट्र राज्य निवडणूक आयोग (mahasec.maharashtra.gov.in) व VVCMC पोर्टलचा संदर्भ घ्यावा.',

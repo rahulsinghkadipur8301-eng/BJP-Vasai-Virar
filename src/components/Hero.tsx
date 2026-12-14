@@ -1,5 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  motion,
+  useMotionValue,
+  useReducedMotion,
+  useScroll,
+  useSpring,
+  useTransform
+} from 'motion/react';
 import { ArrowDown, ArrowRight, IdCard, MapPin, Users } from 'lucide-react';
 import { Lang, RouteId } from '../data/dossier/types';
 import {
@@ -8,6 +15,8 @@ import {
   getLocalizedHeroText,
   getNextHeroTrioIndex
 } from '../utils/heroConfig';
+import { computePointerNormalized } from '../utils/heroMotionMath';
+import { HeroMotionCard } from './HeroMotionCard';
 
 interface HeroProps {
   currentLang: Lang;
@@ -16,23 +25,17 @@ interface HeroProps {
 }
 
 const HERO_BACKGROUND_VIDEOS = [
-  { id: 'hero-vid-1', src: '/videos/bjp_hero_bg_4.mp4?v=hd2', poster: '/videos/bjp_hero_bg_4_poster.webp?v=hd2' },
-  { id: 'hero-vid-2', src: '/videos/bjp_hero_bg_3.mp4?v=hd2', poster: '/videos/bjp_hero_bg_3_poster.webp?v=hd2' },
-  { id: 'hero-vid-3', src: '/videos/bjp_hero_bg_1.mp4?v=hd2', poster: '/videos/bjp_hero_bg_1_poster.webp?v=hd2' },
-  { id: 'hero-vid-4', src: '/videos/bjp_hero_bg_2.mp4?v=hd2', poster: '/videos/bjp_hero_bg_2_poster.webp?v=hd2' }
+  { id: 'hero-vid-1', src: '/videos/bjp_hero_bg_4.mp4?v=hd2' },
+  { id: 'hero-vid-2', src: '/videos/bjp_hero_bg_3.mp4?v=hd2' },
+  { id: 'hero-vid-3', src: '/videos/bjp_hero_bg_1.mp4?v=hd2' },
+  { id: 'hero-vid-4', src: '/videos/bjp_hero_bg_2.mp4?v=hd2' }
 ] as const;
-
-function shouldSaveData(): boolean {
-  if (typeof navigator === 'undefined') return false;
-  const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
-  return Boolean(conn?.saveData);
-}
 
 /**
  * Editorial Homepage Hero:
- * - Instant First Paint: Renders lightweight WebP posters immediately, then progressively mounts
- *   and plays the 4 muted background videos after first paint (preload="metadata" + staggered start,
- *   skipped on Save-Data / reduced motion, and auto-paused offscreen or when tab is hidden).
+ * - Direct Autoplaying 4-Video Background Mosaic: Mounts all 4 muted looping MP4 background videos
+ *   immediately with zero poster/thumbnail overlays, enforces DOM muted/playsInline attributes for
+ *   reliable cross-browser autoplay, and auto-pauses when scrolled offscreen or tab is hidden.
  * - Viewport-Aware Mounting: Mounts only the active breakpoint stage (mobile or desktop) so hidden
  *   breakpoint images never compete for bandwidth on initial load.
  */
@@ -45,8 +48,6 @@ export const Hero: React.FC<HeroProps> = ({
   const sectionRef = useRef<HTMLElement | null>(null);
   const videoRefs = useRef<Array<HTMLVideoElement | null>>([]);
   const [activeTrioIndex, setActiveTrioIndex] = useState(0);
-  const [activeVideoSlots, setActiveVideoSlots] = useState<number>(0);
-  const [playingMap, setPlayingMap] = useState<Record<string, boolean>>({});
   const [isDesktopViewport, setIsDesktopViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 768 : true
   );
@@ -64,38 +65,6 @@ export const Hero: React.FC<HeroProps> = ({
     return () => mq.removeEventListener('change', sync);
   }, []);
 
-  // Progressively activate background videos AFTER first paint so hero UI & portraits paint immediately
-  useEffect(() => {
-    if (prefersReduced || shouldSaveData()) {
-      setActiveVideoSlots(0);
-      return;
-    }
-
-    let cancelled = false;
-    const timers: number[] = [];
-
-    const startWave = () => {
-      if (cancelled) return;
-      // Mount first 2 videos right after initial paint, then remaining 2 slightly later to prevent bandwidth contention
-      setActiveVideoSlots(2);
-      const t2 = window.setTimeout(() => {
-        if (!cancelled) setActiveVideoSlots(HERO_BACKGROUND_VIDEOS.length);
-      }, 320);
-      timers.push(t2);
-    };
-
-    const rafId = window.requestAnimationFrame(() => {
-      const t1 = window.setTimeout(startWave, 140);
-      timers.push(t1);
-    });
-
-    return () => {
-      cancelled = true;
-      window.cancelAnimationFrame(rafId);
-      timers.forEach((id) => window.clearTimeout(id));
-    };
-  }, [prefersReduced]);
-
   // Automatically rotate through all 3 hero leadership trio photos every 2.5 seconds
   useEffect(() => {
     const totalSlides = HERO_COPY.heroTrioSlides.length;
@@ -112,25 +81,36 @@ export const Hero: React.FC<HeroProps> = ({
     };
   }, []);
 
-  // Pause hero videos automatically when scrolled out of viewport or when tab is hidden
+  // Ensure reliable muted autoplay across desktop & mobile, and auto-pause offscreen or when tab is hidden
   useEffect(() => {
     const sectionEl = sectionRef.current;
-    if (!sectionEl || prefersReduced || activeVideoSlots === 0) return;
+    if (!sectionEl || prefersReduced) return;
 
     let isVisible = true;
+    const ensureMutedAndPlay = (vid: HTMLVideoElement | null) => {
+      if (!vid) return;
+      vid.defaultMuted = true;
+      vid.muted = true;
+      vid.playsInline = true;
+      if (vid.paused) {
+        void vid.play().catch(() => {});
+      }
+    };
+
     const syncPlayback = () => {
       const shouldPlay = isVisible && !document.hidden;
       videoRefs.current.forEach((vid) => {
         if (!vid) return;
         if (shouldPlay) {
-          if (vid.paused) {
-            void vid.play().catch(() => {});
-          }
+          ensureMutedAndPlay(vid);
         } else if (!vid.paused) {
           vid.pause();
         }
       });
     };
+
+    // Trigger immediate playback right on mount
+    syncPlayback();
 
     const observer =
       typeof IntersectionObserver !== 'undefined'
@@ -145,12 +125,17 @@ export const Hero: React.FC<HeroProps> = ({
 
     observer?.observe(sectionEl);
     document.addEventListener('visibilitychange', syncPlayback);
+    // Recover autoplay on mobile browsers that defer playback until first touch/interaction
+    window.addEventListener('pointerdown', syncPlayback, { passive: true, once: true });
+    window.addEventListener('touchstart', syncPlayback, { passive: true, once: true });
 
     return () => {
       observer?.disconnect();
       document.removeEventListener('visibilitychange', syncPlayback);
+      window.removeEventListener('pointerdown', syncPlayback);
+      window.removeEventListener('touchstart', syncPlayback);
     };
-  }, [prefersReduced, activeVideoSlots]);
+  }, [prefersReduced]);
 
   const { scrollYProgress } = useScroll({
     target: sectionRef,
@@ -158,6 +143,36 @@ export const Hero: React.FC<HeroProps> = ({
   });
 
   const trioParallaxY = useTransform(scrollYProgress, [0, 1], [0, -16]);
+
+  // Hero-stage ambient mouse coordinates (zero React re-renders, drives coordinated parallax across cards & trio glow)
+  const heroPointerX = useMotionValue(0);
+  const heroPointerY = useMotionValue(0);
+  const heroStageGlowX = useSpring(useTransform(heroPointerX, [-1, 1], [-24, 24]), {
+    stiffness: 120,
+    damping: 22
+  });
+  const heroStageGlowY = useSpring(useTransform(heroPointerY, [-1, 1], [-14, 14]), {
+    stiffness: 120,
+    damping: 22
+  });
+
+  const handleHeroPointerMove = useCallback(
+    (e: React.PointerEvent<HTMLElement>) => {
+      if (prefersReduced || !isDesktopViewport) return;
+      const el = sectionRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const ptr = computePointerNormalized(e.clientX, e.clientY, rect);
+      heroPointerX.set(ptr.nx);
+      heroPointerY.set(ptr.ny);
+    },
+    [prefersReduced, isDesktopViewport, heroPointerX, heroPointerY]
+  );
+
+  const handleHeroPointerLeave = useCallback(() => {
+    heroPointerX.set(0);
+    heroPointerY.set(0);
+  }, [heroPointerX, heroPointerY]);
 
   const scrollToNext = (sectionId = 'home-leadership') => {
     if (onScrollToSection) {
@@ -175,62 +190,56 @@ export const Hero: React.FC<HeroProps> = ({
       ref={sectionRef}
       id="home-hero"
       data-testid="home-hero"
+      onPointerMove={handleHeroPointerMove}
+      onPointerLeave={handleHeroPointerLeave}
       aria-label={getLocalizedHeroText(HERO_COPY.headline, currentLang)}
       className="relative overflow-hidden flex-1 min-h-0 flex flex-col md:block md:border-b border-[#E6DFD3]/85"
     >
-      {/* Homepage-Only Full-Bleed 4-Video Fast-Paint Background Mosaic (instant WebP posters -> staggered video fade-in) */}
+      {/* Homepage-Only Full-Bleed 4-Video Autoplaying Background Mosaic (no thumbnail/poster overlays) */}
       <div
         aria-hidden="true"
         data-testid="hero-bg-video-quad"
         className="pointer-events-none grid absolute inset-0 z-0 grid-cols-2 grid-rows-2 gap-0 overflow-hidden [contain:strict]"
       >
-        {HERO_BACKGROUND_VIDEOS.map((vid, idx) => {
-          const shouldMountVideo = idx < activeVideoSlots && !prefersReduced;
-          const isVideoReady = Boolean(playingMap[vid.id]);
-          return (
-            <div
-              key={vid.id}
-              className="relative w-full h-full overflow-hidden bg-[#EAE2D4] [contain:strict]"
-            >
-              {/* Instant Lightweight WebP Poster — zero black frames, zero LCP block */}
-              <img
-                src={vid.poster}
-                alt=""
-                loading="eager"
-                decoding="async"
-                className="absolute inset-0 w-full h-full object-cover scale-[1.02] saturate-[1.04] contrast-[1.03] opacity-85"
-              />
-              {shouldMountVideo && (
-                <video
-                  ref={(el) => {
-                    videoRefs.current[idx] = el;
-                  }}
-                  src={vid.src}
-                  poster={vid.poster}
-                  autoPlay
-                  loop
-                  muted
-                  playsInline
-                  disablePictureInPicture
-                  disableRemotePlayback
-                  preload="metadata"
-                  onPlaying={() => {
-                    setPlayingMap((prev) => (prev[vid.id] ? prev : { ...prev, [vid.id]: true }));
-                  }}
-                  onCanPlay={(e) => {
-                    if (!prefersReduced && e.currentTarget.paused && !document.hidden) {
-                      void e.currentTarget.play().catch(() => {});
-                    }
-                  }}
-                  data-testid={vid.id}
-                  className={`relative w-full h-full object-cover scale-[1.02] saturate-[1.04] contrast-[1.03] transform-gpu will-change-transform backface-hidden transition-opacity duration-500 ${
-                    isVideoReady ? 'opacity-85' : 'opacity-0'
-                  }`}
-                />
-              )}
-            </div>
-          );
-        })}
+        {HERO_BACKGROUND_VIDEOS.map((vid, idx) => (
+          <div
+            key={vid.id}
+            className="relative w-full h-full overflow-hidden bg-[#EAE2D4] [contain:strict]"
+          >
+            <video
+              ref={(el) => {
+                videoRefs.current[idx] = el;
+                if (el) {
+                  el.defaultMuted = true;
+                  el.muted = true;
+                  el.playsInline = true;
+                }
+              }}
+              src={vid.src}
+              autoPlay={!prefersReduced}
+              loop
+              muted
+              playsInline
+              disablePictureInPicture
+              disableRemotePlayback
+              preload="auto"
+              onLoadedData={(e) => {
+                if (!prefersReduced && e.currentTarget.paused && !document.hidden) {
+                  e.currentTarget.muted = true;
+                  void e.currentTarget.play().catch(() => {});
+                }
+              }}
+              onCanPlay={(e) => {
+                if (!prefersReduced && e.currentTarget.paused && !document.hidden) {
+                  e.currentTarget.muted = true;
+                  void e.currentTarget.play().catch(() => {});
+                }
+              }}
+              data-testid={vid.id}
+              className="relative w-full h-full object-cover scale-[1.02] saturate-[1.05] contrast-[1.03] transform-gpu will-change-transform backface-hidden"
+            />
+          </div>
+        ))}
       </div>
 
       {/* Light Warm Scrim keeping 85% Videos Vivid & Foreground Text/Cards Crisp across Mobile & Desktop */}
@@ -312,40 +321,30 @@ export const Hero: React.FC<HeroProps> = ({
             </div>
           </div>
 
-          {/* Lower Pillars (40% Transparent Frosted Glass) + Action Buttons — guaranteed cleanly above MobileBottomNav */}
+          {/* Lower Pillars (70% Warm White Frosted Glass + Motion Graphics) */}
           <div className="shrink-0 space-y-2 pb-1">
-            <div className="grid grid-cols-2 gap-2">
-              <div
-                data-testid="mobile-hero-card-sabka-saath"
-                className="rounded-2xl bg-[#FFFDF8]/60 backdrop-blur-md border border-white/65 p-2.5 shadow-[0_10px_24px_-14px_rgba(21,25,29,0.22)]"
-              >
-                <p className="text-[8.5px] font-extrabold uppercase tracking-[0.11em] text-[#0D5938] leading-tight">
-                  {getLocalizedHeroText(HERO_COPY.sabkaSaath.eyebrow, currentLang)}
-                </p>
-                <h2 className="mt-0.5 font-display text-[14.5px] font-extrabold text-[#15191D] leading-tight">
-                  {getLocalizedHeroText(HERO_COPY.sabkaSaath.headline, currentLang)}
-                </h2>
-                <div className="mt-1 h-[2px] w-8 rounded-full bg-gradient-to-r from-[#FF9933] to-[#126B45]" />
-                <p className="mt-1 text-[10px] font-medium leading-snug text-[#1E252B] line-clamp-2 min-[390px]:line-clamp-3">
-                  {getLocalizedHeroText(HERO_COPY.sabkaSaath.body, currentLang)}
-                </p>
-              </div>
+            <div className="grid grid-cols-2 gap-2 items-stretch">
+              <HeroMotionCard
+                testId="mobile-hero-card-sabka-saath"
+                side="left"
+                variant="mobile"
+                eyebrow={getLocalizedHeroText(HERO_COPY.sabkaSaath.eyebrow, currentLang)}
+                headline={getLocalizedHeroText(HERO_COPY.sabkaSaath.headline, currentLang)}
+                body={getLocalizedHeroText(HERO_COPY.sabkaSaath.body, currentLang)}
+                eyebrowColorClass="text-[#0A4D30]"
+                barGradientClass="bg-gradient-to-r from-[#FF9933] to-[#126B45]"
+              />
 
-              <div
-                data-testid="mobile-hero-card-sabka-vikas"
-                className="rounded-2xl bg-[#FFFDF8]/60 backdrop-blur-md border border-white/65 p-2.5 shadow-[0_10px_24px_-14px_rgba(21,25,29,0.22)]"
-              >
-                <p className="text-[8.5px] font-extrabold uppercase tracking-[0.11em] text-[#9E4206] leading-tight">
-                  {getLocalizedHeroText(HERO_COPY.sabkaVikas.eyebrow, currentLang)}
-                </p>
-                <h2 className="mt-0.5 font-display text-[14.5px] font-extrabold text-[#15191D] leading-tight">
-                  {getLocalizedHeroText(HERO_COPY.sabkaVikas.headline, currentLang)}
-                </h2>
-                <div className="mt-1 h-[2px] w-8 rounded-full bg-gradient-to-r from-[#126B45] to-[#FF9933]" />
-                <p className="mt-1 text-[10px] font-medium leading-snug text-[#1E252B] line-clamp-2 min-[390px]:line-clamp-3">
-                  {getLocalizedHeroText(HERO_COPY.sabkaVikas.body, currentLang)}
-                </p>
-              </div>
+              <HeroMotionCard
+                testId="mobile-hero-card-sabka-vikas"
+                side="right"
+                variant="mobile"
+                eyebrow={getLocalizedHeroText(HERO_COPY.sabkaVikas.eyebrow, currentLang)}
+                headline={getLocalizedHeroText(HERO_COPY.sabkaVikas.headline, currentLang)}
+                body={getLocalizedHeroText(HERO_COPY.sabkaVikas.body, currentLang)}
+                eyebrowColorClass="text-[#8F3A04]"
+                barGradientClass="bg-gradient-to-r from-[#126B45] to-[#FF9933]"
+              />
             </div>
 
             <div className="grid grid-cols-2 gap-2">
@@ -407,46 +406,39 @@ export const Hero: React.FC<HeroProps> = ({
 
           {/* Main 3-Zone Editorial Hero Stage */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-center my-auto">
-            {/* LEFT COLUMN (Desktop col 1-3): SABKA SAATH (40% transparent frosted glass) */}
+            {/* LEFT COLUMN (Desktop col 1-3): SABKA SAATH (40% frosted glass + compact size + motion graphics) */}
             <motion.div
               initial={prefersReduced ? false : { opacity: 0, x: -20 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ duration: 0.55, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
-              className="order-2 lg:order-1 lg:col-span-3 text-left flex flex-col justify-center"
+              className="order-2 lg:order-1 lg:col-span-3 text-left flex flex-col justify-center lg:max-w-[258px] lg:mr-auto w-full"
             >
-              <div
-                data-testid="hero-card-sabka-saath"
-                className="bg-[#FFFDF8]/60 backdrop-blur-md border border-white/65 shadow-[0_20px_44px_-24px_rgba(21,25,29,0.22)] rounded-3xl p-5 xl:p-6"
+              <HeroMotionCard
+                testId="hero-card-sabka-saath"
+                headlineTestId="hero-sabka-saath"
+                side="left"
+                variant="desktop"
+                align="left"
+                eyebrow={getLocalizedHeroText(HERO_COPY.sabkaSaath.eyebrow, currentLang)}
+                headline={getLocalizedHeroText(HERO_COPY.sabkaSaath.headline, currentLang)}
+                body={getLocalizedHeroText(HERO_COPY.sabkaSaath.body, currentLang)}
+                eyebrowColorClass="text-[#0A4D30]"
+                barGradientClass="bg-gradient-to-r from-[#FF9933] via-[#E87722] to-[#126B45]"
+                ambientPointerX={heroPointerX}
+                ambientPointerY={heroPointerY}
               >
-                <p className="text-[11px] font-extrabold uppercase tracking-[0.15em] text-[#0D5938]">
-                  {getLocalizedHeroText(HERO_COPY.sabkaSaath.eyebrow, currentLang)}
-                </p>
-                <h2
-                  data-testid="hero-sabka-saath"
-                  className="mt-1.5 font-display text-[2rem] xl:text-[2.2rem] font-extrabold tracking-[-0.03em] leading-[1.1] text-[#15191D]"
-                >
-                  {getLocalizedHeroText(HERO_COPY.sabkaSaath.headline, currentLang)}
-                </h2>
-                <div
-                  aria-hidden="true"
-                  className="mt-3 h-[3px] w-14 rounded-full bg-gradient-to-r from-[#FF9933] via-[#E87722] to-[#126B45]"
-                />
-                <p className="mt-3 text-[13.5px] font-medium leading-[1.62] text-[#1E252B]">
-                  {getLocalizedHeroText(HERO_COPY.sabkaSaath.body, currentLang)}
-                </p>
-
-                <div className="hidden lg:flex flex-wrap items-center gap-2.5 mt-5">
+                <div className="hidden lg:flex flex-col gap-2">
                   <button
                     type="button"
                     data-testid="hero-cta-leadership"
                     onClick={() => scrollToNext('home-leadership')}
-                    className="bjp-btn-primary text-[13px] px-4 w-full justify-center"
+                    className="bjp-btn-primary text-[12px] px-3 py-2 !min-h-[38px] w-full justify-center whitespace-nowrap"
                   >
                     <span>{getLocalizedHeroText(HERO_COPY.primaryCta, currentLang)}</span>
-                    <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   </button>
                 </div>
-              </div>
+              </HeroMotionCard>
             </motion.div>
 
             {/* CENTER STAGE (Desktop col 4-9): AUTO-ROTATING 3-PHOTO TRIO VISUAL (every 2.5s) */}
@@ -457,12 +449,14 @@ export const Hero: React.FC<HeroProps> = ({
               style={prefersReduced ? undefined : { y: trioParallaxY }}
               className="order-1 lg:order-2 lg:col-span-6 relative flex flex-col items-center justify-end"
             >
-              <div
+              <motion.div
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-x-8 bottom-6 top-6 rounded-full blur-3xl opacity-45"
                 style={{
+                  x: prefersReduced ? 0 : heroStageGlowX,
+                  y: prefersReduced ? 0 : heroStageGlowY,
                   background:
-                    'radial-gradient(circle at 50% 45%, rgba(255, 153, 51, 0.24) 0%, rgba(18, 107, 69, 0.09) 52%, transparent 75%)'
+                    'radial-gradient(circle at 50% 45%, rgba(255, 153, 51, 0.26) 0%, rgba(18, 107, 69, 0.11) 52%, transparent 75%)'
                 }}
               />
 
@@ -514,53 +508,46 @@ export const Hero: React.FC<HeroProps> = ({
               </div>
             </motion.div>
 
-            {/* RIGHT COLUMN (Desktop col 10-12): SABKA VIKAS (40% transparent frosted glass) */}
+            {/* RIGHT COLUMN (Desktop col 10-12): SABKA VIKAS (40% frosted glass + compact size + motion graphics) */}
             <motion.div
               initial={prefersReduced ? false : { opacity: 0, x: 20 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ duration: 0.55, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
-              className="order-3 lg:order-3 lg:col-span-3 text-left lg:text-right flex flex-col justify-center"
+              className="order-3 lg:order-3 lg:col-span-3 text-left lg:text-right flex flex-col justify-center lg:max-w-[258px] lg:ml-auto w-full"
             >
-              <div
-                data-testid="hero-card-sabka-vikas"
-                className="bg-[#FFFDF8]/60 backdrop-blur-md border border-white/65 shadow-[0_20px_44px_-24px_rgba(21,25,29,0.22)] rounded-3xl p-5 xl:p-6"
+              <HeroMotionCard
+                testId="hero-card-sabka-vikas"
+                headlineTestId="hero-sabka-vikas"
+                side="right"
+                variant="desktop"
+                align="right"
+                eyebrow={getLocalizedHeroText(HERO_COPY.sabkaVikas.eyebrow, currentLang)}
+                headline={getLocalizedHeroText(HERO_COPY.sabkaVikas.headline, currentLang)}
+                body={getLocalizedHeroText(HERO_COPY.sabkaVikas.body, currentLang)}
+                eyebrowColorClass="text-[#8F3A04]"
+                barGradientClass="bg-gradient-to-r from-[#126B45] via-[#E87722] to-[#FF9933]"
+                ambientPointerX={heroPointerX}
+                ambientPointerY={heroPointerY}
               >
-                <p className="text-[11px] font-extrabold uppercase tracking-[0.15em] text-[#9E4206]">
-                  {getLocalizedHeroText(HERO_COPY.sabkaVikas.eyebrow, currentLang)}
-                </p>
-                <h2
-                  data-testid="hero-sabka-vikas"
-                  className="mt-1.5 font-display text-[2rem] xl:text-[2.2rem] font-extrabold tracking-[-0.03em] leading-[1.1] text-[#15191D]"
-                >
-                  {getLocalizedHeroText(HERO_COPY.sabkaVikas.headline, currentLang)}
-                </h2>
-                <div
-                  aria-hidden="true"
-                  className="mt-3 h-[3px] w-14 rounded-full bg-gradient-to-r from-[#126B45] via-[#E87722] to-[#FF9933] lg:ml-auto"
-                />
-                <p className="mt-3 text-[13.5px] font-medium leading-[1.62] text-[#1E252B]">
-                  {getLocalizedHeroText(HERO_COPY.sabkaVikas.body, currentLang)}
-                </p>
-
-                <div className="hidden lg:flex flex-col gap-2.5 mt-5">
+                <div className="hidden lg:flex flex-col gap-2">
                   <button
                     type="button"
                     onClick={() => scrollToNext('home-offices')}
-                    className="bjp-btn-secondary text-[13px] px-3.5 min-h-[42px] w-full justify-center"
+                    className="bjp-btn-secondary text-[12px] px-3 py-2 !min-h-[38px] w-full justify-center whitespace-nowrap"
                   >
-                    <MapPin className="w-3.5 h-3.5 text-[#126B45]" aria-hidden="true" />
+                    <MapPin className="w-3.5 h-3.5 text-[#126B45] shrink-0" aria-hidden="true" />
                     <span>{getLocalizedHeroText(HERO_COPY.secondaryCta, currentLang)}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => scrollToNext('home-membership')}
-                    className="bjp-btn-forest text-[13px] px-3.5 min-h-[42px] w-full justify-center"
+                    className="bjp-btn-forest text-[12px] px-3 py-2 !min-h-[38px] w-full justify-center whitespace-nowrap"
                   >
-                    <IdCard className="w-3.5 h-3.5 text-[#FF9933]" aria-hidden="true" />
+                    <IdCard className="w-3.5 h-3.5 text-[#FF9933] shrink-0" aria-hidden="true" />
                     <span>{getLocalizedHeroText(HERO_COPY.membershipCta, currentLang)}</span>
                   </button>
                 </div>
-              </div>
+              </HeroMotionCard>
             </motion.div>
           </div>
 

@@ -710,6 +710,194 @@ html[lang="hi"] .bva-body-text {
   animation: bjp-join-sheen-sweep 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
+/* ============================================================================
+   BROADCAST-GRADE HERO MOTION GRAPHICS (Mouse-Tracked 3D Glass & Text Highlight)
+   Pure GPU compositor properties: transform, opacity, CSS variable gradients
+   ============================================================================ */
+@keyframes bjp-hero-idle-sheen {
+  0%, 15% {
+    background-position: -140% 50%;
+  }
+  55%, 100% {
+    background-position: 240% 50%;
+  }
+}
+
+@keyframes bjp-hero-rim-orbit {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes bjp-hero-bar-pulse {
+  0% {
+    transform: translate3d(-120%, 0, 0);
+  }
+  100% {
+    transform: translate3d(260%, 0, 0);
+  }
+}
+
+.bjp-motion-card-shell {
+  --mx: 50%;
+  --my: 50%;
+  --hl-x: 50%;
+  --hl-y: 50%;
+  --glare-angle: 135deg;
+  --spot-alpha: 0;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+/* Razor-sharp 1.5px masked perimeter rim light that tracks cursor coordinates */
+.bjp-motion-card-rim {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  pointer-events: none;
+  background: radial-gradient(
+    260px circle at var(--mx) var(--my),
+    rgba(255, 145, 36, 0.92) 0%,
+    rgba(255, 214, 138, 0.85) 28%,
+    rgba(18, 107, 69, 0.76) 58%,
+    rgba(255, 255, 255, 0.35) 84%,
+    rgba(255, 255, 255, 0.1) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  opacity: calc(0.22 + var(--spot-alpha) * 0.78);
+  transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Subtle continuous orbiting architectural rim glint */
+.bjp-motion-card-rim-ambient {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  overflow: hidden;
+  opacity: 0.65;
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+.bjp-motion-card-rim-ambient::before {
+  content: '';
+  position: absolute;
+  inset: -65%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    transparent 70deg,
+    rgba(255, 153, 51, 0.65) 98deg,
+    rgba(255, 255, 255, 0.95) 115deg,
+    rgba(18, 107, 69, 0.58) 138deg,
+    transparent 172deg,
+    transparent 360deg
+  );
+  animation: bjp-hero-rim-orbit 9s linear infinite;
+  will-change: transform;
+}
+
+/* Specular optical frosted-glass sweep + cursor caustic highlight */
+.bjp-motion-card-specular {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      270px circle at var(--mx) var(--my),
+      rgba(255, 255, 255, 0.52) 0%,
+      rgba(255, 168, 76, 0.14) 34%,
+      rgba(18, 107, 69, 0.06) 62%,
+      transparent 80%
+    ),
+    linear-gradient(
+      var(--glare-angle),
+      rgba(255, 255, 255, 0) 22%,
+      rgba(255, 255, 255, 0.34) 48%,
+      rgba(255, 196, 120, 0.1) 54%,
+      rgba(255, 255, 255, 0) 76%
+    );
+  opacity: calc(0.18 + var(--spot-alpha) * 0.82);
+  transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Cursor-tracked radiant headline text highlight overlay (high-contrast Saffron -> Deep Amber -> Emerald, never pale white) */
+.bjp-headline-spotlight-overlay {
+  background-image: radial-gradient(
+    185px circle at var(--hl-x) 48%,
+    #FF6A00 0%,
+    #CC4100 34%,
+    #0A5E3A 70%,
+    rgba(17, 22, 26, 0) 96%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+  opacity: calc(var(--spot-alpha) * 1);
+  filter: drop-shadow(0 2px 8px rgba(255, 132, 24, 0.32));
+  transition: opacity 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Refined ambient editorial light sweep across headline letters (rich high-contrast Saffron & Emerald sweep, zero washout) */
+.bjp-headline-idle-shimmer {
+  background-image: linear-gradient(
+    112deg,
+    transparent 26%,
+    rgba(214, 76, 0, 0.95) 44%,
+    rgba(255, 128, 16, 0.98) 50%,
+    rgba(12, 94, 58, 0.92) 56%,
+    transparent 74%
+  );
+  background-size: 260% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+  animation: bjp-hero-idle-sheen 5.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* Focused high-contrast body text illumination (crisp dark base + cursor-tracked saffron-emerald accent overlay) */
+.bjp-body-spotlight-overlay {
+  background-image: radial-gradient(
+    175px circle at var(--hl-x) var(--hl-y),
+    #B03B00 0%,
+    #0A5534 46%,
+    rgba(17, 22, 26, 0) 84%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+  opacity: calc(var(--spot-alpha) * 0.96);
+  transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Energy bar travelling pulse */
+.bjp-energy-bar-pulse {
+  animation: bjp-hero-bar-pulse 3.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     animation-duration: 0.01ms !important;

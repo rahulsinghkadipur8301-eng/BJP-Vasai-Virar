@@ -11,10 +11,44 @@ export const CARD_3D_BEVEL = 0.018;
 export const CARD_3D_CORNER_RADIUS = 0.145;
 
 /**
- * High-resolution offscreen canvas texture dimensions preserving exact CR80 aspect.
+ * 4K Ultra-HD offscreen canvas texture dimensions preserving exact ISO CR80 aspect.
+ * On GPUs supporting >= 4096px textures, renders full 3840×2422 4K clarity;
+ * gracefully steps down to 2048×1291 on software WebGL or constrained GPUs.
  */
-export const CARD_3D_TEXTURE_WIDTH = 1536;
-export const CARD_3D_TEXTURE_HEIGHT = Math.round(CARD_3D_TEXTURE_WIDTH / CARD_3D_ASPECT); // 969
+export const CARD_3D_TEXTURE_WIDTH = 3840;
+export const CARD_3D_TEXTURE_HEIGHT = Math.round(CARD_3D_TEXTURE_WIDTH / CARD_3D_ASPECT); // 2422
+export const CARD_3D_FALLBACK_TEXTURE_WIDTH = 2048;
+export const CARD_3D_FALLBACK_TEXTURE_HEIGHT = Math.round(
+  CARD_3D_FALLBACK_TEXTURE_WIDTH / CARD_3D_ASPECT
+); // 1291
+
+export function resolveCard3DTextureDimensions(
+  maxTextureSize: number,
+  isSoftwareGl: boolean
+): { width: number; height: number; tier: '4k' | '2k' } {
+  const safeMax = Number.isFinite(maxTextureSize) ? maxTextureSize : 2048;
+  if (!isSoftwareGl && safeMax >= CARD_3D_TEXTURE_WIDTH) {
+    return {
+      width: CARD_3D_TEXTURE_WIDTH,
+      height: CARD_3D_TEXTURE_HEIGHT,
+      tier: '4k'
+    };
+  }
+  const width = Math.min(CARD_3D_FALLBACK_TEXTURE_WIDTH, Math.max(1024, safeMax));
+  return {
+    width,
+    height: Math.round(width / CARD_3D_ASPECT),
+    tier: '2k'
+  };
+}
+
+export function resolveCard3DPixelRatio(
+  devicePixelRatio: number,
+  isSoftwareGl: boolean
+): number {
+  const safeDpr = Number.isFinite(devicePixelRatio) && devicePixelRatio > 0 ? devicePixelRatio : 1;
+  return Math.min(safeDpr, isSoftwareGl ? 1.5 : 3);
+}
 
 /**
  * Rotation limits and interaction sensitivities matching Lotus3D ergonomics.

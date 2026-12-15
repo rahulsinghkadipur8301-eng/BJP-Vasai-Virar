@@ -67,15 +67,15 @@ export const MEMBERSHIP_TAB_LABELS: Record<
 > = {
   en: {
     register: 'Apply for membership',
-    lookup: 'Find my card'
+    lookup: 'Scan & Find Card'
   },
   mr: {
     register: 'सदस्यत्वासाठी अर्ज करा',
-    lookup: 'माझे कार्ड शोधा'
+    lookup: 'कार्ड स्कॅन करा / शोधा'
   },
   hi: {
     register: 'सदस्यता के लिए आवेदन करें',
-    lookup: 'मेरा कार्ड खोजें'
+    lookup: 'कार्ड स्कैन करें / खोजें'
   }
 };
 

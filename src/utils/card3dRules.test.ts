@@ -11,15 +11,30 @@ import {
   clampCardPitch,
   computeCardFlipTargetYaw,
   computeCardShowcaseSpinYaw,
-  getCardFacingSide
+  getCardFacingSide,
+  resolveCard3DPixelRatio,
+  resolveCard3DTextureDimensions
 } from './card3dRules';
 
-test('3D card world & texture dimensions match ISO CR80 aspect ratio', () => {
+test('3D card world & 4K texture dimensions match ISO CR80 aspect ratio', () => {
   const worldAspect = CARD_3D_WIDTH / CARD_3D_HEIGHT;
   assert.ok(Math.abs(worldAspect - CARD_3D_ASPECT) < 0.001);
 
+  assert.equal(CARD_3D_TEXTURE_WIDTH, 3840);
   const texAspect = CARD_3D_TEXTURE_WIDTH / CARD_3D_TEXTURE_HEIGHT;
   assert.ok(Math.abs(texAspect - CARD_3D_ASPECT) < 0.005);
+
+  const gpu4k = resolveCard3DTextureDimensions(4096, false);
+  assert.equal(gpu4k.width, 3840);
+  assert.equal(gpu4k.tier, '4k');
+
+  const swFallback = resolveCard3DTextureDimensions(4096, true);
+  assert.equal(swFallback.width, 2048);
+  assert.equal(swFallback.tier, '2k');
+
+  assert.equal(resolveCard3DPixelRatio(3, false), 3);
+  assert.equal(resolveCard3DPixelRatio(4, false), 3);
+  assert.equal(resolveCard3DPixelRatio(3, true), 1.5);
 });
 
 test('clampCardPitch clamps vertical tilt cleanly and guards non-finite inputs', () => {

@@ -898,6 +898,83 @@ html[lang="hi"] .bva-body-text {
   animation: bjp-hero-bar-pulse 3.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
+/* ============================================================================
+   SCAN & FIND CARD — ANIMATED SPOTLIGHT HIGHLIGHT (Tab + Section Spotlight)
+   Pure GPU compositor transforms & opacity — respects prefers-reduced-motion
+   ============================================================================ */
+@keyframes bjp-scan-sheen-sweep {
+  0%, 16% {
+    transform: translate3d(-140%, 0, 0) skewX(-20deg);
+    opacity: 0;
+  }
+  28% {
+    opacity: 0.72;
+  }
+  58% {
+    transform: translate3d(260%, 0, 0) skewX(-20deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(260%, 0, 0) skewX(-20deg);
+    opacity: 0;
+  }
+}
+
+@keyframes bjp-scan-border-glow {
+  0%, 100% {
+    box-shadow:
+      0 0 0 1px rgba(232, 119, 34, 0.36),
+      0 14px 36px -18px rgba(232, 119, 34, 0.34),
+      0 0 24px -6px rgba(18, 107, 69, 0.16);
+  }
+  50% {
+    box-shadow:
+      0 0 0 1.5px rgba(255, 138, 28, 0.65),
+      0 18px 42px -16px rgba(232, 119, 34, 0.48),
+      0 0 32px -4px rgba(18, 107, 69, 0.28);
+  }
+}
+
+@keyframes bjp-scan-beam {
+  0%, 100% {
+    transform: translateY(-9px);
+    opacity: 0.55;
+  }
+  50% {
+    transform: translateY(9px);
+    opacity: 1;
+  }
+}
+
+.bjp-scan-tab-highlight {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.bjp-scan-tab-sheen {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 153, 51, 0.16) 32%,
+    rgba(255, 255, 255, 0.72) 50%,
+    rgba(18, 107, 69, 0.16) 68%,
+    transparent 100%
+  );
+  will-change: transform, opacity;
+  animation: bjp-scan-sheen-sweep 3.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.bjp-scan-section-spotlight {
+  position: relative;
+  animation: bjp-scan-border-glow 3.2s ease-in-out infinite;
+}
+
+.bjp-scan-beam-line {
+  will-change: transform, opacity;
+  animation: bjp-scan-beam 1.9s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     animation-duration: 0.01ms !important;

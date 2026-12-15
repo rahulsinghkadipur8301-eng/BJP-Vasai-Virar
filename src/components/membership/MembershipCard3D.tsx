@@ -19,14 +19,14 @@ import {
   CARD_3D_DEFAULT_YAW_RAD,
   CARD_3D_DEPTH,
   CARD_3D_HEIGHT,
-  CARD_3D_TEXTURE_HEIGHT,
-  CARD_3D_TEXTURE_WIDTH,
   CARD_3D_WIDTH,
   applyCardDragDelta,
   clampCardPitch,
   computeCardFlipTargetYaw,
   computeCardShowcaseSpinYaw,
-  getCardFacingSide
+  getCardFacingSide,
+  resolveCard3DPixelRatio,
+  resolveCard3DTextureDimensions
 } from '../../utils/card3dRules';
 import { MembershipCardPreview } from './MembershipCardPreview';
 
@@ -179,51 +179,46 @@ function createBrushedMetalMaps(): {
 }
 
 /**
- * Adds a subtle physical recessed-edge shadow & print-ink vibrance finishing pass
- * so the printed PVC card artwork looks physically inlaid inside the beveled metallic gold frame.
+ * Adds a delicate physical recessed-edge shadow directly in-place on the 4K rendered card canvas
+ * without double-resampling or CSS canvas filters, keeping typography and QR modules pixel-sharp.
  */
 function finishCardFaceCanvasFor3D(sourceCanvas: HTMLCanvasElement): HTMLCanvasElement {
-  const out = document.createElement('canvas');
-  out.width = sourceCanvas.width;
-  out.height = sourceCanvas.height;
-  const ctx = out.getContext('2d');
+  const ctx = sourceCanvas.getContext('2d');
   if (!ctx) return sourceCanvas;
 
-  // Crisp print-rich color calibration (subtle saturation & contrast boost for PBR rendering)
-  ctx.filter = 'saturate(1.12) contrast(1.04)';
-  ctx.drawImage(sourceCanvas, 0, 0);
-  ctx.filter = 'none';
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
 
-  // Delicate inner recessed perimeter edge vignette (makes the face feel seated inside the gold rim)
-  const w = out.width;
-  const h = out.height;
-  const edge = Math.round(w * 0.012);
+  const w = sourceCanvas.width;
+  const h = sourceCanvas.height;
+  const edge = Math.round(w * 0.01);
 
   const topGrad = ctx.createLinearGradient(0, 0, 0, edge);
-  topGrad.addColorStop(0, 'rgba(20, 14, 6, 0.24)');
+  topGrad.addColorStop(0, 'rgba(20, 14, 6, 0.22)');
   topGrad.addColorStop(1, 'rgba(20, 14, 6, 0)');
   ctx.fillStyle = topGrad;
   ctx.fillRect(0, 0, w, edge);
 
   const botGrad = ctx.createLinearGradient(0, h - edge, 0, h);
   botGrad.addColorStop(0, 'rgba(20, 14, 6, 0)');
-  botGrad.addColorStop(1, 'rgba(20, 14, 6, 0.24)');
+  botGrad.addColorStop(1, 'rgba(20, 14, 6, 0.22)');
   ctx.fillStyle = botGrad;
   ctx.fillRect(0, h - edge, w, edge);
 
   const leftGrad = ctx.createLinearGradient(0, 0, edge, 0);
-  leftGrad.addColorStop(0, 'rgba(20, 14, 6, 0.20)');
+  leftGrad.addColorStop(0, 'rgba(20, 14, 6, 0.18)');
   leftGrad.addColorStop(1, 'rgba(20, 14, 6, 0)');
   ctx.fillStyle = leftGrad;
   ctx.fillRect(0, 0, edge, h);
 
   const rightGrad = ctx.createLinearGradient(w - edge, 0, w, 0);
   rightGrad.addColorStop(0, 'rgba(20, 14, 6, 0)');
-  rightGrad.addColorStop(1, 'rgba(20, 14, 6, 0.20)');
+  rightGrad.addColorStop(1, 'rgba(20, 14, 6, 0.18)');
   ctx.fillStyle = rightGrad;
   ctx.fillRect(w - edge, 0, edge, h);
 
-  return out;
+  ctx.restore();
+  return sourceCanvas;
 }
 
 function createPlaceholderCardTexture(side: CardSide): THREE.CanvasTexture {
@@ -313,6 +308,7 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [webglUnavailable, setWebglUnavailable] = useState<boolean>(false);
   const [texturesReady, setTexturesReady] = useState<boolean>(false);
+  const [textureTier, setTextureTier] = useState<'4k' | '2k'>('4k');
   const [autoRotate, setAutoRotate] = useState<boolean>(!prefersReducedMotion);
   const [facingSide, setFacingSide] = useState<CardSide>('front');
   const [fallbackSide, setFallbackSide] = useState<CardSide>('front');
@@ -384,10 +380,15 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
     const rendererStr = debugInfo ? String(gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL)) : '';
     const isSoftwareGl = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(rendererStr);
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isSoftwareGl ? 1.5 : 2));
+    const maxTexSize = renderer.capabilities.maxTextureSize || 2048;
+    const textureSpec = resolveCard3DTextureDimensions(maxTexSize, isSoftwareGl);
+    setTextureTier(textureSpec.tier);
+
+    // Native up to 3x Retina DPR on real GPUs so mobile & desktop 4K text and QR stay razor-sharp
+    renderer.setPixelRatio(resolveCard3DPixelRatio(window.devicePixelRatio || 1, isSoftwareGl));
     // Khronos PBR Neutral tone mapping preserves vibrant true-to-life saffron, ivory, and emerald pigments
     renderer.toneMapping = THREE.NeutralToneMapping;
-    renderer.toneMappingExposure = 1.06;
+    renderer.toneMappingExposure = 1.02;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
@@ -405,18 +406,18 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
 
     const width = host.clientWidth || 520;
     const height = host.clientHeight || 380;
-    const camera = new THREE.PerspectiveCamera(33, width / height, 0.1, 40);
+    const camera = new THREE.PerspectiveCamera(32, width / height, 0.1, 40);
     const updateCameraDistance = (w: number, h: number) => {
       const aspect = Math.max(0.65, w / Math.max(1, h));
       camera.aspect = aspect;
       const halfVFovTan = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
-      const requiredHalfHeight = 1.62;
-      const requiredHalfWidth = 2.18;
+      const requiredHalfHeight = 1.54;
+      const requiredHalfWidth = 1.88;
       const distForHeight = requiredHalfHeight / halfVFovTan;
       const distForWidth = requiredHalfWidth / (halfVFovTan * aspect);
-      const fitZ = Math.max(distForHeight, distForWidth) * 1.15;
-      camera.position.set(0, 0.14, fitZ);
-      camera.lookAt(0, -0.06, 0);
+      const fitZ = Math.max(distForHeight, distForWidth) * 1.05;
+      camera.position.set(0, 0.12, fitZ);
+      camera.lookAt(0, -0.05, 0);
       camera.updateProjectionMatrix();
     };
     updateCameraDistance(width, height);
@@ -584,26 +585,26 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
     activeFrontTex.anisotropy = maxAniso;
     activeBackTex.anisotropy = maxAniso;
 
-    // Glossy PVC laminate: pure white albedo + crisp clearcoat specular reflection from studio softboxes
+    // Satin-gloss 4K PVC laminate: zero milky glare wash so printed ink & QR remain laser-sharp
     const frontFaceMat = new THREE.MeshPhysicalMaterial({
       map: activeFrontTex,
       color: '#FFFFFF',
-      roughness: 0.26,
-      metalness: 0.02,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.07,
-      reflectivity: 0.9,
-      envMapIntensity: 0.36
+      roughness: 0.42,
+      metalness: 0.0,
+      clearcoat: 0.32,
+      clearcoatRoughness: 0.15,
+      reflectivity: 0.55,
+      envMapIntensity: 0.16
     });
     const backFaceMat = new THREE.MeshPhysicalMaterial({
       map: activeBackTex,
       color: '#FFFFFF',
-      roughness: 0.26,
-      metalness: 0.02,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.07,
-      reflectivity: 0.9,
-      envMapIntensity: 0.36
+      roughness: 0.42,
+      metalness: 0.0,
+      clearcoat: 0.32,
+      clearcoatRoughness: 0.15,
+      reflectivity: 0.55,
+      envMapIntensity: 0.16
     });
     disposableMaterials.push(frontFaceMat, backFaceMat);
 
@@ -847,6 +848,7 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
       if (!rect || rect.width < 10 || rect.height < 10) return;
       const rw = Math.round(rect.width);
       const rh = Math.round(rect.height);
+      renderer.setPixelRatio(resolveCard3DPixelRatio(window.devicePixelRatio || 1, isSoftwareGl));
       renderer.setSize(rw, rh, false);
       updateCameraDistance(rw, rh);
       if (isSoftwareGl) {
@@ -861,12 +863,12 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
       try {
         const [rawFrontCanvas, rawBackCanvas] = await Promise.all([
           renderMembershipCardSideToCanvas(nextModel, 'front', {
-            width: CARD_3D_TEXTURE_WIDTH,
-            height: CARD_3D_TEXTURE_HEIGHT
+            width: textureSpec.width,
+            height: textureSpec.height
           }),
           renderMembershipCardSideToCanvas(nextModel, 'back', {
-            width: CARD_3D_TEXTURE_WIDTH,
-            height: CARD_3D_TEXTURE_HEIGHT
+            width: textureSpec.width,
+            height: textureSpec.height
           })
         ]);
 
@@ -878,14 +880,17 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
         const nextFrontTex = new THREE.CanvasTexture(frontCanvas);
         nextFrontTex.colorSpace = THREE.SRGBColorSpace;
         nextFrontTex.anisotropy = maxAniso;
-        nextFrontTex.minFilter = THREE.LinearMipmapLinearFilter;
+        nextFrontTex.generateMipmaps = true;
+        // LinearMipmapNearestFilter avoids trilinear bleed from coarse mip levels, keeping small card text & QR razor-sharp
+        nextFrontTex.minFilter = THREE.LinearMipmapNearestFilter;
         nextFrontTex.magFilter = THREE.LinearFilter;
         nextFrontTex.needsUpdate = true;
 
         const nextBackTex = new THREE.CanvasTexture(backCanvas);
         nextBackTex.colorSpace = THREE.SRGBColorSpace;
         nextBackTex.anisotropy = maxAniso;
-        nextBackTex.minFilter = THREE.LinearMipmapLinearFilter;
+        nextBackTex.generateMipmaps = true;
+        nextBackTex.minFilter = THREE.LinearMipmapNearestFilter;
         nextBackTex.magFilter = THREE.LinearFilter;
         nextBackTex.needsUpdate = true;
 
@@ -1050,6 +1055,7 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
       data-facing-side={facingSide}
       data-auto-rotate={autoRotate ? 'on' : 'off'}
       data-textures-ready={texturesReady ? 'true' : 'false'}
+      data-texture-tier={textureTier}
       className="rounded-2xl border border-[#DEC9A2] bg-[#FFFDF9] shadow-[0_22px_54px_-22px_rgba(14,24,20,0.42)] overflow-hidden"
     >
       {/* Top Micro Studio Caption Bar (outside the WebGL viewport — zero overlap on the 3D card) */}
@@ -1124,9 +1130,9 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
           <img
             src="/bjp_logo.svg"
             alt=""
-            className={`relative object-contain opacity-[0.32] drop-shadow-[0_14px_30px_rgba(232,119,34,0.24)] ${
+            className={`relative object-contain opacity-[0.22] drop-shadow-[0_12px_26px_rgba(232,119,34,0.18)] ${
               compact
-                ? 'w-60 h-60 sm:w-72 sm:h-72'
+                ? 'w-56 h-56 sm:w-68 sm:h-68'
                 : 'w-72 h-72 sm:w-[355px] sm:h-[355px] lg:w-[390px] lg:h-[390px]'
             }`}
           />
@@ -1137,8 +1143,8 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
           data-testid="membership-card-3d-canvas-host"
           className={`relative z-10 w-full select-none ${
             compact
-              ? 'h-[268px] sm:h-[305px]'
-              : 'h-[300px] sm:h-[370px] lg:h-[405px]'
+              ? 'h-[296px] sm:h-[325px]'
+              : 'h-[320px] sm:h-[385px] lg:h-[420px]'
           }`}
         />
       </div>

@@ -1312,16 +1312,28 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
             <button
               type="button"
               role="tab"
+              data-testid="membership-tab-scan-card"
               aria-selected={activeTab === 'lookup'}
               onClick={() => setActiveTab('lookup')}
-              className={`flex items-center justify-center gap-2.5 px-5 py-4 min-h-[56px] text-sm sm:text-base font-bold transition-all cursor-pointer border-b-2 ${
+              className={`bjp-scan-tab-highlight flex items-center justify-center gap-2.5 px-5 py-4 min-h-[56px] text-sm sm:text-base font-extrabold transition-all cursor-pointer border-b-2 ${
                 activeTab === 'lookup'
-                  ? 'bg-white text-[#174F3B] border-[#174F3B]'
-                  : 'text-[#4D5752] border-transparent hover:text-[#171D1A] hover:bg-white/60'
+                  ? 'bg-gradient-to-r from-[#FFF7EC] via-white to-[#ECF6F1] text-[#126B45] border-[#E87722] shadow-[inset_0_-2px_0_#126B45]'
+                  : 'bg-gradient-to-r from-[#FFF5E8]/85 via-[#FFFDF8] to-[#ECF6F1]/85 text-[#9A3412] border-[#FF9933]/40 hover:from-[#FFEBD6] hover:to-[#E2F2E9]'
               }`}
             >
-              <IdCard className="w-4 h-4 shrink-0 text-[#174F3B]" />
-              <span>{tabLabels.lookup}</span>
+              {/* Animated sweeping sheen across the Scan & Find Card tab */}
+              <span
+                aria-hidden="true"
+                className="bjp-scan-tab-sheen pointer-events-none absolute inset-y-0 -left-1/3 w-1/2"
+              />
+              <span className="relative z-10 inline-flex items-center justify-center w-7 h-7 rounded-lg bg-gradient-to-br from-[#FF9933] to-[#E87722] text-white shadow-[0_4px_12px_rgba(232,119,34,0.35)] shrink-0">
+                <ScanLine className="w-4 h-4" aria-hidden="true" />
+              </span>
+              <span className="relative z-10">{tabLabels.lookup}</span>
+              <span className="relative z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#126B45] text-white text-[10px] font-extrabold uppercase tracking-wider shrink-0">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#FFCB7D] animate-pulse" />
+                {tr('QR Scan', 'QR स्कॅन', 'QR स्कैन')}
+              </span>
             </button>
           </div>
 
@@ -3446,10 +3458,70 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
           )}
 
           {/* =========================================================
-              PART C: TAB 2 — MY BJP VASAI-VIRAR CARD (LOOKUP, SCAN, UNLOCK & EXPORTS)
+              PART C: TAB 2 — SCAN & VERIFY MEMBERSHIP CARD (HIGHLIGHTED SPOTLIGHT)
              ========================================================= */}
           {activeTab === 'lookup' && (
             <div className="p-4 sm:p-6 lg:p-8 space-y-6">
+              {/* Highlighted Animated Spotlight Header for Scan & Find Card */}
+              <div
+                data-testid="scan-card-spotlight-banner"
+                className="bjp-scan-section-spotlight relative overflow-hidden rounded-2xl border border-[#F2C38B] bg-gradient-to-r from-[#FFF7EC] via-[#FFFDF9] to-[#EDF7F2] p-4 sm:p-5"
+              >
+                {/* Animated subtle saffron-emerald sheen sweep */}
+                <span
+                  aria-hidden="true"
+                  className="bjp-scan-tab-sheen pointer-events-none absolute inset-y-0 -left-1/3 w-1/2 opacity-60"
+                />
+                <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+                    {/* Animated Scanner Emblem */}
+                    <div className="relative w-12 h-12 rounded-2xl bg-gradient-to-br from-[#FF9933] via-[#E87722] to-[#C2410C] text-white flex items-center justify-center shadow-[0_10px_24px_-6px_rgba(232,119,34,0.55)] shrink-0 overflow-hidden">
+                      <ScanLine className="w-6 h-6 relative z-10" aria-hidden="true" />
+                      <span
+                        aria-hidden="true"
+                        className="bjp-scan-beam-line absolute inset-x-1.5 h-[2px] rounded-full bg-[#FFF7D6] shadow-[0_0_8px_#FFFFFF]"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-base sm:text-lg font-extrabold text-[#15191D] tracking-tight">
+                          {tr(
+                            'Scan & Verify Your Membership Card',
+                            'तुमचे सदस्यत्व कार्ड स्कॅन आणि पडताळणी करा',
+                            'अपना सदस्यता कार्ड स्कैन और सत्यापित करें'
+                          )}
+                        </h3>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#126B45]/10 border border-[#126B45]/25 text-[#126B45] text-[10px] font-extrabold uppercase tracking-wider">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#126B45] animate-pulse" />
+                          {tr('Instant QR Check', 'त्वरित QR तपासणी', 'तुरंत QR जांच')}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-xs sm:text-sm text-[#4A544E]">
+                        {tr(
+                          'Scan the QR code printed on any card using your camera, upload a card photo, or search by Membership / Mobile Number.',
+                          'कोणत्याही कार्डवरील QR कोड कॅमेऱ्याने स्कॅन करा, कार्डचा फोटो अपलोड करा किंवा सदस्य / मोबाईल क्रमांकाने शोधा.',
+                          'किसी भी कार्ड पर छपे QR कोड को कैमरे से स्कैन करें, कार्ड फोटो अपलोड करें या सदस्यता / मोबाइल नंबर से खोजें।'
+                        )}
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    data-testid="spotlight-scan-qr-btn"
+                    onClick={() => setShowScanner((s) => !s)}
+                    className="bjp-btn-primary !py-2.5 !px-4 !text-xs sm:!text-sm shrink-0 shadow-[0_10px_24px_-10px_rgba(232,119,34,0.7)]"
+                  >
+                    <ScanLine className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>
+                      {showScanner
+                        ? tr('Hide QR Scanner', 'QR स्कॅनर लपवा', 'QR स्कैनर छिपाएं')
+                        : tr('Scan Card QR', 'कार्ड QR स्कॅन करा', 'कार्ड QR स्कैन करें')}
+                    </span>
+                  </button>
+                </div>
+              </div>
+
               {/* 3 Retrieval Methods Bar */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
                 <div className="lg:col-span-7 space-y-4">
@@ -3458,16 +3530,16 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                       e.preventDefault();
                       void executeLookup(lookupInput);
                     }}
-                    className="rounded-2xl border border-slate-200 bg-[#FAF9F5] p-4 sm:p-5 space-y-3"
+                    className="rounded-2xl border border-[#E8CFA8] bg-gradient-to-b from-[#FFFDF9] to-[#FAF6EE] p-4 sm:p-5 space-y-3 shadow-[0_10px_28px_-18px_rgba(232,119,34,0.22)]"
                   >
                     <label
                       htmlFor="bjp-lookup-input"
                       className="block text-xs sm:text-sm font-extrabold text-slate-900"
                     >
                       {tr(
-                        'Search by Membership Number or 10-Digit Mobile Number',
-                        'सदस्य क्रमांक किंवा १०-अंकी मोबाईल क्रमांकाने शोधा',
-                        'सदस्यता क्रमांक या 10-अंकीय मोबाइल नंबर से खोजें'
+                        'Scan QR or Search by Membership Number / 10-Digit Mobile',
+                        'QR स्कॅन करा किंवा सदस्य क्रमांक / १०-अंकी मोबाईल क्रमांकाने शोधा',
+                        'QR स्कैन करें या सदस्यता क्रमांक / 10-अंकीय मोबाइल से खोजें'
                       )}
                     </label>
 
@@ -3516,7 +3588,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                         ) : (
                           <Search className="w-4 h-4" />
                         )}
-                        <span>{tr('Find Card', 'ओळखपत्र शोधा', 'कार्ड खोजें')}</span>
+                        <span>{tr('Verify & Find', 'तपासा आणि शोधा', 'सत्यापित करें')}</span>
                       </button>
                     </div>
                     {detectSavedCardLookupInput(lookupInput).kind === 'mobile' && (

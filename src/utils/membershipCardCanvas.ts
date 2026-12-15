@@ -544,11 +544,14 @@ export async function renderMembershipCardSideToCanvas(
         const qrUrl = await QRCode.toDataURL(model.qrUrl, {
           errorCorrectionLevel: 'M',
           margin: 1,
-          width: 480,
+          width: 960,
           color: { dark: '#111827', light: '#FFFFFF' }
         });
         const qrImg = await loadImageCached(qrUrl);
+        const prevSmoothing = ctx.imageSmoothingEnabled;
+        ctx.imageSmoothingEnabled = false;
         ctx.drawImage(qrImg, qrBoxX + 22, qrBoxY + 18, 224, 224);
+        ctx.imageSmoothingEnabled = prevSmoothing;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = '#075A39';

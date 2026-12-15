@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardList,
+  CreditCard,
   FileSpreadsheet,
   FileWarning,
   GitBranch,
@@ -28,6 +29,7 @@ import { OpsAuthGate } from '../components/ops/OpsAuthGate';
 import { OpsOverviewPanel } from '../components/ops/OpsOverviewPanel';
 import { OpsMembersPanel } from '../components/ops/OpsMembersPanel';
 import { OpsMasterMembersPanel } from '../components/ops/OpsMasterMembersPanel';
+import { OpsMemberCardsPanel } from '../components/ops/OpsMemberCardsPanel';
 import { OpsWardDirectoryPanel } from '../components/ops/OpsWardDirectoryPanel';
 import { OpsAnalyticsV7Panel } from '../components/ops/OpsAnalyticsV7Panel';
 import { OpsEventsPanel } from '../components/ops/OpsEventsPanel';
@@ -45,6 +47,7 @@ import {
 type OpsSectionId =
   | 'overview'
   | 'records'
+  | 'member_cards'
   | 'wards'
   | 'analytics'
   | 'events'
@@ -81,6 +84,13 @@ const OPS_NAV_ITEMS: NavItemConfig[] = [
     mr: 'सदस्य नोंदवही',
     requiredAnyPermissions: ['members:list', 'members:lookup'],
     icon: Users
+  },
+  {
+    id: 'member_cards',
+    en: 'Member Cards',
+    mr: 'सदस्य कार्ड PDF',
+    requiredAnyPermissions: ['members:list', 'members:card_qr_ops', 'members:export'],
+    icon: CreditCard
   },
   {
     id: 'wards',
@@ -197,6 +207,9 @@ function parseOpsSubPath(subPath?: string): {
   if (parts[0] === 'records' || parts[0] === 'members') {
     return { section: 'records', wardId: null, checkInEventId: null };
   }
+  if (parts[0] === 'member-cards' || parts[0] === 'member_cards') {
+    return { section: 'member_cards', wardId: null, checkInEventId: null };
+  }
   if (parts[0] === 'analytics' || parts[0] === 'statistics') {
     return { section: 'analytics', wardId: null, checkInEventId: null };
   }
@@ -287,6 +300,7 @@ export const OperationsCentreView: React.FC<OperationsCentreViewProps> = ({
     const pathMap: Partial<Record<OpsSectionId, string>> = {
       overview: '',
       records: 'records',
+      member_cards: 'member-cards',
       wards: 'wards',
       analytics: 'analytics',
       events: 'events',
@@ -347,6 +361,8 @@ export const OperationsCentreView: React.FC<OperationsCentreViewProps> = ({
         ) : (
           <OpsMembersPanel token={sessionToken} staff={staff} lang={lang} mode="records" />
         );
+      case 'member_cards':
+        return <OpsMemberCardsPanel token={sessionToken} staff={staff} lang={lang} />;
       case 'cards':
         return <OpsMembersPanel token={sessionToken} staff={staff} lang={lang} mode="cards" />;
       case 'wards':

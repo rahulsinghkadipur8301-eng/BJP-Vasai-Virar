@@ -92,6 +92,7 @@ import { createOpsMembersV7Router } from './opsMembersV7Router.ts';
 import { createOpsWardsV7Router } from './opsWardsV7Router.ts';
 import { createOpsAnalyticsV7Router } from './opsAnalyticsV7Router.ts';
 import { createOpsEventsV7Router } from './opsEventsV7Router.ts';
+import { createOpsMemberCardsRouter } from './opsMemberCardsRouter.ts';
 
 interface StaffAuthContext {
   staffId: number;
@@ -3379,6 +3380,7 @@ export function createOpsApiRouter() {
   router.use('/v7', createOpsWardsV7Router(v7Deps));
   router.use('/v7', createOpsAnalyticsV7Router(v7Deps));
   router.use('/v7', createOpsEventsV7Router(v7Deps));
+  router.use('/v7', createOpsMemberCardsRouter(v7Deps));
 
   return router;
 }

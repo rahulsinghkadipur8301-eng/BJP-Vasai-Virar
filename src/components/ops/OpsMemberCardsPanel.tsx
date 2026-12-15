@@ -460,7 +460,7 @@ export const OpsMemberCardsPanel: React.FC<OpsMemberCardsPanelProps> = ({
                 ? tr('Generating PVC PDF…', 'PVC PDF तयार होत आहे…')
                 : totalCards > 0
                   ? tr(
-                      `Download All ${totalCards} Cards PDF (${expectedAllPages} pages)`,
+                      `Download All ${totalCards} ${totalCards === 1 ? 'Card' : 'Cards'} PDF (${expectedAllPages} ${expectedAllPages === 1 ? 'page' : 'pages'})`,
                       `सर्व ${totalCards} कार्ड PDF डाउनलोड करा (${expectedAllPages} पृष्ठे)`
                     )
                   : tr('Download All Cards PDF', 'सर्व कार्ड PDF डाउनलोड करा')}

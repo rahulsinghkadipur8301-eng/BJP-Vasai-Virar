@@ -24,33 +24,42 @@ const ASSET_URLS = {
 
 const imageCache = new Map<string, Promise<HTMLImageElement>>();
 
+function isReusableStaticCardAsset(src: string): boolean {
+  if (!src || src.startsWith('data:') || src.startsWith('blob:')) return false;
+  if (src.includes('/api/memberships/photos/') || src.includes('/api/memberships/photo/')) return false;
+  return true;
+}
+
 function loadImageCached(src: string): Promise<HTMLImageElement> {
   if (!src) {
     return Promise.reject(new Error('Empty image source'));
   }
-  const existing = imageCache.get(src);
-  if (existing) return existing;
+  const cacheable = isReusableStaticCardAsset(src);
+  if (cacheable) {
+    const existing = imageCache.get(src);
+    if (existing) return existing;
+  }
 
   const promise = new Promise<HTMLImageElement>((resolve, reject) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
     const timer = window.setTimeout(() => {
-      imageCache.delete(src);
+      if (cacheable) imageCache.delete(src);
       reject(new Error(`Timed out loading image asset: ${src.slice(0, 64)}`));
-    }, 5000);
+    }, 8000);
     img.onload = () => {
       window.clearTimeout(timer);
       resolve(img);
     };
     img.onerror = () => {
       window.clearTimeout(timer);
-      imageCache.delete(src);
+      if (cacheable) imageCache.delete(src);
       reject(new Error(`Failed to load image asset: ${src.slice(0, 64)}`));
     };
     img.src = src;
   });
 
-  if (!src.startsWith('data:')) {
+  if (cacheable) {
     imageCache.set(src, promise);
   }
   return promise;

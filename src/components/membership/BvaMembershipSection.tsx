@@ -1,8 +1,10 @@
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import QRCode from 'qrcode';
 import {
   AlertCircle,
   Camera,
+  CameraOff,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -117,7 +119,7 @@ import {
 } from '../../utils/pwaRules';
 import { MembershipCardPreview } from './MembershipCardPreview';
 import { PinnedMembershipCardBox } from './PinnedMembershipCardBox';
-import { BvaQrScannerPanel } from './BvaQrScannerPanel';
+import { BvaQrScannerPanel, BvaQrScannerHandle, QrCameraState } from './BvaQrScannerPanel';
 
 const MembershipCard3D = lazy(() =>
   import('./MembershipCard3D').then((m) => ({ default: m.MembershipCard3D }))
@@ -180,6 +182,9 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
   const sectionRootRef = useRef<HTMLElement | null>(null);
   const pinnedBoxRef = useRef<HTMLDivElement | null>(null);
   const lookupInputRef = useRef<HTMLInputElement | null>(null);
+  const scannerPanelRef = useRef<BvaQrScannerHandle | null>(null);
+  const scannerBoxRef = useRef<HTMLDivElement | null>(null);
+  const lookupResultRef = useRef<HTMLDivElement | null>(null);
   const photoFileInputRef = useRef<HTMLInputElement | null>(null);
   const idempotencyKeyRef = useRef<string>(createClientIdempotencyKey());
   const lookupAbortRef = useRef<AbortController | null>(null);
@@ -418,6 +423,21 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
   const [lookupViewMode, setLookupViewMode] = useState<'3d' | '2d'>('3d');
   const [lookupDisplayLang, setLookupDisplayLang] = useState<CardLanguage>(currentLang);
   const [showScanner, setShowScanner] = useState<boolean>(false);
+  const [scannerCameraState, setScannerCameraState] = useState<QrCameraState>('idle');
+
+  const handleTriggerCameraScan = useCallback(() => {
+    if (scannerCameraState === 'active' || scannerCameraState === 'requesting') {
+      scannerPanelRef.current?.stopCamera();
+      return;
+    }
+    if (!showScanner) {
+      flushSync(() => {
+        setShowScanner(true);
+      });
+    }
+    scannerBoxRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    void scannerPanelRef.current?.openCamera();
+  }, [scannerCameraState, showScanner]);
 
   // Unlock Back Form State
   const [unlockMobileInput, setUnlockMobileInput] = useState<string>('');
@@ -3509,13 +3529,25 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                   <button
                     type="button"
                     data-testid="spotlight-scan-qr-btn"
-                    onClick={() => setShowScanner((s) => !s)}
-                    className="bjp-btn-primary !py-2.5 !px-4 !text-xs sm:!text-sm shrink-0 shadow-[0_10px_24px_-10px_rgba(232,119,34,0.7)]"
+                    onClick={handleTriggerCameraScan}
+                    className={`!py-2.5 !px-4 !text-xs sm:!text-sm shrink-0 inline-flex items-center justify-center gap-2 rounded-xl font-extrabold transition-all cursor-pointer ${
+                      scannerCameraState === 'active'
+                        ? 'bg-[#111827] hover:bg-slate-800 text-white shadow-md'
+                        : 'bjp-btn-primary shadow-[0_10px_24px_-10px_rgba(232,119,34,0.7)]'
+                    }`}
                   >
-                    <ScanLine className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    {scannerCameraState === 'requesting' ? (
+                      <Loader2 className="w-4 h-4 shrink-0 animate-spin" aria-hidden="true" />
+                    ) : scannerCameraState === 'active' ? (
+                      <CameraOff className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <Camera className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    )}
                     <span>
-                      {showScanner
-                        ? tr('Hide QR Scanner', 'QR स्कॅनर लपवा', 'QR स्कैनर छिपाएं')
+                      {scannerCameraState === 'requesting'
+                        ? tr('Opening Camera…', 'कॅमेरा सुरू होत आहे…', 'कैमरा खुल रहा है…')
+                        : scannerCameraState === 'active'
+                        ? tr('Stop Camera', 'कॅमेरा बंद करा', 'कैमरा बंद करें')
                         : tr('Scan Card QR', 'कार्ड QR स्कॅन करा', 'कार्ड QR स्कैन करें')}
                     </span>
                   </button>
@@ -3611,13 +3643,17 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                       </span>
                       <button
                         type="button"
-                        onClick={() => setShowScanner((s) => !s)}
+                        onClick={handleTriggerCameraScan}
                         className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#B44300] hover:text-[#FF6B00] cursor-pointer"
                       >
-                        <ScanLine className="w-4 h-4" />
+                        {scannerCameraState === 'active' ? (
+                          <CameraOff className="w-4 h-4" />
+                        ) : (
+                          <ScanLine className="w-4 h-4" />
+                        )}
                         <span>
-                          {showScanner
-                            ? tr('Hide QR Scanner', 'QR स्कॅनर लपवा', 'QR स्कैनर छिपाएं')
+                          {scannerCameraState === 'active'
+                            ? tr('Stop Camera', 'कॅमेरा बंद करा', 'कैमरा बंद करें')
                             : tr('Scan Card QR Code', 'कार्ड QR स्कॅन करा', 'कार्ड QR स्कैन करें')}
                         </span>
                       </button>
@@ -3674,16 +3710,32 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                 </div>
 
                 {/* Built-in Camera & Photo QR Scanner Panel */}
-                <div className="lg:col-span-5">
+                <div
+                  ref={scannerBoxRef}
+                  className={`lg:col-span-5 scroll-mt-24 ${
+                    scannerCameraState === 'active' || scannerCameraState === 'requesting'
+                      ? 'order-first lg:order-none'
+                      : ''
+                  }`}
+                >
                   {showScanner || !lookupRecord ? (
                     <BvaQrScannerPanel
+                      ref={scannerPanelRef}
                       currentLang={currentLang}
                       isOnline={isOnline}
                       prefersReducedMotion={prefersReducedMotion}
                       lookupStatus={lookupStatus}
+                      onCameraStateChange={setScannerCameraState}
                       onCodeDetected={(code) => {
                         setLookupInput(code);
-                        void executeLookup(code);
+                        void executeLookup(code).then(() => {
+                          window.setTimeout(() => {
+                            lookupResultRef.current?.scrollIntoView({
+                              behavior: 'smooth',
+                              block: 'start'
+                            });
+                          }, 120);
+                        });
                       }}
                       onFocusManualEntry={() => lookupInputRef.current?.focus()}
                     />
@@ -3697,10 +3749,10 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                       </div>
                       <button
                         type="button"
-                        onClick={() => setShowScanner(true)}
+                        onClick={handleTriggerCameraScan}
                         className="px-3.5 py-2 rounded-xl bg-white border border-slate-300 hover:border-[#FF6B00] text-xs font-extrabold text-slate-800 cursor-pointer"
                       >
-                        {tr('Open QR Scanner', 'स्कॅनर उघडा', 'स्कैनर खोलें')}
+                        {tr('Open Camera Scanner', 'कॅमेरा स्कॅनर उघडा', 'कैमरा स्कैनर खोलें')}
                       </button>
                     </div>
                   )}
@@ -3709,7 +3761,11 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
 
               {/* RETRIEVED CARD DISPLAY + UNLOCK + 600 DPI EXPORTS */}
               {lookupRecord && lookupCardModel && (
-                <div className="pt-4 border-t border-slate-200 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <div
+                  ref={lookupResultRef}
+                  data-testid="lookup-verified-card-result"
+                  className="pt-4 border-t border-slate-200 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start scroll-mt-24"
+                >
                   <div className="lg:col-span-7 space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-[#DFC9A4] bg-[#FAF6EE] p-1">

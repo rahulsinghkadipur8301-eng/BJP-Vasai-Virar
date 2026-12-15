@@ -82,6 +82,18 @@ test('extractMembershipCodeFromQrPayload strictly rejects non-BVA QRs and malfor
   assert.equal(badCode.ok, false);
   if (!badCode.ok) assert.equal(badCode.reason, 'invalid-code');
 
+  const badBjpvvCode = extractMembershipCodeFromQrPayload('BJPVV-INVALID99');
+  assert.equal(badBjpvvCode.ok, false);
+  if (!badBjpvvCode.ok) assert.equal(badBjpvvCode.reason, 'invalid-code');
+
+  const bjpvvUrl = buildPublicMembershipQrUrl('https://bjpvasaivirar.vercel.app', 'BJPVV-7K9M2');
+  const bjpvvRes = extractMembershipCodeFromQrPayload(bjpvvUrl);
+  assert.equal(bjpvvRes.ok, true);
+  if (bjpvvRes.ok) {
+    assert.equal(bjpvvRes.membershipCode, 'BJPVV-7K9M2');
+    assert.equal(bjpvvRes.sourceType, 'url');
+  }
+
   const empty = extractMembershipCodeFromQrPayload('   ');
   assert.equal(empty.ok, false);
   if (!empty.ok) assert.equal(empty.reason, 'empty');

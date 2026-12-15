@@ -1,4 +1,11 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState
+} from 'react';
 import {
   AlertCircle,
   Camera,
@@ -20,16 +27,23 @@ import {
   scanQrFromImageFile
 } from '../../utils/membershipQrScanner';
 
+export type QrCameraState = 'idle' | 'requesting' | 'active' | 'denied' | 'unavailable';
+
+export interface BvaQrScannerHandle {
+  openCamera: () => Promise<void>;
+  stopCamera: () => void;
+  openPhotoUpload: () => void;
+}
+
 interface BvaQrScannerPanelProps {
   currentLang: Lang;
   isOnline?: boolean;
   prefersReducedMotion?: boolean;
   onCodeDetected: (membershipCode: string) => void;
   onFocusManualEntry?: () => void;
+  onCameraStateChange?: (state: QrCameraState) => void;
   lookupStatus?: 'idle' | 'finding' | 'found' | 'not-found' | 'error';
 }
-
-type CameraState = 'idle' | 'requesting' | 'active' | 'denied' | 'unavailable';
 
 interface ScanFeedback {
   type: 'idle' | 'ready' | 'scanning' | 'detected' | 'error';
@@ -48,17 +62,22 @@ declare global {
   }
 }
 
-export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
-  currentLang,
-  isOnline: isOnlineProp,
-  prefersReducedMotion = false,
-  onCodeDetected,
-  lookupStatus = 'idle'
-}) => {
+export const BvaQrScannerPanel = forwardRef<BvaQrScannerHandle, BvaQrScannerPanelProps>(
+  (
+    {
+      currentLang,
+      isOnline: isOnlineProp,
+      prefersReducedMotion = false,
+      onCodeDetected,
+      onCameraStateChange,
+      lookupStatus = 'idle'
+    },
+    ref
+  ) => {
   const hookOnline = useOnlineStatus();
   const isOnline = isOnlineProp ?? hookOnline;
   const offlineCopy = getOfflineSectionCopy(currentLang);
-  const [cameraState, setCameraState] = useState<CameraState>('idle');
+  const [cameraState, setCameraState] = useState<QrCameraState>('idle');
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
   const [torchSupported, setTorchSupported] = useState<boolean>(false);
   const [torchOn, setTorchOn] = useState<boolean>(false);
@@ -133,8 +152,19 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
     };
   }, [uploadedPreviewUrl]);
 
+  useEffect(() => {
+    onCameraStateChange?.(cameraState);
+  }, [cameraState, onCameraStateChange]);
+
   const handleValidCodeFound = useCallback(
     (code: string) => {
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        try {
+          navigator.vibrate(80);
+        } catch {
+          // Ignore unsupported vibrate
+        }
+      }
       stopCameraStream();
       setFeedback({
         type: 'detected',
@@ -259,10 +289,17 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
             audio: false
           });
         } catch {
-          stream = await navigator.mediaDevices.getUserMedia({
-            video: true,
-            audio: false
-          });
+          try {
+            stream = await navigator.mediaDevices.getUserMedia({
+              video: { facingMode: requestedFacing },
+              audio: false
+            });
+          } catch {
+            stream = await navigator.mediaDevices.getUserMedia({
+              video: true,
+              audio: false
+            });
+          }
         }
 
         streamRef.current = stream;
@@ -283,20 +320,6 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
             'सदस्यत्व QR स्कॅन होत आहे… ओळखपत्राच्या समोरील बाजूचा पांढरा QR चौकोन फ्रेममध्ये धरा.',
             'सदस्यता QR स्कैन हो रहा है… कार्ड के सामने वाले हिस्से का सफ़ेद QR बॉक्स फ्रेम में रखें।'
           )
-        });
-
-        window.requestAnimationFrame(async () => {
-          const videoEl = videoRef.current;
-          if (!videoEl || !streamRef.current) return;
-          videoEl.srcObject = streamRef.current;
-          try {
-            await videoEl.play();
-          } catch {
-            // Handled via muted + playsInline
-          }
-          scanTimerRef.current = window.setInterval(() => {
-            void runCameraScanTick();
-          }, 180);
         });
       } catch (err) {
         const errName = err instanceof DOMException ? err.name : '';
@@ -325,7 +348,59 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
         }
       }
     },
-    [facingMode, runCameraScanTick, stopCameraStream, tr]
+    [facingMode, stopCameraStream, tr]
+  );
+
+  // Reliably attach MediaStream to the mounted <video> element and start scanning once active.
+  // Avoids React 19 concurrent race conditions where requestAnimationFrame can run before <video> commits.
+  useEffect(() => {
+    if (cameraState !== 'active') return;
+    const videoEl = videoRef.current;
+    const stream = streamRef.current;
+    if (!videoEl || !stream) return;
+
+    let cancelled = false;
+    if (videoEl.srcObject !== stream) {
+      videoEl.srcObject = stream;
+    }
+    void videoEl.play().catch(() => {
+      // Autoplay handled via muted + playsInline attributes
+    });
+
+    if (scanTimerRef.current !== null) {
+      window.clearInterval(scanTimerRef.current);
+    }
+    scanTimerRef.current = window.setInterval(() => {
+      if (!cancelled) {
+        void runCameraScanTick();
+      }
+    }, 160);
+
+    return () => {
+      cancelled = true;
+      if (scanTimerRef.current !== null) {
+        window.clearInterval(scanTimerRef.current);
+        scanTimerRef.current = null;
+      }
+    };
+  }, [cameraState, runCameraScanTick]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      openCamera: async () => {
+        if (!isOnline) return;
+        await startCamera(facingMode);
+      },
+      stopCamera: () => {
+        stopCameraStream();
+      },
+      openPhotoUpload: () => {
+        stopCameraStream();
+        imageInputRef.current?.click();
+      }
+    }),
+    [facingMode, isOnline, startCamera, stopCameraStream]
   );
 
   const handleToggleTorch = async () => {
@@ -433,15 +508,22 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
           </div>
         </div>
       ) : cameraState === 'active' ? (
-        <div className="space-y-3">
+        <div className="space-y-3" data-testid="qr-camera-active-view">
           <div className="relative w-full max-w-[440px] mx-auto aspect-[4/3] rounded-2xl overflow-hidden bg-[#111827] border-2 border-[#FF6B00] shadow-lg">
             <video
               ref={videoRef}
+              data-testid="qr-camera-video"
               muted
               playsInline
               autoPlay
               className="w-full h-full object-cover"
             />
+
+            {/* Live indicator */}
+            <div className="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#111827]/80 text-white text-[10px] font-extrabold uppercase tracking-wider">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span>{tr('Camera Live', 'कॅमेरा सुरू', 'कैमरा चालू')}</span>
+            </div>
 
             {/* Vignette + Gold Corner Reticle */}
             <div
@@ -488,6 +570,18 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>{tr('Switch Camera', 'कॅमेरा बदला', 'कैमरा बदलें')}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                stopCameraStream();
+                imageInputRef.current?.click();
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[44px] rounded-xl bg-white border border-[#FF6B00]/35 hover:bg-orange-50 text-[#111827] text-xs font-bold cursor-pointer"
+            >
+              <ImageUp className="w-3.5 h-3.5 text-[#B44300]" />
+              <span>{tr('Upload Photo', 'फोटो अपलोड', 'फोटो अपलोड')}</span>
             </button>
 
             {torchSupported && (
@@ -609,4 +703,7 @@ export const BvaQrScannerPanel: React.FC<BvaQrScannerPanelProps> = ({
       )}
     </div>
   );
-};
+  }
+);
+
+BvaQrScannerPanel.displayName = 'BvaQrScannerPanel';

@@ -117,8 +117,12 @@ export function extractMembershipCodeFromQrPayload(raw: string): QrPayloadParseR
     }
   }
 
-  // Distinguish clearly between an attempted BVA code with typos vs a completely unrelated QR
-  if (/^BVA[\s\-_]/i.test(trimmed) || trimmed.toUpperCase().startsWith('BVA-')) {
+  // Distinguish clearly between an attempted BJPVV/BVA code with typos vs a completely unrelated QR
+  if (
+    /^(?:BJPVV|BVA)[\s\-_]/i.test(trimmed) ||
+    trimmed.toUpperCase().startsWith('BJPVV-') ||
+    trimmed.toUpperCase().startsWith('BVA-')
+  ) {
     return { ok: false, reason: 'invalid-code', rawPayload: trimmed };
   }
 
@@ -213,9 +217,10 @@ export function scanQrFromDrawableSource(
     return { ok: false, reason: 'decode-error' };
   }
 
-  // In live camera mode run only fast full + center passes per frame to keep 60fps UI smoothness
+  // In live camera mode run fast full-frame + centered reticle + card-QR ROI passes
+  // so close-up QRs, centered QRs, and full-card handheld frames all decode quickly.
   const passes = options?.fastCameraMode
-    ? [MULTI_PASS_CROPS[3], MULTI_PASS_CROPS[2]]
+    ? [MULTI_PASS_CROPS[4], MULTI_PASS_CROPS[3], MULTI_PASS_CROPS[2]]
     : MULTI_PASS_CROPS;
 
   let lastInvalidPayload: { reason: 'not-bva-card' | 'invalid-code'; rawPayload: string } | null = null;

@@ -242,6 +242,14 @@ export const Footer: React.FC<FooterProps> = ({
               >
                 {currentLang === 'mr' ? 'अधिकृत संदर्भ सूची' : currentLang === 'hi' ? 'स्रोत रजिस्ट्री' : 'Source Registry'}
               </button>
+              <button
+                type="button"
+                data-testid="footer-ops-console-link"
+                onClick={() => onNavigate('ops')}
+                className="hover:text-[#F28B32] underline underline-offset-2 cursor-pointer"
+              >
+                {currentLang === 'mr' ? 'संचालन केंद्र' : currentLang === 'hi' ? 'संचालन केंद्र' : 'Operations Console'}
+              </button>
             </div>
           </div>
 

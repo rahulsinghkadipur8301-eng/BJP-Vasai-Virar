@@ -4,16 +4,24 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { sql } from 'drizzle-orm';
 import type { ViteDevServer } from 'vite';
-import { closePostgresPool, db, ensureDatabaseReady, getDatabaseRuntimeSummary, isPostgresConfigured } from './src/db/index.ts';
+import {
+  closePostgresPool,
+  db,
+  ensureDatabaseReady,
+  getDatabaseRuntimeSummary,
+  isExternalPostgresConfigured,
+  isPostgresConfigured
+} from './src/db/index.ts';
 import { ensurePostgresSchemaReady, getSchemaCompatStatus } from './src/db/ensureSchema.ts';
-import { MembershipStore } from './src/server/membershipStore.ts';
 import { createMembershipApiRouter, resolvePublicOrigin } from './src/server/membershipApiRouter.ts';
+import type { MembershipRepository } from './src/server/membershipSecurity.ts';
 import { createOpsApiRouter } from './src/server/opsRouter.ts';
 import { createEventPortalRouter } from './src/server/eventPortalRouter.ts';
 import {
   createProxySecretMiddleware,
   createStrictCorsMiddleware
 } from './src/server/cloudRunSecurity.ts';
+import { safeErrorMessage } from './src/server/logRedactor.ts';
 
 export { createMembershipApiRouter } from './src/server/membershipApiRouter.ts';
 
@@ -73,9 +81,13 @@ async function startServer() {
         dbConnected = false;
       }
     }
-    const dbOk = summary.configured && dbConnected;
+    const dbOk = IS_PROD
+      ? isExternalPostgresConfigured() && dbConnected
+      : summary.configured && dbConnected;
     const requireDbForHealth =
-      IS_API_ONLY || (process.env.REQUIRE_DB_FOR_HEALTH || '').trim().toLowerCase() === 'true';
+      IS_PROD ||
+      IS_API_ONLY ||
+      (process.env.REQUIRE_DB_FOR_HEALTH || '').trim().toLowerCase() === 'true';
     const isLivenessHealthy = requireDbForHealth ? dbOk : true;
     return res.status(isLivenessHealthy ? 200 : 503).json({
       ok: isLivenessHealthy,
@@ -85,8 +97,13 @@ async function startServer() {
       database: {
         connected: dbConnected,
         configured: summary.configured,
-        schemaReady,
-        provider: summary.configured ? summary.provider : !IS_PROD && !IS_API_ONLY ? 'sqlite_fallback' : summary.provider,
+        external: summary.external,
+        schemaReady: dbConnected ? schemaReady : false,
+        provider: summary.configured
+          ? summary.provider
+          : !IS_PROD && !IS_API_ONLY
+            ? 'sqlite_fallback'
+            : 'unconfigured_production_db',
         transport: summary.transport
       },
       publicOriginConfigured: Boolean(resolvePublicOrigin(req))
@@ -111,14 +128,29 @@ async function startServer() {
     void handleSystemHealth(req, res);
   });
 
-  const membershipApi = createMembershipApiRouter({
-    fallbackStoreFactory: () => {
-      const dbPath =
-        process.env.MEMBERSHIP_DB_PATH ||
-        path.resolve(process.cwd(), 'data', 'bjp_vvp_memberships.sqlite');
-      return new MembershipStore({ dbPath });
+  // Load local SQLite fallback strictly in non-production, non-API-only local dev when Postgres is absent.
+  // Production Cloud Run images omit better-sqlite3 completely and never fall back to local files.
+  let devSqliteStoreFactory: (() => MembershipRepository) | undefined;
+  if (!IS_PROD && !IS_API_ONLY && !isPostgresConfigured()) {
+    try {
+      const devSqliteModulePath = './src/server/' + 'membershipStore.ts';
+      const mod = (await import(/* @vite-ignore */ devSqliteModulePath)) as {
+        MembershipStore: new (opts: { dbPath: string }) => MembershipRepository;
+      };
+      devSqliteStoreFactory = () => {
+        const dbPath =
+          process.env.MEMBERSHIP_DB_PATH ||
+          path.resolve(process.cwd(), 'data', 'bjp_vvp_memberships.sqlite');
+        return new mod.MembershipStore({ dbPath });
+      };
+    } catch (err) {
+      console.warn('Local dev SQLite store unavailable:', safeErrorMessage(err));
     }
-  });
+  }
+
+  const membershipApi = createMembershipApiRouter(
+    devSqliteStoreFactory ? { fallbackStoreFactory: devSqliteStoreFactory } : {}
+  );
   app.use('/api/memberships', membershipApi.router);
   app.use('/api/ops', createOpsApiRouter());
   app.use('/api/event-portal', createEventPortalRouter());
@@ -336,7 +368,7 @@ async function startServer() {
   });
 
   server.on('error', (err) => {
-    console.error('Server listen error:', err instanceof Error ? err.message : String(err));
+    console.error('Server listen error:', safeErrorMessage(err));
     process.exit(1);
   });
 
@@ -356,11 +388,11 @@ async function startServer() {
 
 const isMainModule =
   typeof process.argv[1] === 'string' &&
-  path.resolve(process.argv[1]).endsWith(`${path.sep}server.ts`);
+  /[/\\]server\.(ts|mjs|js)$/.test(path.resolve(process.argv[1]));
 
 if (isMainModule) {
   startServer().catch((err) => {
-    console.error('Failed to start server:', err instanceof Error ? err.message : 'unknown error');
+    console.error('Failed to start server:', safeErrorMessage(err));
     process.exit(1);
   });
 }

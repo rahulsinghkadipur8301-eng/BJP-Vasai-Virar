@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { promisify } from 'node:util';
+import { isProductionMode, resolveDatabaseUrlFromEnv } from '../db/env.ts';
 import {
   CROCKFORD_ALPHABET,
   type MembershipDraftInput,
@@ -10,14 +11,21 @@ import {
 
 const EPHEMERAL_SECRET = crypto.randomBytes(32).toString('hex');
 
-function getTokenSecret(): string {
-  const configured = (process.env.MEMBERSHIP_TOKEN_SECRET || '').trim();
+export function resolveMembershipTokenSecret(env: NodeJS.ProcessEnv = process.env): string {
+  const configured = (env.MEMBERSHIP_TOKEN_SECRET || '').trim();
+  if (isProductionMode(env)) {
+    if (configured.length < 32) {
+      throw new Error(
+        'MISSING_PRODUCTION_MEMBERSHIP_TOKEN_SECRET: MEMBERSHIP_TOKEN_SECRET must be set to at least 32 random characters in production. Ephemeral or derived keys are disabled.'
+      );
+    }
+    return configured;
+  }
   if (configured.length >= 16) return configured;
   const derivedSeed = (
-    process.env.OPS_MASTER_SECRET ||
-    process.env.DATABASE_URL ||
-    process.env.POSTGRES_URL ||
-    process.env.SQL_PASSWORD ||
+    env.OPS_MASTER_SECRET ||
+    resolveDatabaseUrlFromEnv(env) ||
+    env.SQL_PASSWORD ||
     ''
   ).trim();
   if (derivedSeed.length >= 12) {
@@ -26,9 +34,13 @@ function getTokenSecret(): string {
   return EPHEMERAL_SECRET;
 }
 
+function getTokenSecret(): string {
+  return resolveMembershipTokenSecret(process.env);
+}
+
 /**
  * Generates a cryptographically random 5-character Crockford Base32 membership number:
- * BVA-XXXXX (32^5 = 33,554,432 combinations, CSPRNG, backed by global DB uniqueness + retries).
+ * BJPVV-XXXXX (32^5 = 33,554,432 combinations, CSPRNG, backed by global DB uniqueness + retries).
  * Never derived from Aadhaar, birth date, address, mobile number, or name.
  * Also functions as the member's permanent single referral code.
  */
@@ -195,8 +207,58 @@ export function verifyPersonalAccessToken(
 export const PHOTO_OBJECT_KEY_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+export type PhotoAccessScope = 'public' | 'personal' | 'staff';
+
+export function signPhotoAccessToken(
+  objectKey: string,
+  scope: PhotoAccessScope,
+  ttlSeconds = scope === 'staff' ? 3600 : 1800,
+  nowEpochSec = Math.floor(Date.now() / 1000)
+): { token: string; exp: number; scope: PhotoAccessScope } {
+  const exp = nowEpochSec + Math.max(60, ttlSeconds);
+  const payload = `photo:${objectKey}:${scope}:${exp}`;
+  const token = crypto
+    .createHmac('sha256', getTokenSecret())
+    .update(payload)
+    .digest('base64url');
+  return { token, exp, scope };
+}
+
+export function verifyPhotoAccessToken(params: {
+  objectKey: string;
+  token: string;
+  exp: number;
+  scope: PhotoAccessScope;
+  nowEpochSec?: number;
+}): boolean {
+  const nowEpochSec = params.nowEpochSec ?? Math.floor(Date.now() / 1000);
+  if (!params.objectKey || !params.token || !Number.isFinite(params.exp)) return false;
+  if (params.exp < nowEpochSec) return false;
+  if (params.scope !== 'public' && params.scope !== 'personal' && params.scope !== 'staff') {
+    return false;
+  }
+  const payload = `photo:${params.objectKey}:${params.scope}:${params.exp}`;
+  const expected = crypto
+    .createHmac('sha256', getTokenSecret())
+    .update(payload)
+    .digest('base64url');
+  const providedBuf = Buffer.from(params.token, 'utf8');
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  if (providedBuf.length !== expectedBuf.length) return false;
+  return crypto.timingSafeEqual(providedBuf, expectedBuf);
+}
+
 export function buildPhotoRouteUrl(objectKey: string): string {
   return `/api/memberships/photos/${encodeURIComponent(objectKey)}`;
+}
+
+export function buildSignedPhotoRouteUrl(
+  objectKey: string,
+  options?: { scope?: PhotoAccessScope; ttlSeconds?: number }
+): string {
+  const scope: PhotoAccessScope = options?.scope ?? 'personal';
+  const signed = signPhotoAccessToken(objectKey, scope, options?.ttlSeconds);
+  return `/api/memberships/photos/${encodeURIComponent(objectKey)}?sc=${signed.scope}&exp=${signed.exp}&pt=${encodeURIComponent(signed.token)}`;
 }
 
 export type CreateMembershipResult =
@@ -240,6 +302,10 @@ export interface StoredPhotoPayload {
   mimeType: string;
   buffer: Buffer;
   sha256: string;
+  membershipCode?: string | null;
+  recordStatus?: string | null;
+  qrStatus?: string | null;
+  consentPublicCard?: boolean | null;
 }
 
 export interface MembershipRepository {

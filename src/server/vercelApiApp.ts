@@ -5,7 +5,8 @@ import {
   ensureDatabaseReady,
   getDatabaseRuntimeSummary,
   isExternalPostgresConfigured,
-  isPostgresConfigured
+  isPostgresConfigured,
+  isProductionMode
 } from '../db/index.ts';
 import {
   ensurePostgresSchemaReady,
@@ -24,11 +25,11 @@ export type VercelApiRoutingMode = 'cloud_run_proxy' | 'direct_postgres';
 
 /**
  * Determines how the Vercel `/api/*` serverless entrypoint routes requests:
- * - If `CLOUD_RUN_API_URL` is configured, transparently forwards `/api/*` to Google Cloud Run.
- * - Otherwise (default for Vercel), serves the complete Express API directly against
- *   the configured external PostgreSQL / Neon / Supabase database, or automatically boots
- *   the built-in embedded PostgreSQL engine (PGlite) so Memberships, Operations Centre,
- *   and Event Portal all work out of the box with zero 503 errors.
+ * - If `CLOUD_RUN_API_URL` is configured (recommended production topology), transparently
+ *   forwards `/api/*` to private Google Cloud Run using Vercel OIDC + Google WIF.
+ * - Otherwise, serves the Express API directly against external PostgreSQL.
+ *   In production (`NODE_ENV === 'production'`), all ephemeral /tmp and PGlite fallbacks
+ *   are strictly disabled and unavailable databases return 503 safely.
  */
 export function resolveVercelApiMode(env: NodeJS.ProcessEnv = process.env): VercelApiRoutingMode {
   const cloudRunUrl = (env.CLOUD_RUN_API_URL || '').trim();
@@ -38,8 +39,11 @@ export function resolveVercelApiMode(env: NodeJS.ProcessEnv = process.env): Verc
 export function createVercelApiApp(options?: {
   env?: NodeJS.ProcessEnv;
   allowLocalHttpForTesting?: boolean;
+  oidcFetchImpl?: typeof fetch;
+  idTokenProvider?: (req: express.Request, audience: string) => Promise<string | null>;
 }) {
   const env = options?.env ?? process.env;
+  const prodMode = isProductionMode(env);
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', true);
@@ -52,31 +56,44 @@ export function createVercelApiApp(options?: {
       createVercelCloudRunProxyHandler({
         targetBaseUrl: env.CLOUD_RUN_API_URL,
         proxySecret: env.BVA_PROXY_SHARED_SECRET,
-        allowLocalHttpForTesting: options?.allowLocalHttpForTesting
+        env,
+        allowLocalHttpForTesting: options?.allowLocalHttpForTesting,
+        oidcFetchImpl: options?.oidcFetchImpl,
+        idTokenProvider: options?.idTokenProvider
       })
     );
   } else {
     app.use('/api', createStrictCorsMiddleware(env));
 
+    const effectiveDbEnv = prodMode ? env : process.env;
+
     // Tag direct Vercel backend responses & auto-ensure PostgreSQL schema/columns once per cold start
     app.use('/api', (_req, res, next) => {
       res.setHeader('X-BVA-Backend-Route', 'vercel-direct-postgres');
-      void ensurePostgresSchemaReady().finally(() => next());
+      if (isPostgresConfigured(effectiveDbEnv)) {
+        void ensurePostgresSchemaReady().finally(() => next());
+      } else {
+        next();
+      }
     });
 
-    const membershipApi = createMembershipApiRouter({
-      fallbackStoreFactory: () => new EphemeralMembershipStore(),
-      fallbackProviderLabel: 'vercel_ephemeral_fallback',
-      fallbackTransportLabel: 'serverless_tmp_file'
-    });
+    const membershipApi = createMembershipApiRouter(
+      prodMode
+        ? {}
+        : {
+            fallbackStoreFactory: () => new EphemeralMembershipStore(),
+            fallbackProviderLabel: 'vercel_ephemeral_fallback',
+            fallbackTransportLabel: 'serverless_tmp_file'
+          }
+    );
 
     app.get('/api/health', async (req, res) => {
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('X-Content-Type-Options', 'nosniff');
-      const summary = getDatabaseRuntimeSummary();
+      const summary = getDatabaseRuntimeSummary(effectiveDbEnv);
       let dbConnected = false;
       let schemaReady = getSchemaCompatStatus().ready;
-      if (isPostgresConfigured()) {
+      if (isPostgresConfigured(effectiveDbEnv)) {
         try {
           await ensureDatabaseReady();
           await db.execute(sql`SELECT 1`);
@@ -88,10 +105,10 @@ export function createVercelApiApp(options?: {
           dbConnected = false;
         }
       }
-      const externalPersistent = isExternalPostgresConfigured() && dbConnected;
+      const externalPersistent = isExternalPostgresConfigured(effectiveDbEnv) && dbConnected;
       const postgresActive = summary.configured && dbConnected;
-      const fallbackActive = !summary.configured;
-      const ok = postgresActive || fallbackActive;
+      const fallbackActive = !prodMode && !summary.configured;
+      const ok = prodMode ? externalPersistent : postgresActive || fallbackActive;
       return res.status(ok ? 200 : 503).json({
         ok,
         service: 'bjp-vvp-vercel-api',
@@ -102,8 +119,12 @@ export function createVercelApiApp(options?: {
           configured: summary.configured,
           external: summary.external,
           schemaReady: postgresActive ? schemaReady : false,
-          provider: postgresActive ? summary.provider : 'vercel_ephemeral_fallback',
-          transport: postgresActive ? summary.transport : 'serverless_tmp_file'
+          provider: postgresActive
+            ? summary.provider
+            : prodMode
+              ? 'unconfigured_production_db'
+              : 'vercel_ephemeral_fallback',
+          transport: postgresActive ? summary.transport : prodMode ? 'none' : 'serverless_tmp_file'
         },
         publicOriginConfigured: Boolean(resolvePublicOrigin(req))
       });

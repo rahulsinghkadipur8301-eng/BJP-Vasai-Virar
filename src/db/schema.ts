@@ -71,15 +71,25 @@ export const cmsRecords = pgTable('cms_records', {
   publishedAt: timestamp('published_at')
 });
 
-// BVA Membership System 4.0 — Enterprise PostgreSQL tables designed for 500,000+ records
-export const bvaMemberPhotos = pgTable('bva_member_photos', {
-  objectKey: text('object_key').primaryKey(),
-  mimeType: text('mime_type').notNull(),
-  byteSize: integer('byte_size').notNull(),
-  sha256: text('sha256').notNull(),
-  dataBase64: text('data_base64').notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
-});
+// BVA Membership System 4.0 — Enterprise PostgreSQL tables designed for 100,000+ records
+export const bvaMemberPhotos = pgTable(
+  'bva_member_photos',
+  {
+    objectKey: text('object_key').primaryKey(),
+    mimeType: text('mime_type').notNull(),
+    byteSize: integer('byte_size').notNull(),
+    sha256: text('sha256').notNull(),
+    dataBase64: text('data_base64'), // Nullable for newly uploaded private GCS binary objects; preserved for legacy Base64 records
+    storageProvider: text('storage_provider').notNull().default('postgres_base64'), // gcs | postgres_base64
+    gcsBucket: text('gcs_bucket'),
+    gcsObjectPath: text('gcs_object_path'),
+    width: integer('width'),
+    height: integer('height'),
+    migratedAt: timestamp('migrated_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
+  },
+  (table) => [index('idx_bva_member_photos_provider').on(table.storageProvider)]
+);
 
 export const bvaWards = pgTable(
   'bva_wards',
@@ -355,7 +365,15 @@ export const bvaMemberships = pgTable(
       table.residentialWardNumber,
       table.primaryEnrollmentSource
     ),
-    index('idx_bva_memberships_issued_status').on(table.issuedAt, table.recordStatus)
+    index('idx_bva_memberships_issued_status').on(table.issuedAt, table.recordStatus),
+    index('idx_bva_memberships_status_issued').on(table.recordStatus, table.issuedAt),
+    index('idx_bva_memberships_jurisdiction_ward_status').on(
+      table.wardJurisdiction,
+      table.residentialWardNumber,
+      table.recordStatus
+    ),
+    index('idx_bva_memberships_constituency_status').on(table.assemblyConstituency, table.recordStatus),
+    index('idx_bva_memberships_pin_status').on(table.pinCode, table.recordStatus)
   ]
 );
 
@@ -804,6 +822,18 @@ export const bvaEventCheckinRequests = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull()
   },
   (table) => [index('idx_bva_event_checkin_req_event').on(table.eventId, table.createdAt)]
+);
+
+// Shared PostgreSQL-backed rate limiting buckets for multi-instance Cloud Run scaling
+export const bvaRateLimitBuckets = pgTable(
+  'bva_rate_limit_buckets',
+  {
+    bucketKey: text('bucket_key').primaryKey(),
+    windowStart: timestamp('window_start', { withTimezone: true }).notNull(),
+    hitCount: integer('hit_count').notNull().default(1),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull()
+  },
+  (table) => [index('idx_bva_rate_limit_expires').on(table.expiresAt)]
 );
 
 export const usersRelations = relations(users, ({ many }) => ({

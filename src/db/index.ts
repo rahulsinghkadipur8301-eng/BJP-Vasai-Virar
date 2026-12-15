@@ -1,16 +1,68 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { PGlite } from '@electric-sql/pglite';
+import { createRequire } from 'node:module';
 import { drizzle as drizzlePg, type NodePgDatabase } from 'drizzle-orm/node-postgres';
-import { drizzle as drizzlePglite } from 'drizzle-orm/pglite';
 import { Pool } from 'pg';
 import * as schema from './schema.ts';
+import {
+  assertIsolatedBjpDatabase,
+  hasCloudSqlConfig,
+  isBvaDatabaseNameCollision,
+  isProductionMode,
+  resolveCloudSqlHost,
+  resolveConfiguredDatabaseName,
+  resolveDatabaseUrlFromEnv
+} from './env.ts';
+import { safeErrorMessage } from '../server/logRedactor.ts';
+
+interface MinimalPgliteClient {
+  waitReady: Promise<void>;
+  close: () => Promise<void>;
+}
+
+interface DevPgliteModules {
+  PGlite: new (dataDir?: string) => MinimalPgliteClient;
+  drizzlePglite: (client: MinimalPgliteClient, opts: { schema: typeof schema }) => unknown;
+}
+
+const lazyRequire = createRequire(import.meta.url);
+let cachedDevPgliteModules: DevPgliteModules | null | undefined;
+
+function loadDevPgliteModules(): DevPgliteModules | null {
+  if (isProductionMode()) return null;
+  if (cachedDevPgliteModules !== undefined) return cachedDevPgliteModules;
+  try {
+    const pgliteMod = lazyRequire('@electric-sql/pglite') as {
+      PGlite: DevPgliteModules['PGlite'];
+    };
+    const drizzleMod = lazyRequire('drizzle-orm/pglite') as {
+      drizzle: DevPgliteModules['drizzlePglite'];
+    };
+    cachedDevPgliteModules = {
+      PGlite: pgliteMod.PGlite,
+      drizzlePglite: drizzleMod.drizzle
+    };
+    return cachedDevPgliteModules;
+  } catch {
+    cachedDevPgliteModules = null;
+    return null;
+  }
+}
+
+export {
+  assertIsolatedBjpDatabase,
+  isBvaDatabaseNameCollision,
+  isProductionMode,
+  resolveConfiguredDatabaseName,
+  resolveDatabaseUrlFromEnv
+};
 
 declare global {
   var _postgresPool: Pool | undefined;
-  var _pgliteClient: PGlite | undefined;
+  var _pgliteClient: MinimalPgliteClient | undefined;
   var _pgliteInitFailed: boolean | undefined;
+  var _drizzleDb: NodePgDatabase<typeof schema> | undefined;
 }
 
 export interface DatabaseRuntimeSummary {
@@ -18,65 +70,28 @@ export interface DatabaseRuntimeSummary {
   external: boolean;
   provider: 'google_cloud_sql' | 'postgres_url' | 'embedded_pglite' | 'unconfigured';
   transport: 'unix_socket' | 'tcp' | 'embedded' | 'none';
-}
-
-function resolveCloudSqlHost(): string | null {
-  const explicitHost = (process.env.SQL_HOST || '').trim();
-  if (explicitHost) return explicitHost;
-  const connName = (process.env.CLOUD_SQL_CONNECTION_NAME || '').trim();
-  if (connName) {
-    return `/cloudsql/${connName.replace(/^\/+/, '')}`;
-  }
-  return null;
-}
-
-function hasCloudSqlConfig(): boolean {
-  return Boolean(
-    resolveCloudSqlHost() &&
-      (process.env.SQL_USER || '').trim() &&
-      (process.env.SQL_PASSWORD || '').trim() &&
-      (process.env.SQL_DB_NAME || '').trim()
-  );
-}
-
-export function resolveDatabaseUrlFromEnv(env: NodeJS.ProcessEnv = process.env): string | null {
-  const hasCloudSql = Boolean(
-    ((env.SQL_HOST || '').trim() || (env.CLOUD_SQL_CONNECTION_NAME || '').trim()) &&
-      (env.SQL_USER || '').trim() &&
-      (env.SQL_PASSWORD || '').trim() &&
-      (env.SQL_DB_NAME || '').trim()
-  );
-  // Never fall back to DATABASE_URL / POSTGRES_URL when Cloud SQL vars are configured,
-  // or when Cloud SQL mode is explicitly forced outside Vercel serverless.
-  const dbMode = (env.BVA_DB_MODE || '').trim().toLowerCase();
-  if (hasCloudSql || (dbMode === 'cloudsql' && !env.VERCEL)) {
-    return null;
-  }
-  const url = (
-    env.DATABASE_URL ||
-    env.POSTGRES_URL ||
-    env.POSTGRES_PRISMA_URL ||
-    env.DATABASE_URL_UNPOOLED ||
-    env.POSTGRES_URL_NON_POOLING ||
-    env.NEON_DATABASE_URL ||
-    env.STORAGE_DATABASE_URL ||
-    env.STORAGE_POSTGRES_URL ||
-    env.SUPABASE_DB_URL ||
-    env.SUPABASE_DATABASE_URL ||
-    env.SUPABASE_POSTGRES_URL ||
-    env.POSTGRESQL_URL ||
-    env.PG_CONNECTION_STRING ||
-    ''
-  ).trim();
-  return url || null;
+  isolationViolation?: boolean;
 }
 
 function getDatabaseUrl(): string | null {
   return resolveDatabaseUrlFromEnv(process.env);
 }
 
-export function isExternalPostgresConfigured(): boolean {
-  return hasCloudSqlConfig() || Boolean(getDatabaseUrl());
+export function isExternalPostgresConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
+  return hasCloudSqlConfig(env) || Boolean(resolveDatabaseUrlFromEnv(env));
+}
+
+export function isEmbeddedFallbackPermitted(env: NodeJS.ProcessEnv = process.env): boolean {
+  // CRITICAL PRODUCTION GUARD:
+  // In production (NODE_ENV=production), NEVER silently initialize an empty temporary
+  // embedded PGlite, SQLite, or JSON database.
+  if (isProductionMode(env)) {
+    return false;
+  }
+  if ((env.DISABLE_EMBEDDED_DB || '').trim().toLowerCase() === 'true') {
+    return false;
+  }
+  return true;
 }
 
 function resolveEmbeddedPgliteDataDir(): string {
@@ -88,40 +103,58 @@ function resolveEmbeddedPgliteDataDir(): string {
   return path.resolve(process.cwd(), 'data', 'pgdata');
 }
 
-function getOrCreatePgliteClient(): PGlite | null {
+function getOrCreatePgliteClient(): MinimalPgliteClient | null {
   if (isExternalPostgresConfigured()) return null;
+  if (!isEmbeddedFallbackPermitted()) return null;
   if (global._pgliteClient) return global._pgliteClient;
   if (global._pgliteInitFailed) return null;
+
+  const mods = loadDevPgliteModules();
+  if (!mods) {
+    global._pgliteInitFailed = true;
+    return null;
+  }
 
   const dataDir = resolveEmbeddedPgliteDataDir();
   try {
     if (dataDir !== 'memory://') {
       fs.mkdirSync(dataDir, { recursive: true });
     }
-    global._pgliteClient = new PGlite(dataDir === 'memory://' ? undefined : dataDir);
+    global._pgliteClient = new mods.PGlite(dataDir === 'memory://' ? undefined : dataDir);
     return global._pgliteClient;
   } catch (fsErr) {
     console.warn(
       '[db-pglite] Filesystem dataDir unavailable; falling back to in-memory embedded PostgreSQL:',
-      fsErr instanceof Error ? fsErr.message : String(fsErr)
+      safeErrorMessage(fsErr)
     );
     try {
-      global._pgliteClient = new PGlite();
+      global._pgliteClient = new mods.PGlite();
       return global._pgliteClient;
     } catch (memErr) {
       global._pgliteInitFailed = true;
       console.error(
         '[db-pglite] Failed to initialize embedded PostgreSQL:',
-        memErr instanceof Error ? memErr.message : String(memErr)
+        safeErrorMessage(memErr)
       );
       return null;
     }
   }
 }
 
-export function getDatabaseRuntimeSummary(): DatabaseRuntimeSummary {
-  if (hasCloudSqlConfig()) {
-    const host = resolveCloudSqlHost() || '';
+export function getDatabaseRuntimeSummary(env: NodeJS.ProcessEnv = process.env): DatabaseRuntimeSummary {
+  const dbName = resolveConfiguredDatabaseName(env);
+  const isolationViolation = isProductionMode(env) && isBvaDatabaseNameCollision(dbName);
+  if (isolationViolation) {
+    return {
+      configured: false,
+      external: false,
+      provider: 'unconfigured',
+      transport: 'none',
+      isolationViolation: true
+    };
+  }
+  if (hasCloudSqlConfig(env)) {
+    const host = resolveCloudSqlHost(env) || '';
     return {
       configured: true,
       external: true,
@@ -129,7 +162,7 @@ export function getDatabaseRuntimeSummary(): DatabaseRuntimeSummary {
       transport: host.startsWith('/') ? 'unix_socket' : 'tcp'
     };
   }
-  const url = getDatabaseUrl();
+  const url = resolveDatabaseUrlFromEnv(env);
   if (url) {
     return {
       configured: true,
@@ -138,7 +171,7 @@ export function getDatabaseRuntimeSummary(): DatabaseRuntimeSummary {
       transport: 'tcp'
     };
   }
-  if (getOrCreatePgliteClient()) {
+  if (isEmbeddedFallbackPermitted(env) && env === process.env && getOrCreatePgliteClient()) {
     return {
       configured: true,
       external: false,
@@ -154,11 +187,21 @@ export function getDatabaseRuntimeSummary(): DatabaseRuntimeSummary {
   };
 }
 
-export function isPostgresConfigured(): boolean {
-  return isExternalPostgresConfigured() || Boolean(getOrCreatePgliteClient());
+export function isPostgresConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (isProductionMode(env)) {
+    if (isBvaDatabaseNameCollision(resolveConfiguredDatabaseName(env))) {
+      return false;
+    }
+    return isExternalPostgresConfigured(env);
+  }
+  return isExternalPostgresConfigured(env) || (env === process.env && Boolean(getOrCreatePgliteClient()));
 }
 
 export async function ensureDatabaseReady(): Promise<boolean> {
+  if (isProductionMode()) {
+    assertIsolatedBjpDatabase();
+    return isExternalPostgresConfigured();
+  }
   if (isExternalPostgresConfigured()) return true;
   const pglite = getOrCreatePgliteClient();
   if (!pglite) return false;
@@ -166,10 +209,7 @@ export async function ensureDatabaseReady(): Promise<boolean> {
     await pglite.waitReady;
     return true;
   } catch (err) {
-    console.error(
-      '[db-pglite] waitReady failed:',
-      err instanceof Error ? err.message : String(err)
-    );
+    console.error('[db-pglite] waitReady failed:', safeErrorMessage(err));
     return false;
   }
 }
@@ -180,19 +220,76 @@ function parseBoundedInt(raw: string | undefined, fallback: number, min: number,
   return Math.max(min, Math.min(max, Math.floor(parsed)));
 }
 
-function shouldUseSsl(connectionString: string | null, resolvedHost: string | null): boolean | { rejectUnauthorized: boolean } {
+function resolveSslCa(): string | undefined {
+  const inlineCa = (process.env.PG_SSL_CA || '').trim();
+  if (inlineCa) {
+    if (inlineCa.includes('BEGIN CERTIFICATE')) {
+      return inlineCa.replace(/\\n/g, '\n');
+    }
+    if (fs.existsSync(inlineCa)) {
+      return fs.readFileSync(inlineCa, 'utf8');
+    }
+  }
+  const caPath = (process.env.PG_SSL_CA_PATH || '').trim();
+  if (caPath && fs.existsSync(caPath)) {
+    return fs.readFileSync(caPath, 'utf8');
+  }
+  return undefined;
+}
+
+function buildTlsSslOption(): { rejectUnauthorized: boolean; ca?: string } {
+  const ca = resolveSslCa();
+  const explicitReject = (process.env.PG_SSL_REJECT_UNAUTHORIZED || '').trim().toLowerCase();
+  if (ca) {
+    return {
+      ca,
+      rejectUnauthorized: explicitReject !== 'false'
+    };
+  }
+  if (explicitReject === 'true') {
+    return { rejectUnauthorized: true };
+  }
+  if (explicitReject === 'false') {
+    return { rejectUnauthorized: false };
+  }
+  // When PG_SSL_STRICT=true without custom CA, validate against system root CAs
+  if ((process.env.PG_SSL_STRICT || '').trim().toLowerCase() === 'true') {
+    return { rejectUnauthorized: true };
+  }
+  return { rejectUnauthorized: false };
+}
+
+function shouldUseSsl(
+  connectionString: string | null,
+  resolvedHost: string | null
+): boolean | { rejectUnauthorized: boolean; ca?: string } {
   const explicit = (process.env.PG_SSL || '').trim().toLowerCase();
   if (explicit === 'false' || explicit === '0' || explicit === 'disable') return false;
-  if (explicit === 'true' || explicit === '1' || explicit === 'require') {
-    return { rejectUnauthorized: false };
+  if (explicit === 'true' || explicit === '1' || explicit === 'require' || explicit === 'verify-full') {
+    return buildTlsSslOption();
   }
   if (connectionString) {
     const lower = connectionString.toLowerCase();
     if (lower.includes('sslmode=disable') || lower.includes('localhost') || lower.includes('127.0.0.1')) {
       return false;
     }
-    if (lower.includes('sslmode=require') || lower.includes('sslmode=verify') || Boolean(process.env.VERCEL)) {
-      return { rejectUnauthorized: false };
+    const isManagedCloudPostgres =
+      lower.includes('neon.tech') ||
+      lower.includes('supabase.co') ||
+      lower.includes('supabase.com') ||
+      lower.includes('vercel-storage.com') ||
+      lower.includes('rds.amazonaws.com') ||
+      lower.includes('render.com') ||
+      lower.includes('aivencloud.com') ||
+      lower.includes('cockroachlabs.cloud');
+    if (
+      lower.includes('sslmode=require') ||
+      lower.includes('sslmode=verify') ||
+      isManagedCloudPostgres ||
+      Boolean(process.env.VERCEL) ||
+      isProductionMode()
+    ) {
+      return buildTlsSslOption();
     }
     return false;
   }
@@ -201,7 +298,7 @@ function shouldUseSsl(connectionString: string | null, resolvedHost: string | nu
   if (!host || host.startsWith('/') || host === 'localhost' || host === '127.0.0.1') {
     return false;
   }
-  return Boolean(process.env.VERCEL) ? { rejectUnauthorized: false } : false;
+  return Boolean(process.env.VERCEL) || isProductionMode() ? buildTlsSslOption() : false;
 }
 
 function isExpectedIdleDisconnect(err: unknown): boolean {
@@ -225,6 +322,12 @@ function isExpectedIdleDisconnect(err: unknown): boolean {
 }
 
 export const createPool = () => {
+  assertIsolatedBjpDatabase();
+  if (isProductionMode() && !isExternalPostgresConfigured()) {
+    throw new Error(
+      'PRODUCTION_DATABASE_NOT_CONFIGURED: Configure Cloud SQL (CLOUD_SQL_CONNECTION_NAME, SQL_USER, SQL_PASSWORD, SQL_DB_NAME) or DATABASE_URL. Silent local/embedded fallbacks are disabled in production.'
+    );
+  }
   if (!global._postgresPool) {
     const defaultMax = process.env.VERCEL ? 5 : 20;
     const maxConnections = parseBoundedInt(process.env.PG_POOL_MAX, defaultMax, 2, 50);
@@ -238,6 +341,11 @@ export const createPool = () => {
     const ssl = shouldUseSsl(connectionString, cloudSqlHost);
 
     if (connectionString) {
+      const lowerUrl = connectionString.toLowerCase();
+      const isTransactionPooler =
+        lowerUrl.includes('pgbouncer=true') ||
+        lowerUrl.includes(':6543/') ||
+        lowerUrl.includes(':6543?');
       global._postgresPool = new Pool({
         connectionString,
         ssl,
@@ -246,7 +354,7 @@ export const createPool = () => {
         idleTimeoutMillis,
         keepAlive: true,
         keepAliveInitialDelayMillis: 10000,
-        statement_timeout: statementTimeoutMs,
+        ...(isTransactionPooler ? {} : { statement_timeout: statementTimeoutMs }),
         query_timeout: statementTimeoutMs + 2000
       });
     } else {
@@ -271,12 +379,10 @@ export const createPool = () => {
 
     global._postgresPool.on('error', (err) => {
       if (isExpectedIdleDisconnect(err)) {
-        // Cloud SQL scale-to-zero / proxy idle disconnects are expected; pg.Pool automatically
-        // discards the stale idle client and creates a fresh connection on the next query.
         console.warn('[pg-pool] Idle database connection closed by server/proxy; pool will reconnect on next query.');
         return;
       }
-      const message = err instanceof Error ? err.message : String(err);
+      const message = safeErrorMessage(err);
       const code =
         err && typeof err === 'object' && 'code' in err && typeof (err as { code?: unknown }).code === 'string'
           ? ` (code=${(err as { code: string }).code})`
@@ -287,18 +393,32 @@ export const createPool = () => {
   return global._postgresPool;
 };
 
-function createDrizzleDb(): NodePgDatabase<typeof schema> {
-  if (isExternalPostgresConfigured()) {
-    return drizzlePg(createPool(), { schema });
+function getOrCreateDrizzleDb(): NodePgDatabase<typeof schema> {
+  if (!global._drizzleDb) {
+    if (isExternalPostgresConfigured()) {
+      global._drizzleDb = drizzlePg(createPool(), { schema });
+    } else {
+      const pglite = getOrCreatePgliteClient();
+      const mods = pglite ? loadDevPgliteModules() : null;
+      if (pglite && mods) {
+        global._drizzleDb = mods.drizzlePglite(pglite, { schema }) as unknown as NodePgDatabase<typeof schema>;
+      } else {
+        global._drizzleDb = drizzlePg(createPool(), { schema });
+      }
+    }
   }
-  const pglite = getOrCreatePgliteClient();
-  if (pglite) {
-    return drizzlePglite(pglite, { schema }) as unknown as NodePgDatabase<typeof schema>;
-  }
-  return drizzlePg(createPool(), { schema });
+  return global._drizzleDb;
 }
 
-export const db: NodePgDatabase<typeof schema> = createDrizzleDb();
+// Lazy Proxy guarantees zero PGlite / pg.Pool side effects at module import time
+// (critical for Vercel cloud_run_proxy mode and fast side-effect-free unit tests).
+export const db: NodePgDatabase<typeof schema> = new Proxy({} as NodePgDatabase<typeof schema>, {
+  get(_target, prop, receiver) {
+    const instance = getOrCreateDrizzleDb();
+    const value = Reflect.get(instance as unknown as object, prop, receiver);
+    return typeof value === 'function' ? value.bind(instance) : value;
+  }
+});
 
 export function getPostgresPoolStats() {
   const activePool = global._postgresPool;
@@ -313,6 +433,7 @@ export function getPostgresPoolStats() {
 }
 
 export const closePostgresPool = async () => {
+  global._drizzleDb = undefined;
   if (global._postgresPool) {
     await global._postgresPool.end().catch(() => {});
     global._postgresPool = undefined;

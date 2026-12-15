@@ -19,12 +19,21 @@ export async function verifyFirebaseBearerToken(authHeader?: string): Promise<De
   }
 }
 
+function resolveAppAuthHeader(req: Request): string | undefined {
+  const custom = req.headers['x-bva-authorization'];
+  if (typeof custom === 'string' && custom.trim()) {
+    return custom;
+  }
+  const standard = req.headers.authorization;
+  return typeof standard === 'string' && standard.trim() ? standard : undefined;
+}
+
 export const requireAuth = async (
   req: AuthRequest,
   res: Response,
   next: NextFunction
 ) => {
-  const authHeader = req.headers.authorization;
+  const authHeader = resolveAppAuthHeader(req);
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     return res.status(401).json({
       code: 'UNAUTHORIZED',
@@ -49,7 +58,7 @@ export const optionalAuth = async (
   _res: Response,
   next: NextFunction
 ) => {
-  const decoded = await verifyFirebaseBearerToken(req.headers.authorization);
+  const decoded = await verifyFirebaseBearerToken(resolveAppAuthHeader(req));
   if (decoded) {
     req.user = decoded;
   }

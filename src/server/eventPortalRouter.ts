@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
 import express from 'express';
 import { and, count, desc, eq, gt, isNull, ne, sql } from 'drizzle-orm';
-import { db } from '../db/index.ts';
+import { db, isProductionMode } from '../db/index.ts';
+import { safeErrorMessage } from './logRedactor.ts';
 import {
   bvaEventAttendance,
   bvaEventCheckinRequests,
@@ -176,7 +177,7 @@ export function createEventPortalRouter(): express.Router {
       req.organizer = session;
       return next();
     } catch (err) {
-      console.error('Event portal auth middleware error:', err);
+      console.error('Event portal auth middleware error:', safeErrorMessage(err));
       return res.status(503).json({
         code: 'EVENT_AUTH_UNAVAILABLE',
         message: 'Unable to verify your event portal session right now.'
@@ -188,6 +189,7 @@ export function createEventPortalRouter(): express.Router {
   // 1. AUTH STATUS (Checks whether logged in, env-managed, or needs one-time claim)
   // ============================================================================
   router.get('/auth/status', async (req, res) => {
+    const isProd = isProductionMode();
     try {
       const envOrg = readEnvEventOrganizer();
       const session = await resolveActiveSession(req);
@@ -196,6 +198,7 @@ export function createEventPortalRouter(): express.Router {
         return res.status(200).json({
           authenticated: true,
           needsSetup: false,
+          ...(isProd ? { publicSetupDisabled: true } : {}),
           envManaged: Boolean(envOrg),
           organizer: {
             username: session.username,
@@ -209,6 +212,7 @@ export function createEventPortalRouter(): express.Router {
         return res.status(200).json({
           authenticated: false,
           needsSetup: false,
+          ...(isProd ? { publicSetupDisabled: true } : {}),
           envManaged: true
         });
       }
@@ -220,13 +224,15 @@ export function createEventPortalRouter(): express.Router {
 
       return res.status(200).json({
         authenticated: false,
-        needsSetup: Number(existingAcc?.total ?? 0) === 0,
+        needsSetup: isProd ? false : Number(existingAcc?.total ?? 0) === 0,
+        ...(isProd ? { publicSetupDisabled: true } : {}),
         envManaged: false
       });
     } catch {
       return res.status(200).json({
         authenticated: false,
-        needsSetup: true,
+        needsSetup: false,
+        ...(isProd ? { publicSetupDisabled: true } : {}),
         envManaged: false,
         dbReady: false
       });
@@ -234,9 +240,17 @@ export function createEventPortalRouter(): express.Router {
   });
 
   // ============================================================================
-  // 2. ONE-TIME FIRST-RUN ORGANIZER SETUP (Only when env vars unset & no account exists)
+  // 2. ONE-TIME FIRST-RUN ORGANIZER SETUP (DISABLED in production)
   // ============================================================================
   router.post('/auth/setup', express.json({ limit: '16kb' }), requireCsrfSafe, async (req, res) => {
+    if (isProductionMode()) {
+      return res.status(403).json({
+        code: 'SETUP_DISABLED_IN_PRODUCTION',
+        message:
+          'Public Event Organizer setup is disabled in production. Initialize the organizer via the secure one-time Cloud Run bootstrap job or environment credentials.'
+      });
+    }
+
     const clientIp = getClientIp(req);
     const rateKey = `setup:${hashClientIp(clientIp)}`;
     const rateCheck = setupRateLimiter.check(rateKey);

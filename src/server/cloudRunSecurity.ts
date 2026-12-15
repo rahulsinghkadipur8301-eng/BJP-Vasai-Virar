@@ -1,5 +1,12 @@
 import crypto from 'node:crypto';
 import type express from 'express';
+import { isProductionMode } from '../db/env.ts';
+import {
+  extractVercelOidcToken,
+  mintCloudRunIdTokenViaVercelOidc,
+  resolveGcpWifOidcConfig
+} from './gcpOidcAuth.ts';
+import { safeErrorMessage } from './logRedactor.ts';
 
 const PRIVATE_OR_LOOPBACK_HOST_PATTERNS: RegExp[] = [
   /^localhost$/i,
@@ -31,6 +38,14 @@ const HOP_BY_HOP_REQUEST_HEADERS = new Set([
   'upgrade',
   'content-length',
   'accept-encoding'
+]);
+
+const STRIPPED_INTERNAL_REQUEST_HEADERS = new Set([
+  'x-bva-proxy-secret',
+  'x-bva-forwarded-by',
+  'x-bva-authorization',
+  'x-serverless-authorization',
+  'x-vercel-oidc-token'
 ]);
 
 const HOP_BY_HOP_RESPONSE_HEADERS = new Set([
@@ -70,6 +85,8 @@ function normalizeHostOrOrigin(raw: string | undefined | null): string | null {
 
 export function parseAllowedOrigins(env: NodeJS.ProcessEnv = process.env): Set<string> {
   const origins = new Set<string>(DEFAULT_ALLOWED_ORIGINS);
+  const strictHttps =
+    isProductionMode(env) && (env.ALLOW_INSECURE_CORS_IN_PROD || '').trim().toLowerCase() !== 'true';
 
   const candidates = [
     ...(env.ALLOWED_ORIGINS || '').split(','),
@@ -81,9 +98,11 @@ export function parseAllowedOrigins(env: NodeJS.ProcessEnv = process.env): Set<s
 
   for (const item of candidates) {
     const normalized = normalizeHostOrOrigin(item);
-    if (normalized) {
-      origins.add(normalized);
+    if (!normalized) continue;
+    if (strictHttps && !normalized.startsWith('https://')) {
+      continue;
     }
+    origins.add(normalized);
   }
 
   return origins;
@@ -212,15 +231,21 @@ export function createStrictCorsMiddleware(env: NodeJS.ProcessEnv = process.env)
 }
 
 /**
- * Optional shared proxy secret verification on Cloud Run when BVA_REQUIRE_PROXY_SECRET=true.
- * Uses constant-time comparison and allows health checks separately.
+ * Shared proxy secret verification on Cloud Run when BVA_REQUIRE_PROXY_SECRET=true.
+ * Uses constant-time comparison and fails closed if enabled without a configured secret.
  */
 export function createProxySecretMiddleware(env: NodeJS.ProcessEnv = process.env): express.RequestHandler {
   return (req, res, next) => {
     const requireSecret = (env.BVA_REQUIRE_PROXY_SECRET || '').trim().toLowerCase() === 'true';
     const expected = (env.BVA_PROXY_SHARED_SECRET || '').trim();
-    if (!requireSecret || !expected) {
+    if (!requireSecret) {
       return next();
+    }
+    if (!expected) {
+      return res.status(503).json({
+        code: 'PROXY_SECRET_MISCONFIGURED',
+        message: 'Proxy authorization is required but BVA_PROXY_SHARED_SECRET is not configured.'
+      });
     }
     if (req.method === 'OPTIONS') {
       return next();
@@ -273,22 +298,41 @@ async function readRawRequestBody(req: express.Request, maxBytes: number): Promi
   });
 }
 
-/**
- * Transparent reverse-proxy handler used by Vercel `/api/*` to forward every request
- * to the shared Google Cloud Run API connected to the original Cloud SQL database.
- */
-export function createVercelCloudRunProxyHandler(options?: {
+export interface VercelCloudRunProxyOptions {
   targetBaseUrl?: string;
   proxySecret?: string;
+  env?: NodeJS.ProcessEnv;
   timeoutMs?: number;
   maxBodyBytes?: number;
   allowLocalHttpForTesting?: boolean;
-}): express.RequestHandler {
+  /**
+   * Optional custom fetch implementation used for Google STS/IAM OIDC exchanges (testing/injection).
+   */
+  oidcFetchImpl?: typeof fetch;
+  /**
+   * Optional custom ID token provider overriding WIF OIDC exchange (testing/custom IAM bridges).
+   */
+  idTokenProvider?: (req: express.Request, audience: string) => Promise<string | null>;
+}
+
+/**
+ * Transparent reverse-proxy handler used by Vercel `/api/*` to forward every request
+ * to the private Google Cloud Run API using Vercel OIDC + Google Workload Identity Federation.
+ *
+ * Uses `X-Serverless-Authorization: Bearer <google-id-token>` by default so application-level
+ * `Authorization: Bearer bva_ops_...` / `bva_pat_...` tokens remain completely intact.
+ * Setting `CLOUD_RUN_AUTH_HEADER=authorization` moves the application bearer token into
+ * `X-BVA-Authorization` and places the Google ID token in `Authorization`.
+ */
+export function createVercelCloudRunProxyHandler(
+  options?: VercelCloudRunProxyOptions
+): express.RequestHandler {
   const timeoutMs = options?.timeoutMs ?? 25_000;
   const maxBodyBytes = options?.maxBodyBytes ?? 10 * 1024 * 1024; // 10 MB for photo uploads
 
   return async (req, res) => {
-    const rawTarget = options?.targetBaseUrl ?? process.env.CLOUD_RUN_API_URL;
+    const env = options?.env ?? process.env;
+    const rawTarget = options?.targetBaseUrl ?? env.CLOUD_RUN_API_URL;
     const validated = validateCloudRunTargetUrl(rawTarget, {
       allowLocalHttpForTesting: options?.allowLocalHttpForTesting
     });
@@ -299,6 +343,31 @@ export function createVercelCloudRunProxyHandler(options?: {
         code: 'CLOUD_RUN_BACKEND_NOT_CONFIGURED',
         message:
           'The shared Google Cloud Run API backend is not configured on this deployment. Set CLOUD_RUN_API_URL in Vercel Environment Variables.'
+      });
+    }
+
+    // Prevent proxy loops (header marker or self-targeting host)
+    const existingForwardMarker =
+      typeof req.headers['x-bva-forwarded-by'] === 'string'
+        ? req.headers['x-bva-forwarded-by'].toLowerCase()
+        : '';
+    if (existingForwardMarker.includes('vercel-cloud-run-proxy')) {
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(508).json({
+        code: 'PROXY_LOOP_DETECTED',
+        message: 'Circular proxy request rejected.'
+      });
+    }
+
+    const incomingHost =
+      (typeof req.headers['x-forwarded-host'] === 'string' && req.headers['x-forwarded-host'].split(',')[0].trim()) ||
+      (typeof req.headers.host === 'string' && req.headers.host.trim()) ||
+      '';
+    if (incomingHost && incomingHost.toLowerCase() === validated.baseUrl.host.toLowerCase()) {
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(508).json({
+        code: 'PROXY_LOOP_DETECTED',
+        message: 'CLOUD_RUN_API_URL cannot point back to the same Vercel host.'
       });
     }
 
@@ -330,7 +399,7 @@ export function createVercelCloudRunProxyHandler(options?: {
     for (const [key, value] of Object.entries(req.headers)) {
       const lower = key.toLowerCase();
       if (HOP_BY_HOP_REQUEST_HEADERS.has(lower)) continue;
-      if (lower === 'x-bva-proxy-secret') continue;
+      if (STRIPPED_INTERNAL_REQUEST_HEADERS.has(lower)) continue;
       if (typeof value === 'string') {
         forwardHeaders.set(key, value);
       } else if (Array.isArray(value)) {
@@ -340,17 +409,54 @@ export function createVercelCloudRunProxyHandler(options?: {
       }
     }
 
-    const incomingHost =
-      (typeof req.headers['x-forwarded-host'] === 'string' && req.headers['x-forwarded-host'].split(',')[0].trim()) ||
-      (typeof req.headers.host === 'string' && req.headers.host.trim()) ||
-      '';
     if (incomingHost) {
       forwardHeaders.set('x-forwarded-host', incomingHost);
     }
     forwardHeaders.set('x-forwarded-proto', 'https');
     forwardHeaders.set('x-bva-forwarded-by', 'vercel-cloud-run-proxy');
 
-    const proxySecret = (options?.proxySecret ?? process.env.BVA_PROXY_SHARED_SECRET ?? '').trim();
+    // Obtain Google Cloud Run IAM OIDC ID token via Vercel OIDC + Workload Identity Federation
+    let cloudRunIdToken: string | null = null;
+    try {
+      if (options?.idTokenProvider) {
+        cloudRunIdToken = await options.idTokenProvider(req, validated.baseUrl.origin);
+      } else {
+        const wifConfig = resolveGcpWifOidcConfig(validated.baseUrl.origin, env);
+        if (wifConfig) {
+          const vercelOidcToken = extractVercelOidcToken(req, env);
+          const minted = await mintCloudRunIdTokenViaVercelOidc({
+            config: wifConfig,
+            subjectToken: vercelOidcToken,
+            fetchImpl: options?.oidcFetchImpl
+          });
+          cloudRunIdToken = minted.token;
+        }
+      }
+    } catch (err) {
+      console.error('Vercel-to-Cloud-Run OIDC authentication error:', safeErrorMessage(err));
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(502).json({
+        code: 'CLOUD_RUN_OIDC_AUTH_FAILED',
+        message: 'Unable to authenticate with private Google Cloud Run backend.'
+      });
+    }
+
+    if (cloudRunIdToken) {
+      const authHeaderMode = (env.CLOUD_RUN_AUTH_HEADER || 'x-serverless-authorization').trim().toLowerCase();
+      if (authHeaderMode === 'authorization') {
+        const existingAppAuth = forwardHeaders.get('authorization');
+        if (existingAppAuth) {
+          forwardHeaders.set('x-bva-authorization', existingAppAuth);
+        }
+        forwardHeaders.set('authorization', `Bearer ${cloudRunIdToken}`);
+      } else {
+        // Cloud Run natively validates X-Serverless-Authorization for IAM invocation
+        // while leaving application-level Authorization headers untouched.
+        forwardHeaders.set('x-serverless-authorization', `Bearer ${cloudRunIdToken}`);
+      }
+    }
+
+    const proxySecret = (options?.proxySecret ?? env.BVA_PROXY_SHARED_SECRET ?? '').trim();
     if (proxySecret) {
       forwardHeaders.set('x-bva-proxy-secret', proxySecret);
     }
@@ -398,6 +504,7 @@ export function createVercelCloudRunProxyHandler(options?: {
       return res.send(Buffer.from(arrayBuf));
     } catch (err) {
       const isTimeout = err instanceof Error && err.name === 'AbortError';
+      console.error('Cloud Run proxy request failed:', safeErrorMessage(err));
       res.setHeader('Cache-Control', 'no-store');
       return res.status(isTimeout ? 504 : 502).json({
         code: isTimeout ? 'CLOUD_RUN_TIMEOUT' : 'CLOUD_RUN_UNREACHABLE',

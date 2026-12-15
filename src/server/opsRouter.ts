@@ -1,7 +1,15 @@
 import express from 'express';
 import QRCode from 'qrcode';
 import { and, count, desc, eq, gte, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
-import { db, getDatabaseRuntimeSummary, getPostgresPoolStats, isPostgresConfigured } from '../db/index.ts';
+import {
+  db,
+  ensureDatabaseReady,
+  getDatabaseRuntimeSummary,
+  getPostgresPoolStats,
+  isPostgresConfigured,
+  isProductionMode
+} from '../db/index.ts';
+import { ensurePostgresSchemaReady } from '../db/ensureSchema.ts';
 import {
   bvaDuplicateCases,
   bvaLocalities,
@@ -37,12 +45,14 @@ import {
   sanitizeCardText
 } from '../utils/membershipRules.ts';
 import {
-  SlidingWindowRateLimiter,
-  buildPhotoRouteUrl,
+  buildSignedPhotoRouteUrl,
   getMembershipRuntimeStats,
   hashClientIp,
   verifyMobileNumberHashAsync
 } from './membershipSecurity.ts';
+import { SharedPostgresRateLimiter } from './sharedRateLimiter.ts';
+import { safeErrorMessage } from './logRedactor.ts';
+import { isGcsPhotoStorageEnabled } from './photoStorage.ts';
 import {
   buildTotpOtpauthUri,
   decryptMemberMobile,
@@ -111,10 +121,14 @@ function getClientIp(req: express.Request): string {
 }
 
 function extractBearer(req: express.Request): string | null {
-  const header = req.headers.authorization;
-  if (!header || !header.startsWith('Bearer ')) return null;
-  const token = header.slice('Bearer '.length).trim();
-  return token.startsWith('bva_ops_') ? token : null;
+  const candidates = [req.headers['x-bva-authorization'], req.headers.authorization];
+  for (const header of candidates) {
+    if (typeof header === 'string' && header.startsWith('Bearer ')) {
+      const token = header.slice('Bearer '.length).trim();
+      if (token.startsWith('bva_ops_')) return token;
+    }
+  }
+  return null;
 }
 
 function resolvePublicOrigin(req?: express.Request): string {
@@ -206,11 +220,111 @@ export async function recordTelemetryError(
   }
 }
 
+export type OpsStorageMode = 'persistent_cloud' | 'local_embedded' | 'ephemeral_serverless';
+
+export interface OpsBootstrapStatusPayload {
+  needsOwnerClaim: boolean;
+  publicClaimDisabled?: boolean;
+  dbReady: boolean;
+  persistent: boolean;
+  storageMode: OpsStorageMode;
+  databaseProvider: 'google_cloud_sql' | 'postgres_url' | 'embedded_pglite' | 'unconfigured';
+  errorCode?: 'DATABASE_UNAVAILABLE';
+}
+
+export function buildOpsBootstrapStatusPayload(params: {
+  dbReady: boolean;
+  totalStaff: number;
+  externalDb: boolean;
+  databaseProvider: OpsBootstrapStatusPayload['databaseProvider'];
+  isVercelRuntime: boolean;
+  isProductionRuntime?: boolean;
+}): OpsBootstrapStatusPayload {
+  const persistent = params.externalDb || !params.isVercelRuntime;
+  const storageMode: OpsStorageMode = params.externalDb
+    ? 'persistent_cloud'
+    : params.isVercelRuntime
+      ? 'ephemeral_serverless'
+      : 'local_embedded';
+  const publicClaimDisabled = Boolean(params.isProductionRuntime);
+
+  if (!params.dbReady) {
+    return {
+      // CRITICAL: Never falsely prompt to create a new System Owner when the DB is simply unreachable.
+      needsOwnerClaim: false,
+      ...(publicClaimDisabled ? { publicClaimDisabled: true } : {}),
+      dbReady: false,
+      persistent,
+      storageMode,
+      databaseProvider: params.databaseProvider,
+      errorCode: 'DATABASE_UNAVAILABLE'
+    };
+  }
+
+  return {
+    needsOwnerClaim: publicClaimDisabled ? false : params.totalStaff === 0,
+    ...(publicClaimDisabled ? { publicClaimDisabled: true } : {}),
+    dbReady: true,
+    persistent,
+    storageMode,
+    databaseProvider: params.databaseProvider
+  };
+}
+
+/**
+ * Optional server-side System Owner bootstrap strictly from environment variables
+ * (`OPS_OWNER_EMAIL` + `OPS_OWNER_PASSWORD`, optional `OPS_OWNER_NAME`).
+ * Runs ONLY when 0 staff accounts exist; never overwrites existing staff accounts
+ * and still requires mandatory TOTP MFA enrollment on first sign-in.
+ */
+async function ensureEnvSystemOwnerIfConfigured(): Promise<void> {
+  const email = (process.env.OPS_OWNER_EMAIL || '').trim().toLowerCase();
+  const password = process.env.OPS_OWNER_PASSWORD || '';
+  if (!email || !password) return;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return;
+  if (!validateStaffPasswordStrength(password).valid) return;
+
+  const fullName = sanitizeCardText(process.env.OPS_OWNER_NAME || 'System Owner') || 'System Owner';
+  try {
+    await db.transaction(async (tx) => {
+      const existing = await tx.select({ total: count() }).from(bvaStaffAccounts);
+      if (Number(existing[0]?.total ?? 0) > 0) {
+        return;
+      }
+      const mfaSecret = generateBase32Secret();
+      const mfaSecretEnc = encryptMfaSecret(mfaSecret);
+      const passwordHash = hashStaffPassword(password);
+      await tx.insert(bvaStaffAccounts).values({
+        email,
+        fullName,
+        role: 'system_owner',
+        passwordHash,
+        mfaSecretEnc,
+        mfaEnabled: false,
+        status: 'active'
+      });
+    });
+  } catch (err) {
+    console.warn(
+      'ops env owner bootstrap skipped:',
+      err instanceof Error ? err.message : 'unknown'
+    );
+  }
+}
+
 export function createOpsApiRouter() {
   const router = express.Router();
 
-  const authLimiter = new SlidingWindowRateLimiter(15, 15 * 60 * 1000);
-  const opsReadLimiter = new SlidingWindowRateLimiter(240, 5 * 60 * 1000);
+  const authLimiter = new SharedPostgresRateLimiter({
+    namespace: 'ops:auth',
+    maxRequests: 15,
+    windowMs: 15 * 60 * 1000
+  });
+  const opsReadLimiter = new SharedPostgresRateLimiter({
+    namespace: 'ops:read',
+    maxRequests: 240,
+    windowMs: 5 * 60 * 1000
+  });
 
   // Security headers for restricted operations API
   router.use((_req, res, next) => {
@@ -220,14 +334,28 @@ export function createOpsApiRouter() {
     next();
   });
 
-  // Guard if database engine is unavailable
+  // Guard if database engine is unavailable (always enforce production owner-claim lockdown first)
   router.use((req, res, next) => {
+    if (isProductionMode() && req.method === 'POST' && req.path === '/auth/claim-owner') {
+      return res.status(403).json({
+        code: 'OWNER_CLAIM_DISABLED_IN_PRODUCTION',
+        message:
+          'Public first-run System Owner claiming is disabled in production. Initialize the administrator using the one-time Cloud Run bootstrap job.'
+      });
+    }
     if (!isPostgresConfigured()) {
       if (req.method === 'GET' && req.path === '/bootstrap-status') {
-        return res.status(200).json({
-          needsOwnerClaim: true,
-          dbReady: false
-        });
+        const dbSummary = getDatabaseRuntimeSummary();
+        return res.status(200).json(
+          buildOpsBootstrapStatusPayload({
+            dbReady: false,
+            totalStaff: 0,
+            externalDb: dbSummary.external,
+            databaseProvider: dbSummary.provider,
+            isVercelRuntime: Boolean(process.env.VERCEL),
+            isProductionRuntime: isProductionMode()
+          })
+        );
       }
       return res.status(503).json({
         code: 'DATABASE_UNAVAILABLE',
@@ -325,27 +453,77 @@ export function createOpsApiRouter() {
     };
   }
 
-  // 1. Bootstrap status (publicly reveals ONLY whether zero staff accounts exist — zero emails or secrets)
+  // 1. Bootstrap status (publicly reveals ONLY whether zero staff accounts exist & storage readiness — zero emails or secrets)
   router.get('/bootstrap-status', async (_req, res) => {
+    const dbSummary = getDatabaseRuntimeSummary();
+    const isVercelRuntime = Boolean(process.env.VERCEL);
+    const isProd = isProductionMode();
     try {
-      const result = await db.select({ total: count() }).from(bvaStaffAccounts);
+      const ready = await ensureDatabaseReady();
+      if (!ready) {
+        return res.status(200).json(
+          buildOpsBootstrapStatusPayload({
+            dbReady: false,
+            totalStaff: 0,
+            externalDb: dbSummary.external,
+            databaseProvider: dbSummary.provider,
+            isVercelRuntime,
+            isProductionRuntime: isProd
+          })
+        );
+      }
+      await ensurePostgresSchemaReady();
+      if (!isProd) {
+        await ensureEnvSystemOwnerIfConfigured();
+      }
+
+      let result: Array<{ total: number }>;
+      try {
+        result = await db.select({ total: count() }).from(bvaStaffAccounts);
+      } catch {
+        // Retry once after brief delay for serverless Postgres cold-start wakeup
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        await ensurePostgresSchemaReady();
+        result = await db.select({ total: count() }).from(bvaStaffAccounts);
+      }
+
       const totalStaff = Number(result[0]?.total ?? 0);
-      return res.status(200).json({
-        needsOwnerClaim: totalStaff === 0,
-        dbReady: true
-      });
+      return res.status(200).json(
+        buildOpsBootstrapStatusPayload({
+          dbReady: true,
+          totalStaff,
+          externalDb: dbSummary.external,
+          databaseProvider: dbSummary.provider,
+          isVercelRuntime,
+          isProductionRuntime: isProd
+        })
+      );
     } catch {
-      return res.status(200).json({
-        needsOwnerClaim: true,
-        dbReady: false
-      });
+      return res.status(200).json(
+        buildOpsBootstrapStatusPayload({
+          dbReady: false,
+          totalStaff: 0,
+          externalDb: dbSummary.external,
+          databaseProvider: dbSummary.provider,
+          isVercelRuntime,
+          isProductionRuntime: isProd
+        })
+      );
     }
   });
 
-  // 2. First-run System Owner claim (locks permanently once any staff account exists)
+  // 2. First-run System Owner claim (DISABLED in production; use secure one-time Cloud Run bootstrap job)
   router.post('/auth/claim-owner', express.json({ limit: '16kb' }), async (req, res) => {
+    if (isProductionMode()) {
+      return res.status(403).json({
+        code: 'OWNER_CLAIM_DISABLED_IN_PRODUCTION',
+        message:
+          'Public first-run System Owner claiming is disabled in production. Initialize the administrator using the one-time Cloud Run bootstrap job.'
+      });
+    }
+
     const clientIp = getClientIp(req);
-    const rate = authLimiter.check(`claim:${clientIp}`);
+    const rate = await authLimiter.check(`claim:${clientIp}`);
     if (!rate.allowed) {
       res.setHeader('Retry-After', String(rate.retryAfterSec));
       return res.status(429).json({ code: 'RATE_LIMITED', message: 'Too many attempts. Wait and retry.' });
@@ -368,6 +546,10 @@ export function createOpsApiRouter() {
     }
 
     try {
+      await ensureDatabaseReady();
+      await ensurePostgresSchemaReady();
+      await ensureEnvSystemOwnerIfConfigured();
+
       const mfaSecret = generateBase32Secret();
       const mfaSecretEnc = encryptMfaSecret(mfaSecret);
       const passwordHash = hashStaffPassword(password);
@@ -375,6 +557,7 @@ export function createOpsApiRouter() {
       const sessionId = generateEntityId('SES');
 
       const created = await db.transaction(async (tx) => {
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('bva_ops_claim_owner'))`);
         const existing = await tx.select({ total: count() }).from(bvaStaffAccounts);
         if (Number(existing[0]?.total ?? 0) > 0) {
           return null;
@@ -439,7 +622,7 @@ export function createOpsApiRouter() {
         }
       });
     } catch (err) {
-      console.error('claim-owner error:', err);
+      console.error('claim-owner error:', safeErrorMessage(err));
       return res.status(503).json({
         code: 'SERVICE_UNAVAILABLE',
         message: 'Unable to initialize System Owner account.'
@@ -450,7 +633,7 @@ export function createOpsApiRouter() {
   // 3. Staff password sign-in (step 1 of mandatory MFA)
   router.post('/auth/login', express.json({ limit: '16kb' }), async (req, res) => {
     const clientIp = getClientIp(req);
-    const rate = authLimiter.check(`login:${clientIp}`);
+    const rate = await authLimiter.check(`login:${clientIp}`);
     if (!rate.allowed) {
       res.setHeader('Retry-After', String(rate.retryAfterSec));
       return res.status(429).json({
@@ -467,6 +650,10 @@ export function createOpsApiRouter() {
     }
 
     try {
+      await ensureDatabaseReady();
+      await ensurePostgresSchemaReady();
+      await ensureEnvSystemOwnerIfConfigured();
+
       const rows = await db
         .select()
         .from(bvaStaffAccounts)
@@ -582,7 +769,7 @@ export function createOpsApiRouter() {
 
       return res.status(200).json(responsePayload);
     } catch (err) {
-      console.error('ops login error:', err);
+      console.error('ops login error:', safeErrorMessage(err));
       return res.status(503).json({
         code: 'SERVICE_UNAVAILABLE',
         message: 'Staff authentication service is temporarily unavailable.'
@@ -593,7 +780,7 @@ export function createOpsApiRouter() {
   // 4. Mandatory 6-digit TOTP MFA verification (step 2)
   router.post('/auth/verify-mfa', express.json({ limit: '8kb' }), async (req, res) => {
     const clientIp = getClientIp(req);
-    const rate = authLimiter.check(`mfa:${clientIp}`);
+    const rate = await authLimiter.check(`mfa:${clientIp}`);
     if (!rate.allowed) {
       res.setHeader('Retry-After', String(rate.retryAfterSec));
       return res.status(429).json({ code: 'RATE_LIMITED', message: 'Too many MFA verification attempts.' });
@@ -621,7 +808,17 @@ export function createOpsApiRouter() {
         return res.status(403).json({ code: 'ACCOUNT_INACTIVE', message: 'Staff account is inactive.' });
       }
 
-      const secret = decryptMfaSecret(staff.mfaSecretEnc);
+      let secret: string;
+      try {
+        secret = decryptMfaSecret(staff.mfaSecretEnc);
+      } catch (decryptErr) {
+        console.error('MFA secret decryption failed (OPS_MASTER_SECRET mismatch):', decryptErr);
+        return res.status(409).json({
+          code: 'MFA_KEY_MISMATCH',
+          message:
+            'Your server encryption key (OPS_MASTER_SECRET) does not match the key used when this staff account was created. Configure the matching OPS_MASTER_SECRET in your deployment Environment Variables.'
+        });
+      }
       if (!verifyTotpCode(secret, totpCode, 1)) {
         await writeAuditLog({
           staffEmail: staff.email,
@@ -721,12 +918,17 @@ export function createOpsApiRouter() {
 
   // Rate limit authenticated ops endpoints
   router.use((req, res, next) => {
-    const rate = opsReadLimiter.check(`ops:${getClientIp(req)}`);
-    if (!rate.allowed) {
-      res.setHeader('Retry-After', String(rate.retryAfterSec));
-      return res.status(429).json({ code: 'RATE_LIMITED', message: 'Too many operations requests.' });
-    }
-    return next();
+    void opsReadLimiter
+      .check(`ops:${getClientIp(req)}`)
+      .then((rate) => {
+        if (!rate.allowed) {
+          res.setHeader('Retry-After', String(rate.retryAfterSec));
+          res.status(429).json({ code: 'RATE_LIMITED', message: 'Too many operations requests.' });
+          return;
+        }
+        next();
+      })
+      .catch((err) => next(err));
   });
 
   // 7. OVERVIEW DASHBOARD (Real Cloud SQL Aggregates Only — Zero Invented Metrics)
@@ -1013,7 +1215,7 @@ export function createOpsApiRouter() {
           qrTokenVersion: member.qrTokenVersion,
           qrStatus: member.qrStatus,
           qrUrl: origin ? buildPublicMembershipQrUrl(origin, member.membershipCode) : '',
-          photoUrl: buildPhotoRouteUrl(member.photoObjectKey),
+          photoUrl: buildSignedPhotoRouteUrl(member.photoObjectKey, { scope: 'staff' }),
           issuedAt: member.issuedAt.toISOString(),
           updatedAt: member.updatedAt.toISOString(),
           hasLinkedGoogleAccount: Boolean(member.ownerFirebaseUid),
@@ -3140,10 +3342,11 @@ export function createOpsApiRouter() {
           },
           {
             id: 'photo_object_storage',
-            label: 'Member Portrait Storage Tier (500k+ Scale)',
-            status: 'warning',
-            detail:
-              'Portraits are currently stored as Base64 inside bva_member_photos. Offload binary portraits to a private object storage bucket before exceeding 50,000+ active records.'
+            label: 'Member Portrait Storage Tier (100k+ Scale)',
+            status: isGcsPhotoStorageEnabled() ? 'healthy' : 'warning',
+            detail: isGcsPhotoStorageEnabled()
+              ? 'Private Google Cloud Storage bucket is active for WebP member portraits with legacy Base64 read compatibility.'
+              : 'GCS_PHOTOS_BUCKET is not set. Configure a private Google Cloud Storage bucket for production member photographs.'
           },
           {
             id: 'backup_and_recovery',
@@ -3151,7 +3354,7 @@ export function createOpsApiRouter() {
             status: getDatabaseRuntimeSummary().external ? 'info' : 'warning',
             detail: getDatabaseRuntimeSummary().external
               ? 'Managed externally in your PostgreSQL provider console; verify PITR retention and run periodic restore drills.'
-              : 'No external managed PostgreSQL database is connected yet. Connect Neon, Supabase, or Cloud SQL via DATABASE_URL for permanent storage and automated backups.'
+              : 'No external managed PostgreSQL database is connected yet. Connect Cloud SQL PostgreSQL for permanent storage and automated backups.'
           }
         ],
         errors24h
@@ -3159,7 +3362,7 @@ export function createOpsApiRouter() {
     } catch (err) {
       return res.status(503).json({
         checkedAt,
-        database: { connected: false, error: err instanceof Error ? err.message : 'Connection failed' }
+        database: { connected: false, error: safeErrorMessage(err, 'Connection failed') }
       });
     }
   });

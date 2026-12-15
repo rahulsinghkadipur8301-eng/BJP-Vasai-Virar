@@ -1,20 +1,66 @@
 import crypto from 'node:crypto';
+import { isProductionMode, resolveDatabaseUrlFromEnv } from '../db/env.ts';
 import { CROCKFORD_ALPHABET } from '../utils/membershipRules.ts';
 
 const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const EPHEMERAL_FALLBACK_SECRET = crypto.randomBytes(32).toString('hex');
 
-function getMasterKeyMaterial(): Buffer {
+export function deriveMasterKeyMaterialFromSeed(seed: string): Buffer {
+  return crypto.createHash('sha256').update(`bva-ops-v4:${seed}`).digest();
+}
+
+export function resolveMasterKeyMaterial(env: NodeJS.ProcessEnv = process.env): Buffer {
+  const explicit = (env.OPS_MASTER_SECRET || '').trim();
+  if (isProductionMode(env)) {
+    if (explicit.length < 32) {
+      throw new Error(
+        'MISSING_PRODUCTION_OPS_MASTER_SECRET: OPS_MASTER_SECRET must be set to at least 32 random characters in production. Ephemeral or password-derived keys are disabled.'
+      );
+    }
+    return deriveMasterKeyMaterialFromSeed(explicit);
+  }
   const configured = (
-    process.env.OPS_MASTER_SECRET ||
-    process.env.MEMBERSHIP_TOKEN_SECRET ||
-    process.env.SQL_PASSWORD ||
-    process.env.DATABASE_URL ||
-    process.env.POSTGRES_URL ||
+    explicit ||
+    env.MEMBERSHIP_TOKEN_SECRET ||
+    env.SQL_PASSWORD ||
+    resolveDatabaseUrlFromEnv(env) ||
     ''
   ).trim();
   const seed = configured.length >= 12 ? configured : EPHEMERAL_FALLBACK_SECRET;
-  return crypto.createHash('sha256').update(`bva-ops-v4:${seed}`).digest();
+  return deriveMasterKeyMaterialFromSeed(seed);
+}
+
+function getMasterKeyMaterial(): Buffer {
+  return resolveMasterKeyMaterial(process.env);
+}
+
+export function decryptEnvelopeWithKey(
+  encoded: string,
+  expectedPrefix: 'gcm1' | 'mob1',
+  key: Buffer
+): string {
+  const parts = (encoded || '').split(':');
+  if (parts.length !== 4 || parts[0] !== expectedPrefix) {
+    throw new Error(`Invalid encrypted ${expectedPrefix} envelope`);
+  }
+  const iv = Buffer.from(parts[1], 'base64url');
+  const tag = Buffer.from(parts[2], 'base64url');
+  const ciphertext = Buffer.from(parts[3], 'base64url');
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+  decipher.setAuthTag(tag);
+  return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8');
+}
+
+export function encryptEnvelopeWithKey(
+  plaintext: string,
+  prefix: 'gcm1' | 'mob1',
+  key: Buffer
+): string {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const ciphertext = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${prefix}:${iv.toString('base64url')}:${tag.toString('base64url')}:${ciphertext.toString('base64url')}`;
 }
 
 export function hashStaffPassword(password: string): string {

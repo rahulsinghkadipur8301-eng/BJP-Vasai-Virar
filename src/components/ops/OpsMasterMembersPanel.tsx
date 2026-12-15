@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
   ChevronLeft,
@@ -7,6 +8,7 @@ import {
   Columns,
   Download,
   Filter,
+  RefreshCw,
   Search,
   SlidersHorizontal
 } from 'lucide-react';
@@ -59,6 +61,8 @@ interface QueryResponse {
   totalPages: number;
   filterSummary: string;
   piiAuthorized: boolean;
+  databasePersistent?: boolean;
+  databaseProvider?: string;
 }
 
 const ALL_TABLE_COLUMNS: Array<{ key: string; label: string; sortKey?: string; defaultOn?: boolean }> = [
@@ -274,6 +278,16 @@ export const OpsMasterMembersPanel: React.FC<OpsMasterMembersPanelProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              onClick={() => void runQuery()}
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 disabled:opacity-60 cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              {tr('Refresh', 'ताजे करा')}
+            </button>
+
+            <button
+              type="button"
               onClick={() => setFilterOpen((o) => !o)}
               className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border text-xs font-bold cursor-pointer ${
                 activeFilterCount > 0 || filterOpen
@@ -456,6 +470,22 @@ export const OpsMasterMembersPanel: React.FC<OpsMasterMembersPanelProps> = ({
           </div>
         )}
 
+        {data && data.databasePersistent === false && (
+          <div
+            role="alert"
+            data-testid="ops-members-temp-db-warning"
+            className="px-4 py-3 text-xs text-amber-950 bg-amber-50 border-b border-amber-200 flex items-start gap-2.5"
+          >
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <span>
+              {tr(
+                'Temporary serverless storage is active on this Vercel deployment. To view and retain real member registrations across cold starts, set DATABASE_URL (Neon/Supabase/Vercel Postgres) or CLOUD_RUN_API_URL in Vercel Environment Variables and redeploy.',
+                'या Vercel सर्व्हरवर सध्या तात्पुरता डेटाबेस सक्रिय आहे. सदस्य नोंदी कायमस्वरूपी जतन करण्यासाठी Vercel Environment Variables मध्ये DATABASE_URL किंवा CLOUD_RUN_API_URL जोडून री-डिप्लॉय करा.'
+              )}
+            </span>
+          </div>
+        )}
+
         {/* MOBILE CARD LIST (< md) — Zero Horizontal Squeezing, Full Tap-to-Open Member Drawer */}
         <div className="md:hidden divide-y divide-slate-100" data-testid="ops-mobile-member-cards">
           {loading ? (
@@ -464,7 +494,15 @@ export const OpsMasterMembersPanel: React.FC<OpsMasterMembersPanelProps> = ({
             </div>
           ) : !data || data.items.length === 0 ? (
             <div className="px-4 py-10 text-center text-sm text-slate-500">
-              No membership records match your active search or filters.
+              {appliedSearch || activeFilterCount > 0 || lockedWardId
+                ? tr(
+                    'No membership records match your active search or filters.',
+                    'तुमच्या शोध किंवा फिल्टरशी जुळणाऱ्या सदस्य नोंदी आढळल्या नाहीत.'
+                  )
+                : tr(
+                    'No membership registrations are stored in this database yet.',
+                    'या डेटाबेसमध्ये अजून कोणतीही सदस्य नोंदणी नाही.'
+                  )}
             </div>
           ) : (
             data.items.map((row) => (
@@ -557,7 +595,15 @@ export const OpsMasterMembersPanel: React.FC<OpsMasterMembersPanelProps> = ({
               ) : !data || data.items.length === 0 ? (
                 <tr>
                   <td colSpan={visibleColumns.length + 1} className="px-4 py-10 text-center text-slate-500">
-                    No membership records match your active search or filters.
+                    {appliedSearch || activeFilterCount > 0 || lockedWardId
+                      ? tr(
+                          'No membership records match your active search or filters.',
+                          'तुमच्या शोध किंवा फिल्टरशी जुळणाऱ्या सदस्य नोंदी आढळल्या नाहीत.'
+                        )
+                      : tr(
+                          'No membership registrations are stored in this database yet.',
+                          'या डेटाबेसमध्ये अजून कोणतीही सदस्य नोंदणी नाही.'
+                        )}
                   </td>
                 </tr>
               ) : (

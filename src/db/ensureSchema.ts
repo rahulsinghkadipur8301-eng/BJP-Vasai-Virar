@@ -1,12 +1,13 @@
 import { sql } from 'drizzle-orm';
 import { db, ensureDatabaseReady, isPostgresConfigured } from './index.ts';
+import { safeErrorMessage } from '../server/logRedactor.ts';
 
 let schemaEnsured = false;
 let mobileEncryptedColumnAvailable = true;
 let lastSchemaAttemptAt = 0;
 let schemaEnsureInFlight: Promise<boolean> | null = null;
 
-const RETRY_COOLDOWN_MS = 60_000;
+const RETRY_COOLDOWN_MS = 3_000;
 
 const REQUIRED_TABLES = [
   'bva_member_photos',
@@ -16,8 +17,11 @@ const REQUIRED_TABLES = [
   'bva_card_issuances',
   'bva_qr_verifications',
   'bva_staff_accounts',
+  'bva_staff_sessions',
+  'bva_ops_audit_logs',
   'bva_events',
-  'bva_event_organizer_accounts'
+  'bva_event_organizer_accounts',
+  'bva_rate_limit_buckets'
 ] as const;
 
 const REQUIRED_MEMBERSHIP_COLUMNS = [
@@ -109,9 +113,24 @@ export const POSTGRES_SCHEMA_COMPAT_STATEMENTS: readonly string[] = [
     mime_type TEXT NOT NULL,
     byte_size INTEGER NOT NULL,
     sha256 TEXT NOT NULL,
-    data_base64 TEXT NOT NULL,
+    data_base64 TEXT,
+    storage_provider TEXT NOT NULL DEFAULT 'postgres_base64',
+    gcs_bucket TEXT,
+    gcs_object_path TEXT,
+    width INTEGER,
+    height INTEGER,
+    migrated_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`,
+  `ALTER TABLE bva_member_photos
+    ADD COLUMN IF NOT EXISTS storage_provider TEXT NOT NULL DEFAULT 'postgres_base64',
+    ADD COLUMN IF NOT EXISTS gcs_bucket TEXT,
+    ADD COLUMN IF NOT EXISTS gcs_object_path TEXT,
+    ADD COLUMN IF NOT EXISTS width INTEGER,
+    ADD COLUMN IF NOT EXISTS height INTEGER,
+    ADD COLUMN IF NOT EXISTS migrated_at TIMESTAMPTZ`,
+  `ALTER TABLE bva_member_photos ALTER COLUMN data_base64 DROP NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS idx_bva_member_photos_provider ON bva_member_photos (storage_provider)`,
   `CREATE TABLE IF NOT EXISTS bva_wards (
     ward_id TEXT PRIMARY KEY,
     jurisdiction TEXT NOT NULL DEFAULT 'VVCMC',
@@ -326,6 +345,10 @@ export const POSTGRES_SCHEMA_COMPAT_STATEMENTS: readonly string[] = [
 
   `CREATE INDEX IF NOT EXISTS idx_bva_memberships_mobile_last4_status ON bva_memberships (mobile_last4, record_status, issued_at)`,
   `CREATE INDEX IF NOT EXISTS idx_bva_memberships_blood_group ON bva_memberships (blood_group)`,
+  `CREATE INDEX IF NOT EXISTS idx_bva_memberships_status_issued ON bva_memberships (record_status, issued_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_bva_memberships_jurisdiction_ward_status ON bva_memberships (ward_jurisdiction, residential_ward_number, record_status)`,
+  `CREATE INDEX IF NOT EXISTS idx_bva_memberships_constituency_status ON bva_memberships (assembly_constituency, record_status)`,
+  `CREATE INDEX IF NOT EXISTS idx_bva_memberships_pin_status ON bva_memberships (pin_code, record_status)`,
 
   // Operational & audit tables
   `CREATE TABLE IF NOT EXISTS bva_ward_corrections (
@@ -588,7 +611,14 @@ export const POSTGRES_SCHEMA_COMPAT_STATEMENTS: readonly string[] = [
     outcome TEXT NOT NULL,
     response_json TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-  )`
+  )`,
+  `CREATE TABLE IF NOT EXISTS bva_rate_limit_buckets (
+    bucket_key TEXT PRIMARY KEY,
+    window_start TIMESTAMPTZ NOT NULL,
+    hit_count INTEGER NOT NULL DEFAULT 1,
+    expires_at TIMESTAMPTZ NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_bva_rate_limit_expires ON bva_rate_limit_buckets (expires_at)`
 ];
 
 async function inspectExistingSchema(): Promise<{
@@ -607,14 +637,18 @@ async function inspectExistingSchema(): Promise<{
         'bva_card_issuances',
         'bva_qr_verifications',
         'bva_staff_accounts',
+        'bva_staff_sessions',
+        'bva_ops_audit_logs',
         'bva_events',
-        'bva_event_organizer_accounts'
+        'bva_event_organizer_accounts',
+        'bva_rate_limit_buckets'
       )
   `);
 
   const rows = (result as { rows?: Array<{ table_name?: string; column_name?: string }> }).rows || [];
   const presentTables = new Set<string>();
   const membershipColumns = new Set<string>();
+  const photoColumns = new Set<string>();
 
   for (const row of rows) {
     if (row.table_name) {
@@ -622,11 +656,17 @@ async function inspectExistingSchema(): Promise<{
       if (row.table_name === 'bva_memberships' && row.column_name) {
         membershipColumns.add(row.column_name);
       }
+      if (row.table_name === 'bva_member_photos' && row.column_name) {
+        photoColumns.add(row.column_name);
+      }
     }
   }
 
   const allTablesPresent = REQUIRED_TABLES.every((t) => presentTables.has(t));
-  const allColsPresent = REQUIRED_MEMBERSHIP_COLUMNS.every((c) => membershipColumns.has(c));
+  const allColsPresent =
+    REQUIRED_MEMBERSHIP_COLUMNS.every((c) => membershipColumns.has(c)) &&
+    photoColumns.has('storage_provider') &&
+    photoColumns.has('gcs_object_path');
 
   return {
     allPresent: allTablesPresent && allColsPresent,
@@ -667,7 +707,14 @@ export async function ensurePostgresSchemaReady(): Promise<boolean> {
       if (!dbReady) {
         return false;
       }
-      const before = await inspectExistingSchema();
+      let before: { allPresent: boolean; hasMobileNumberEncrypted: boolean };
+      try {
+        before = await inspectExistingSchema();
+      } catch {
+        // Retry once after brief backoff to ride out serverless Postgres scale-to-zero cold starts (Neon/Cloud SQL)
+        await new Promise((resolve) => setTimeout(resolve, 350));
+        before = await inspectExistingSchema();
+      }
       mobileEncryptedColumnAvailable = before.hasMobileNumberEncrypted;
       if (before.allPresent) {
         schemaEnsured = true;
@@ -689,10 +736,7 @@ export async function ensurePostgresSchemaReady(): Promise<boolean> {
       schemaEnsured = after.allPresent;
       return schemaEnsured;
     } catch (err) {
-      console.error(
-        '[db-schema] ensurePostgresSchemaReady warning:',
-        err instanceof Error ? err.message : 'unknown'
-      );
+      console.error('[db-schema] ensurePostgresSchemaReady warning:', safeErrorMessage(err));
       return false;
     } finally {
       schemaEnsureInFlight = null;

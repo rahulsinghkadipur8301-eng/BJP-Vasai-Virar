@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import express from 'express';
 import { SQL, and, asc, count, desc, eq, ilike, or } from 'drizzle-orm';
-import { db } from '../db/index.ts';
+import { db, getDatabaseRuntimeSummary } from '../db/index.ts';
 import {
   bvaAttendanceCorrections,
   bvaCardIssuances,
@@ -38,10 +38,15 @@ import {
   sanitizeCardText
 } from '../utils/membershipRules.ts';
 import {
-  buildPhotoRouteUrl,
+  buildSignedPhotoRouteUrl,
   hashMobileNumberAsync
 } from './membershipSecurity.ts';
-import { validateAndSanitizePhotoDataUrl } from './photoSanitizer.ts';
+import { processAndOptimizePhotoDataUrl } from './photoSanitizer.ts';
+import {
+  type PersistedPhotoDbRecord,
+  deleteOrphanGcsPhotoBestEffort,
+  persistProcessedMemberPhoto
+} from './photoStorage.ts';
 import {
   decryptMemberMobile,
   encryptMemberMobile,
@@ -94,25 +99,39 @@ export const MEMBER_EXPORT_COLUMNS: Record<string, { label: string; requiresPii?
 
 const MAX_OPERATIONAL_EXPORT_ROWS = 25000;
 
-function formatIstDateOnly(d: Date | null | undefined): string {
-  if (!d) return '';
+function toDateSafe(d: Date | string | null | undefined): Date | null {
+  if (!d) return null;
+  if (d instanceof Date) return Number.isNaN(d.getTime()) ? null : d;
+  const parsed = new Date(d);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+function toIsoStringSafe(d: Date | string | null | undefined): string {
+  const parsed = toDateSafe(d);
+  return parsed ? parsed.toISOString() : '';
+}
+
+function formatIstDateOnly(d: Date | string | null | undefined): string {
+  const parsed = toDateSafe(d);
+  if (!parsed) return '';
   return new Intl.DateTimeFormat('en-CA', {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
     timeZone: 'Asia/Kolkata'
-  }).format(d);
+  }).format(parsed);
 }
 
-function formatIstTimeOnly(d: Date | null | undefined): string {
-  if (!d) return '';
+function formatIstTimeOnly(d: Date | string | null | undefined): string {
+  const parsed = toDateSafe(d);
+  if (!parsed) return '';
   return new Intl.DateTimeFormat('en-IN', {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
     hour12: true,
     timeZone: 'Asia/Kolkata'
-  }).format(d);
+  }).format(parsed);
 }
 
 export function createOpsMembersV7Router(deps: OpsV7Dependencies): express.Router {
@@ -252,7 +271,7 @@ export function createOpsMembersV7Router(deps: OpsV7Dependencies): express.Route
           return {
             membershipCode: r.membershipCode,
             fullName: r.fullName,
-            photoUrl: buildPhotoRouteUrl(r.photoObjectKey),
+            photoUrl: buildSignedPhotoRouteUrl(r.photoObjectKey, { scope: 'staff' }),
             mobileNumber: decryptedMobile,
             mobileMasked: maskMobileLast4(r.mobileLast4),
             dateOfBirth: canSeePii ? r.dateOfBirth : maskDateOfBirth(r.dateOfBirth),
@@ -276,7 +295,7 @@ export function createOpsMembersV7Router(deps: OpsV7Dependencies): express.Route
             stationTown: r.stationTown,
             assemblyConstituency: r.assemblyConstituency || '',
             cardLanguage: r.cardLanguage,
-            issuedAt: r.issuedAt.toISOString(),
+            issuedAt: toIsoStringSafe(r.issuedAt),
             registrationDate: formatIstDateOnly(r.issuedAt),
             registrationTime: formatIstTimeOnly(r.issuedAt),
             recordStatus: r.recordStatus,
@@ -285,12 +304,15 @@ export function createOpsMembersV7Router(deps: OpsV7Dependencies): express.Route
             referrerMemberCode: r.referrerMemberCode || '',
             cardVersion: r.cardVersion,
             cardStatus: r.cardStatus,
-            cardGeneratedAt: (r.cardGeneratedAt || r.issuedAt).toISOString(),
+            cardGeneratedAt: toIsoStringSafe(r.cardGeneratedAt || r.issuedAt),
             recordVersion: r.recordVersion,
             correctionStatus: r.correctionStatus,
-            updatedAt: r.updatedAt.toISOString()
+            updatedAt: toIsoStringSafe(r.updatedAt)
           };
         });
+
+        const dbSummary = getDatabaseRuntimeSummary();
+        const databasePersistent = dbSummary.external || !Boolean(process.env.VERCEL);
 
         return res.status(200).json({
           items,
@@ -299,7 +321,9 @@ export function createOpsMembersV7Router(deps: OpsV7Dependencies): express.Route
           pageSize,
           totalPages: Math.max(1, Math.ceil(total / pageSize)),
           filterSummary: validation.humanSummary,
-          piiAuthorized: canSeePii
+          piiAuthorized: canSeePii,
+          databasePersistent,
+          databaseProvider: dbSummary.provider
         });
       } catch (err) {
         console.error('POST /v7/members/query failed:', err);
@@ -447,7 +471,7 @@ export function createOpsMembersV7Router(deps: OpsV7Dependencies): express.Route
           personal: {
             membershipCode: member.membershipCode,
             fullName: member.fullName,
-            photoUrl: buildPhotoRouteUrl(member.photoObjectKey),
+            photoUrl: buildSignedPhotoRouteUrl(member.photoObjectKey, { scope: 'staff' }),
             mobileNumber: decryptedMobile,
             mobileMasked: maskMobileLast4(member.mobileLast4),
             mobileLast4: member.mobileLast4,
@@ -890,28 +914,27 @@ export function createOpsMembersV7Router(deps: OpsV7Dependencies): express.Route
           changedFields.push('recordStatus');
         }
 
-        // Optional Photograph Replacement
+        // Optional Photograph Replacement (Sharp WebP ~400x500 <=80KB + Private GCS)
+        let persistedReplacementPhoto: PersistedPhotoDbRecord | null = null;
         if (typeof body.photoDataUrl === 'string' && body.photoDataUrl.startsWith('data:image/')) {
-          const sanitized = validateAndSanitizePhotoDataUrl(body.photoDataUrl);
-          if (!sanitized.ok) {
+          const optimized = await processAndOptimizePhotoDataUrl(body.photoDataUrl);
+          if (!optimized.ok) {
             return res.status(400).json({
               code: 'INVALID_PHOTO',
-              message: sanitized.error
+              message: optimized.error
             });
           }
-          const commaIdx = sanitized.dataUrl.indexOf(',');
-          const b64 = commaIdx >= 0 ? sanitized.dataUrl.slice(commaIdx + 1) : '';
-          const sha256 = crypto.createHash('sha256').update(Buffer.from(b64, 'base64')).digest('hex');
-          newPhotoPayload = {
+          persistedReplacementPhoto = await persistProcessedMemberPhoto({
             objectKey: crypto.randomUUID(),
-            mimeType: sanitized.mimeType,
-            byteSize: sanitized.byteLength,
-            sha256,
-            dataBase64: b64
-          };
-          updates.photoObjectKey = newPhotoPayload.objectKey;
+            buffer: optimized.buffer,
+            mimeType: optimized.mimeType,
+            sha256: optimized.sha256,
+            width: optimized.width,
+            height: optimized.height
+          });
+          updates.photoObjectKey = persistedReplacementPhoto.objectKey;
           prevDiff.photoObjectKey = current.photoObjectKey;
-          nextDiff.photoObjectKey = newPhotoPayload.objectKey;
+          nextDiff.photoObjectKey = persistedReplacementPhoto.objectKey;
           changedFields.push('photo');
           cardVisibleChanged = true;
         }
@@ -940,84 +963,112 @@ export function createOpsMembersV7Router(deps: OpsV7Dependencies): express.Route
           updates.cardGeneratedAt = now;
         }
 
-        const updatedRows = await db.transaction(async (tx) => {
-          if (newPhotoPayload) {
-            await tx.insert(bvaMemberPhotos).values({
-              objectKey: newPhotoPayload.objectKey,
-              mimeType: newPhotoPayload.mimeType,
-              byteSize: newPhotoPayload.byteSize,
-              sha256: newPhotoPayload.sha256,
-              dataBase64: newPhotoPayload.dataBase64
-            });
-          }
+        let updatedRow: {
+          membershipCode: string;
+          recordVersion: number;
+          cardVersion: number;
+          cardStatus: string;
+        } | null;
+        try {
+          updatedRow = await db.transaction(async (tx) => {
+            if (persistedReplacementPhoto) {
+              await tx.insert(bvaMemberPhotos).values({
+                objectKey: persistedReplacementPhoto.objectKey,
+                mimeType: persistedReplacementPhoto.mimeType,
+                byteSize: persistedReplacementPhoto.byteSize,
+                sha256: persistedReplacementPhoto.sha256,
+                dataBase64: persistedReplacementPhoto.dataBase64,
+                storageProvider: persistedReplacementPhoto.storageProvider,
+                gcsBucket: persistedReplacementPhoto.gcsBucket,
+                gcsObjectPath: persistedReplacementPhoto.gcsObjectPath,
+                width: persistedReplacementPhoto.width,
+                height: persistedReplacementPhoto.height
+              });
+            }
 
-          // Atomic optimistic concurrency guard in WHERE clause
-          const resRows = await tx
-            .update(bvaMemberships)
-            .set(updates)
-            .where(
-              and(
-                eq(bvaMemberships.membershipCode, normalized),
-                eq(bvaMemberships.recordVersion, current.recordVersion)
+            // Atomic optimistic concurrency guard in WHERE clause
+            const resRows = await tx
+              .update(bvaMemberships)
+              .set(updates)
+              .where(
+                and(
+                  eq(bvaMemberships.membershipCode, normalized),
+                  eq(bvaMemberships.recordVersion, current.recordVersion)
+                )
               )
-            )
-            .returning({
-              membershipCode: bvaMemberships.membershipCode,
-              recordVersion: bvaMemberships.recordVersion,
-              cardVersion: bvaMemberships.cardVersion,
-              cardStatus: bvaMemberships.cardStatus
-            });
+              .returning({
+                membershipCode: bvaMemberships.membershipCode,
+                recordVersion: bvaMemberships.recordVersion,
+                cardVersion: bvaMemberships.cardVersion,
+                cardStatus: bvaMemberships.cardStatus
+              });
 
-          if (resRows.length === 0) {
-            return null;
-          }
+            if (resRows.length === 0) {
+              return null;
+            }
 
-          await tx.insert(bvaMemberRevisions).values({
-            membershipCode: normalized,
-            changedFieldsJson: JSON.stringify(changedFields),
-            previousJson: JSON.stringify(prevDiff),
-            updatedJson: JSON.stringify(nextDiff),
-            reason,
-            staffEmail: staff.email,
-            staffRole: staff.role,
-            recordVersionBefore: current.recordVersion,
-            recordVersionAfter: nextRecordVersion,
-            approvalStatus: 'applied',
-            approvedByStaffEmail:
-              staff.role === 'system_owner' || staff.role === 'ops_manager' ? staff.email : null,
-            requestId
-          });
-
-          if (wardChangedTo) {
-            await tx.insert(bvaWardCorrections).values({
+            await tx.insert(bvaMemberRevisions).values({
               membershipCode: normalized,
-              previousWardId: current.residentialWardId,
-              previousWardNumber: current.residentialWardNumber,
-              newWardId: wardChangedTo.wardId,
-              newWardNumber: wardChangedTo.wardNumber,
-              boundaryVersion: wardChangedTo.boundaryVersion,
+              changedFieldsJson: JSON.stringify(changedFields),
+              previousJson: JSON.stringify(prevDiff),
+              updatedJson: JSON.stringify(nextDiff),
               reason,
               staffEmail: staff.email,
-              staffRole: staff.role
+              staffRole: staff.role,
+              recordVersionBefore: current.recordVersion,
+              recordVersionAfter: nextRecordVersion,
+              approvalStatus: 'applied',
+              approvedByStaffEmail:
+                staff.role === 'system_owner' || staff.role === 'ops_manager' ? staff.email : null,
+              requestId
             });
+
+            if (wardChangedTo) {
+              await tx.insert(bvaWardCorrections).values({
+                membershipCode: normalized,
+                previousWardId: current.residentialWardId,
+                previousWardNumber: current.residentialWardNumber,
+                newWardId: wardChangedTo.wardId,
+                newWardNumber: wardChangedTo.wardNumber,
+                boundaryVersion: wardChangedTo.boundaryVersion,
+                reason,
+                staffEmail: staff.email,
+                staffRole: staff.role
+              });
+            }
+
+            if (cardVisibleChanged) {
+              await tx.insert(bvaCardIssuances).values({
+                membershipCode: normalized,
+                cardVersion: nextCardVersion,
+                actionType: 'regeneration',
+                qrTokenVersion: current.qrTokenVersion,
+                reason: `Card regenerated after profile edit (${changedFields.join(', ')}): ${reason}`,
+                actorType: 'staff',
+                actorEmail: staff.email
+              });
+            }
+
+            return resRows[0];
+          });
+        } catch (txErr) {
+          if (persistedReplacementPhoto?.storageProvider === 'gcs') {
+            void deleteOrphanGcsPhotoBestEffort(
+              persistedReplacementPhoto.gcsBucket,
+              persistedReplacementPhoto.gcsObjectPath
+            );
           }
+          throw txErr;
+        }
 
-          if (cardVisibleChanged) {
-            await tx.insert(bvaCardIssuances).values({
-              membershipCode: normalized,
-              cardVersion: nextCardVersion,
-              actionType: 'regeneration',
-              qrTokenVersion: current.qrTokenVersion,
-              reason: `Card regenerated after profile edit (${changedFields.join(', ')}): ${reason}`,
-              actorType: 'staff',
-              actorEmail: staff.email
-            });
-          }
-
-          return resRows[0];
-        });
-
+        const updatedRows = updatedRow;
         if (!updatedRows) {
+          if (persistedReplacementPhoto?.storageProvider === 'gcs') {
+            void deleteOrphanGcsPhotoBestEffort(
+              persistedReplacementPhoto.gcsBucket,
+              persistedReplacementPhoto.gcsObjectPath
+            );
+          }
           return res.status(409).json({
             code: 'CONCURRENT_MODIFICATION',
             message: 'Concurrent modification detected while saving. Please refresh and try again.'

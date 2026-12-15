@@ -19,7 +19,8 @@ import {
   isValidMembershipCode,
   normalizeMembershipCode
 } from '../utils/membershipRules.ts';
-import { buildPhotoRouteUrl } from './membershipSecurity.ts';
+import { buildSignedPhotoRouteUrl } from './membershipSecurity.ts';
+import { safeErrorMessage } from './logRedactor.ts';
 import { decryptMemberMobile, generateEntityId, maskMobileLast4 } from './opsCrypto.ts';
 import { hasPermission } from './opsRbac.ts';
 import {
@@ -678,7 +679,9 @@ export function createOpsEventsV7Router(deps: OpsV7Dependencies): express.Router
               locality: member.locality,
               wardId: member.residentialWardId,
               recordStatus: member.recordStatus,
-              photoUrl: member.photoObjectKey ? buildPhotoRouteUrl(member.photoObjectKey) : null
+              photoUrl: member.photoObjectKey
+                ? buildSignedPhotoRouteUrl(member.photoObjectKey, { scope: 'staff' })
+                : null
             },
             message:
               outcome === 'revoked'
@@ -704,7 +707,9 @@ export function createOpsEventsV7Router(deps: OpsV7Dependencies): express.Router
               locality: member.locality,
               wardId: member.residentialWardId,
               recordStatus: member.recordStatus,
-              photoUrl: member.photoObjectKey ? buildPhotoRouteUrl(member.photoObjectKey) : null
+              photoUrl: member.photoObjectKey
+                ? buildSignedPhotoRouteUrl(member.photoObjectKey, { scope: 'staff' })
+                : null
             },
             message: `This event is restricted to ${ev.wardId}, while this member belongs to ${member.residentialWardId || 'unassigned ward'}.`
           });
@@ -814,7 +819,9 @@ export function createOpsEventsV7Router(deps: OpsV7Dependencies): express.Router
               locality: member.locality,
               wardId: member.residentialWardId,
               recordStatus: member.recordStatus,
-              photoUrl: member.photoObjectKey ? buildPhotoRouteUrl(member.photoObjectKey) : null
+              photoUrl: member.photoObjectKey
+                ? buildSignedPhotoRouteUrl(member.photoObjectKey, { scope: 'staff' })
+                : null
             },
             message: orig
               ? `Already checked in at ${formatIstTimestamp(orig.checkedInAt)}.`
@@ -841,12 +848,14 @@ export function createOpsEventsV7Router(deps: OpsV7Dependencies): express.Router
             locality: member.locality,
             wardId: member.residentialWardId,
             recordStatus: member.recordStatus,
-            photoUrl: member.photoObjectKey ? buildPhotoRouteUrl(member.photoObjectKey) : null
+            photoUrl: member.photoObjectKey
+              ? buildSignedPhotoRouteUrl(member.photoObjectKey, { scope: 'staff' })
+              : null
           },
           message: `Checked in successfully (${member.fullName}).`
         });
       } catch (err) {
-        console.error('POST /v7/events/:eventId/check-in failed:', err);
+        console.error('POST /v7/events/:eventId/check-in failed:', safeErrorMessage(err));
         return res.status(503).json({
           code: 'CHECKIN_UNAVAILABLE',
           message: 'Unable to process event check-in right now.'

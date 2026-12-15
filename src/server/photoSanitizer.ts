@@ -1,3 +1,5 @@
+import crypto from 'node:crypto';
+import sharp from 'sharp';
 import { FIELD_LIMITS } from '../utils/membershipRules.ts';
 
 export interface SanitizedPhotoResult {
@@ -7,10 +9,27 @@ export interface SanitizedPhotoResult {
   byteLength: number;
 }
 
+export interface OptimizedPhotoResult {
+  ok: true;
+  mimeType: 'image/webp';
+  buffer: Buffer;
+  byteLength: number;
+  width: number;
+  height: number;
+  sha256: string;
+  dataUrl: string;
+}
+
 export interface SanitizedPhotoError {
   ok: false;
   error: string;
 }
+
+export const PHOTO_TARGET_WIDTH = 400;
+export const PHOTO_TARGET_HEIGHT = 500;
+export const PHOTO_TARGET_MAX_BYTES = 80 * 1024; // 80 KB strict post-processing ceiling
+export const PHOTO_PREFERRED_MAX_BYTES = 60 * 1024; // 40-60 KB preferred target band
+export const PHOTO_MAX_RAW_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB raw upload cap before server compression
 
 const DATA_URL_REGEX = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=\s]+)$/;
 
@@ -40,6 +59,13 @@ function isWebpMagic(buf: Buffer): boolean {
   );
 }
 
+export function detectImageMagicMime(buf: Buffer): 'image/jpeg' | 'image/png' | 'image/webp' | null {
+  if (isJpegMagic(buf)) return 'image/jpeg';
+  if (isPngMagic(buf)) return 'image/png';
+  if (isWebpMagic(buf)) return 'image/webp';
+  return null;
+}
+
 /**
  * Strips JPEG APP1-APP15 (EXIF, XMP, IPTC, ICC/camera markers) and COM comment segments
  * while keeping JFIF APP0, quantization, Huffman, SOF, and scan data intact.
@@ -54,7 +80,6 @@ export function stripJpegMetadata(buf: Buffer): Buffer {
       parts.push(buf.subarray(offset));
       break;
     }
-    // Skip fill bytes
     while (offset < buf.length && buf[offset] === 0xff) {
       offset++;
     }
@@ -62,7 +87,6 @@ export function stripJpegMetadata(buf: Buffer): Buffer {
     const marker = buf[offset];
     offset++;
 
-    // Start of Scan (0xDA) or End of Image (0xD9): copy remainder verbatim
     if (marker === 0xda) {
       parts.push(Buffer.from([0xff, marker]));
       parts.push(buf.subarray(offset));
@@ -72,7 +96,6 @@ export function stripJpegMetadata(buf: Buffer): Buffer {
       parts.push(Buffer.from([0xff, marker]));
       break;
     }
-    // Standalone markers without payload length (RST0..RST7, TEM)
     if ((marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) {
       parts.push(Buffer.from([0xff, marker]));
       continue;
@@ -87,7 +110,7 @@ export function stripJpegMetadata(buf: Buffer): Buffer {
     }
 
     const isExifOrMetadata =
-      (marker >= 0xe1 && marker <= 0xef) || marker === 0xfe; // APP1..APP15 or COM
+      (marker >= 0xe1 && marker <= 0xef) || marker === 0xfe;
 
     if (!isExifOrMetadata) {
       parts.push(Buffer.from([0xff, marker]));
@@ -226,4 +249,154 @@ export function validateAndSanitizePhotoDataUrl(
     dataUrl: `data:image/webp;base64,${stripped.toString('base64')}`,
     byteLength: stripped.length
   };
+}
+
+/**
+ * Server-side production photograph processor:
+ * - Validates binary image headers and decodes via sharp (blocking spoofed/corrupted payloads)
+ * - Auto-orients from EXIF then strips all EXIF, XMP, IPTC, and ICC metadata
+ * - Resizes proportionally to 400x500 (4:5 portrait) using attention-based cropping to preserve facial visibility
+ * - Encodes to WebP targeting 40-60 KB and strictly enforcing <= 80 KB after processing
+ */
+export async function processAndOptimizePhotoBuffer(
+  decoded: Buffer,
+  expectedMime?: 'image/jpeg' | 'image/png' | 'image/webp'
+): Promise<OptimizedPhotoResult | SanitizedPhotoError> {
+  if (!Buffer.isBuffer(decoded) || decoded.length < 32) {
+    return { ok: false, error: 'Uploaded photograph is empty or corrupted.' };
+  }
+  if (decoded.length > PHOTO_MAX_RAW_UPLOAD_BYTES) {
+    return {
+      ok: false,
+      error: 'Uploaded photograph exceeds the 5 MB server limit. Please choose a smaller image.'
+    };
+  }
+
+  const detectedMime = detectImageMagicMime(decoded);
+  if (!detectedMime) {
+    return {
+      ok: false,
+      error: 'Uploaded file content is not a valid JPEG, PNG, or WebP photograph.'
+    };
+  }
+  if (expectedMime && detectedMime !== expectedMime) {
+    return {
+      ok: false,
+      error: `Photograph bytes do not match ${expectedMime.replace('image/', '').toUpperCase()} format.`
+    };
+  }
+
+  try {
+    // Validate image decodes cleanly and enforce reasonable input dimension limits
+    const meta = await sharp(decoded, { failOn: 'error', limitInputPixels: 25_000_000 }).metadata();
+    if (!meta.width || !meta.height || meta.width < 24 || meta.height < 24) {
+      return {
+        ok: false,
+        error: 'Photograph resolution is too small or unreadable. Please upload a clear portrait.'
+      };
+    }
+
+    // Attempt 400x500 WebP across descending qualities to land in 40-60 KB (hard cap <= 80 KB).
+    // Preserves 4:5 portrait aspect ratio without stretching; uses `attention` crop to keep faces framed.
+    const dimensionsToTry: Array<{ width: number; height: number; qualities: number[] }> = [
+      {
+        width: PHOTO_TARGET_WIDTH,
+        height: PHOTO_TARGET_HEIGHT,
+        qualities: [78, 70, 62, 54, 46, 38, 30, 24]
+      },
+      {
+        width: 360,
+        height: 450,
+        qualities: [56, 44, 34, 24]
+      },
+      {
+        width: 320,
+        height: 400,
+        qualities: [48, 36, 26, 18]
+      }
+    ];
+
+    let bestCandidate: { buffer: Buffer; width: number; height: number } | null = null;
+
+    for (const dim of dimensionsToTry) {
+      for (const quality of dim.qualities) {
+        const rendered = await sharp(decoded, { failOn: 'error', limitInputPixels: 25_000_000 })
+          .rotate() // Apply EXIF orientation before stripping metadata
+          .resize(dim.width, dim.height, {
+            fit: 'cover',
+            position: 'attention',
+            withoutEnlargement: false
+          })
+          .webp({
+            quality,
+            effort: 5,
+            smartSubsample: true
+          })
+          .toBuffer();
+
+        const cleaned = stripWebpMetadata(rendered);
+
+        // Ideal band: 40-60 KB (or smaller for clean portraits)
+        if (cleaned.length <= PHOTO_PREFERRED_MAX_BYTES) {
+          bestCandidate = { buffer: cleaned, width: dim.width, height: dim.height };
+          break;
+        }
+        // Acceptable fallback if <= 80 KB while we see if one step lower lands in 40-60 KB
+        if (cleaned.length <= PHOTO_TARGET_MAX_BYTES && !bestCandidate) {
+          bestCandidate = { buffer: cleaned, width: dim.width, height: dim.height };
+        }
+      }
+      if (bestCandidate) {
+        break;
+      }
+    }
+
+    if (!bestCandidate || bestCandidate.buffer.length > PHOTO_TARGET_MAX_BYTES) {
+      return {
+        ok: false,
+        error: 'Unable to optimize photograph within the 80 KB limit. Please upload a clearer portrait.'
+      };
+    }
+
+    const sha256 = crypto.createHash('sha256').update(bestCandidate.buffer).digest('hex');
+    return {
+      ok: true,
+      mimeType: 'image/webp',
+      buffer: bestCandidate.buffer,
+      byteLength: bestCandidate.buffer.length,
+      width: bestCandidate.width,
+      height: bestCandidate.height,
+      sha256,
+      dataUrl: `data:image/webp;base64,${bestCandidate.buffer.toString('base64')}`
+    };
+  } catch {
+    return {
+      ok: false,
+      error: 'Photograph could not be processed. Please upload a valid JPEG, PNG, or WebP portrait.'
+    };
+  }
+}
+
+export async function processAndOptimizePhotoDataUrl(
+  dataUrl: string
+): Promise<OptimizedPhotoResult | SanitizedPhotoError> {
+  if (typeof dataUrl !== 'string' || !dataUrl.trim()) {
+    return { ok: false, error: 'Member photograph is required.' };
+  }
+  const match = DATA_URL_REGEX.exec(dataUrl.trim());
+  if (!match) {
+    return {
+      ok: false,
+      error: 'Unsupported photograph format. Upload a JPEG, PNG, or WebP image.'
+    };
+  }
+  const expectedMime = match[1] as 'image/jpeg' | 'image/png' | 'image/webp';
+  const b64 = match[2].replace(/\s+/g, '');
+  let decoded: Buffer;
+  try {
+    decoded = Buffer.from(b64, 'base64');
+  } catch {
+    return { ok: false, error: 'Photograph data could not be decoded.' };
+  }
+  return processAndOptimizePhotoBuffer(decoded, expectedMime);
 }

@@ -5,6 +5,7 @@
 !.env.example
 node_modules
 dist
+dist-server
 dev-dist
 data
 .playwright-cli

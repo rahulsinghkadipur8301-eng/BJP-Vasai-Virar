@@ -190,7 +190,16 @@ export function parseRouteFromHash(hash: string): ParsedRoute {
     'national-work': 'national-milestones',
     operations: 'ops',
     'ops-centre': 'ops',
-    admin: 'ops'
+    'ops-center': 'ops',
+    'operations-centre': 'ops',
+    'operations-center': 'ops',
+    admin: 'ops',
+    'admin-panel': 'ops',
+    adminpanel: 'ops',
+    'admin-login': 'ops',
+    staff: 'ops',
+    'staff-portal': 'ops',
+    dashboard: 'ops'
   };
 
   if (VALID_ROUTES.includes(normalized as RouteId)) {

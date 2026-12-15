@@ -1,11 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowLeft,
   CheckCircle2,
+  Database,
   KeyRound,
   Loader2,
   Lock,
+  RefreshCw,
   ShieldCheck
 } from 'lucide-react';
 import { BvaEmblem } from '../BvaEmblem';
@@ -27,6 +30,15 @@ interface PendingMfaState {
   qrDataUrl?: string;
 }
 
+interface BootstrapStatusResponse {
+  needsOwnerClaim: boolean;
+  dbReady: boolean;
+  persistent?: boolean;
+  storageMode?: 'persistent_cloud' | 'local_embedded' | 'ephemeral_serverless';
+  databaseProvider?: string;
+  errorCode?: string;
+}
+
 export const OpsAuthGate: React.FC<OpsAuthGateProps> = ({
   lang,
   onToggleLang,
@@ -34,6 +46,8 @@ export const OpsAuthGate: React.FC<OpsAuthGateProps> = ({
   onExitToPublic
 }) => {
   const [checkingBootstrap, setCheckingBootstrap] = useState(true);
+  const [dbReady, setDbReady] = useState(true);
+  const [isPersistentStorage, setIsPersistentStorage] = useState(true);
   const [needsOwnerClaim, setNeedsOwnerClaim] = useState(false);
 
   // Form states
@@ -48,21 +62,34 @@ export const OpsAuthGate: React.FC<OpsAuthGateProps> = ({
 
   const tr = (en: string, mr: string) => (lang === 'mr' ? mr : en);
 
-  useEffect(() => {
-    let active = true;
-    opsFetch<{ needsOwnerClaim: boolean }>('/bootstrap-status').then((res) => {
-      if (!active) return;
-      if (res.ok && res.data) {
-        setNeedsOwnerClaim(Boolean(res.data.needsOwnerClaim));
-      } else {
-        setError(res.message || 'Operations service unavailable.');
+  const loadBootstrapStatus = useCallback(async () => {
+    setCheckingBootstrap(true);
+    setError('');
+    const res = await opsFetch<BootstrapStatusResponse>('/bootstrap-status');
+    if (res.ok && res.data) {
+      const ready = res.data.dbReady !== false;
+      setDbReady(ready);
+      setIsPersistentStorage(res.data.persistent !== false);
+      setNeedsOwnerClaim(ready && Boolean(res.data.needsOwnerClaim));
+      if (!ready) {
+        setError(
+          tr(
+            'Unable to connect to the PostgreSQL database. Existing admin accounts and member records are preserved in your database and will appear once connectivity is restored.',
+            'PostgreSQL डेटाबेसशी संपर्क होऊ शकला नाही. तुमचे विद्यमान प्रशासक खाते आणि सदस्य नोंदी सुरक्षित आहेत; कनेक्शन सुरू होताच त्या दिसतील.'
+          )
+        );
       }
-      setCheckingBootstrap(false);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
+    } else {
+      setDbReady(false);
+      setNeedsOwnerClaim(false);
+      setError(res.message || 'Operations service unavailable.');
+    }
+    setCheckingBootstrap(false);
+  }, [lang]);
+
+  useEffect(() => {
+    void loadBootstrapStatus();
+  }, [loadBootstrapStatus]);
 
   const handleClaimOwner = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -82,6 +109,9 @@ export const OpsAuthGate: React.FC<OpsAuthGateProps> = ({
 
     if (!res.ok || !res.data) {
       setError(res.message || 'Unable to claim System Owner account.');
+      if (res.code === 'ALREADY_INITIALIZED') {
+        setNeedsOwnerClaim(false);
+      }
       return;
     }
 
@@ -199,14 +229,21 @@ export const OpsAuthGate: React.FC<OpsAuthGateProps> = ({
               <span>{tr('Authorized Staff Access', 'अधिकृत कर्मचारी प्रवेश')}</span>
             </div>
             <h1 className="text-lg font-extrabold font-marathi">
-              {pendingMfa
+              {!dbReady && !checkingBootstrap
+                ? tr('Database Connection Required', 'डेटाबेस कनेक्शन आवश्यक')
+                : pendingMfa
                 ? tr('Two-Factor Authenticator Verification', 'द्वि-स्तरीय MFA पडताळणी')
                 : needsOwnerClaim
                 ? tr('Initialize System Owner Account', 'प्रणाली प्रशासक खाते सक्रिय करा')
                 : tr('Staff Authentication', 'कर्मचारी लॉगिन')}
             </h1>
             <p className="text-xs text-slate-300 leading-relaxed">
-              {pendingMfa
+              {!dbReady && !checkingBootstrap
+                ? tr(
+                    'The Operations Centre could not verify the database right now. Retry below or check your deployment database settings.',
+                    'सध्या डेटाबेसशी संपर्क साधता आला नाही. खाली पुन्हा प्रयत्न करा किंवा सर्व्हर डेटाबेस सेटिंग्ज तपासा.'
+                  )
+                : pendingMfa
                 ? tr(
                     'Enter the 6-digit TOTP code from your authenticator app to activate your encrypted session.',
                     'सुरक्षित सत्र सुरू करण्यासाठी तुमच्या Authenticator अ‍ॅपमधील ६-अंकी कोड प्रविष्ट करा.'
@@ -224,10 +261,61 @@ export const OpsAuthGate: React.FC<OpsAuthGateProps> = ({
           </div>
 
           <div className="p-6 space-y-4">
+            {!checkingBootstrap && dbReady && !isPersistentStorage && (
+              <div
+                role="alert"
+                data-testid="ops-auth-ephemeral-warning"
+                className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-3 text-xs text-amber-950 flex items-start gap-2.5"
+              >
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <p className="font-extrabold">
+                    {tr(
+                      'Temporary Serverless Storage Active on Vercel',
+                      'Vercel वर तात्पुरता डेटाबेस सक्रिय आहे'
+                    )}
+                  </p>
+                  <p className="leading-relaxed text-amber-900">
+                    {tr(
+                      'No external PostgreSQL database or shared Cloud Run API is linked to this Vercel deployment yet. Temporary storage resets across cold starts, so previously created admin accounts and member records will not appear until you set DATABASE_URL (Neon/Supabase/Vercel Postgres) or CLOUD_RUN_API_URL in Vercel Project Settings → Environment Variables and redeploy.',
+                      'या Vercel लिंकला अजून कायमस्वरूपी PostgreSQL डेटाबेस किंवा Cloud Run API जोडलेला नाही. तात्पुरते स्टोरेज प्रत्येक कोल्ड स्टार्टनंतर रीसेट होते. तुमचे जुने अ‍ॅडमिन खाते व सदस्य डेटा दिसण्यासाठी Vercel Environment Variables मध्ये DATABASE_URL किंवा CLOUD_RUN_API_URL जोडून री-डिप्लॉय करा.'
+                    )}
+                  </p>
+                </div>
+              </div>
+            )}
+
             {checkingBootstrap ? (
               <div className="py-8 flex flex-col items-center justify-center gap-2 text-slate-500 text-sm">
                 <Loader2 className="w-6 h-6 animate-spin text-[#FF6B00]" />
                 <span>{tr('Verifying operations gateway…', 'प्रवेश तपासत आहे…')}</span>
+              </div>
+            ) : !dbReady ? (
+              <div className="space-y-4 py-2" data-testid="ops-db-unavailable">
+                <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-900 flex items-start gap-2.5">
+                  <Database className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <p className="font-extrabold">
+                      {tr('Database Unavailable', 'डेटाबेस उपलब्ध नाही')}
+                    </p>
+                    <p className="leading-relaxed">
+                      {error ||
+                        tr(
+                          'Unable to reach PostgreSQL. Check DATABASE_URL / POSTGRES_URL or CLOUD_RUN_API_URL in your deployment environment variables.',
+                          'PostgreSQL शी संपर्क साधता आला नाही. कृपया Environment Variables मधील DATABASE_URL किंवा CLOUD_RUN_API_URL तपासा.'
+                        )}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  data-testid="ops-retry-bootstrap-btn"
+                  onClick={() => void loadBootstrapStatus()}
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-[#073997] hover:bg-[#10285D] text-white text-sm font-bold cursor-pointer"
+                >
+                  <RefreshCw className="w-4 h-4" />
+                  <span>{tr('Retry Database Connection', 'पुन्हा कनेक्शन तपासा')}</span>
+                </button>
               </div>
             ) : pendingMfa ? (
               <form onSubmit={handleVerifyMfa} className="space-y-4" data-testid="ops-mfa-form">

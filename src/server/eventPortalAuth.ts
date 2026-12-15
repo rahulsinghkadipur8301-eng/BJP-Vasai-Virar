@@ -153,10 +153,12 @@ export function extractBearerOrCookieToken(req: express.Request): {
   token: string | null;
   source: 'bearer' | 'cookie' | null;
 } {
-  const auth = req.headers.authorization;
-  if (typeof auth === 'string' && auth.startsWith('Bearer ')) {
-    const token = auth.slice(7).trim();
-    if (token) return { token, source: 'bearer' };
+  const candidates = [req.headers['x-bva-authorization'], req.headers.authorization];
+  for (const auth of candidates) {
+    if (typeof auth === 'string' && auth.startsWith('Bearer ')) {
+      const token = auth.slice(7).trim();
+      if (token) return { token, source: 'bearer' };
+    }
   }
   const cookies = parseCookieHeader(req.headers.cookie);
   const cookieToken = cookies[EVENT_SESSION_COOKIE_NAME];
@@ -200,9 +202,11 @@ export function buildSessionCookieHeader(
  * Passes if Authorization: Bearer is present, X-Requested-With matches, or Origin matches Host/X-Forwarded-Host.
  */
 export function verifyEventCsrfRequest(req: express.Request): boolean {
-  const auth = req.headers.authorization;
-  if (typeof auth === 'string' && auth.startsWith('Bearer ') && auth.length > 16) {
-    return true;
+  const authCandidates = [req.headers['x-bva-authorization'], req.headers.authorization];
+  for (const auth of authCandidates) {
+    if (typeof auth === 'string' && auth.startsWith('Bearer ') && auth.length > 16) {
+      return true;
+    }
   }
   const xrw = req.headers[EVENT_CSRF_HEADER_NAME];
   if (typeof xrw === 'string' && xrw.trim() === EVENT_CSRF_HEADER_VALUE) {

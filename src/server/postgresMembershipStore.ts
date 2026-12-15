@@ -40,7 +40,13 @@ import {
   sanitizeCardText,
   validateMembershipDraft
 } from '../utils/membershipRules.ts';
-import { validateAndSanitizePhotoDataUrl } from './photoSanitizer.ts';
+import { processAndOptimizePhotoDataUrl } from './photoSanitizer.ts';
+import {
+  deleteOrphanGcsPhotoBestEffort,
+  loadStoredMemberPhotoBuffer,
+  persistProcessedMemberPhoto
+} from './photoStorage.ts';
+import { safeErrorMessage } from './logRedactor.ts';
 import {
   type CreateMembershipResult,
   type MembershipRepository,
@@ -49,7 +55,7 @@ import {
   type PersonalUnlockResult,
   type PublicLookupResult,
   type StoredPhotoPayload,
-  buildPhotoRouteUrl,
+  buildSignedPhotoRouteUrl,
   generateCryptographicMembershipCode,
   hashClientIp,
   hashMobileNumberAsync,
@@ -234,6 +240,7 @@ function toPublicRecord(
     photoObjectKey: string;
     issuedAt: Date;
     recordStatus: string;
+    consentPublicCard?: boolean | null;
     cardVersion?: number | null;
     ownerFirebaseUid: string | null;
     wardJurisdiction?: string | null;
@@ -243,6 +250,7 @@ function toPublicRecord(
   },
   publicOrigin: string
 ): PublicMembershipCardRecord {
+  const allowPublicPhoto = row.consentPublicCard !== false;
   return {
     membershipCode: row.membershipCode,
     fullName: row.fullName,
@@ -251,7 +259,9 @@ function toPublicRecord(
     assemblyConstituency: row.assemblyConstituency || '',
     locality: row.locality,
     cardLanguage: normalizeCardLanguage(row.cardLanguage),
-    photoDataUrl: buildPhotoRouteUrl(row.photoObjectKey),
+    photoDataUrl: allowPublicPhoto
+      ? buildSignedPhotoRouteUrl(row.photoObjectKey, { scope: 'public', ttlSeconds: 900 })
+      : '',
     issuedAt: row.issuedAt.toISOString(),
     qrUrl: buildPublicMembershipQrUrl(publicOrigin, row.membershipCode),
     recordStatus: 'active',
@@ -300,7 +310,7 @@ function toPersonalRecord(
     dateOfBirth: row.dateOfBirth,
     address: row.address,
     cardLanguage: normalizeCardLanguage(row.cardLanguage),
-    photoDataUrl: buildPhotoRouteUrl(row.photoObjectKey),
+    photoDataUrl: buildSignedPhotoRouteUrl(row.photoObjectKey, { scope: 'personal', ttlSeconds: 1800 }),
     issuedAt: row.issuedAt.toISOString(),
     qrUrl: buildPublicMembershipQrUrl(publicOrigin, row.membershipCode),
     recordStatus: 'active',
@@ -356,14 +366,14 @@ export class PostgresMembershipStore implements MembershipRepository {
       };
     }
 
-    const sanitizedPhoto = validateAndSanitizePhotoDataUrl(params.input.photoDataUrl);
-    if (!sanitizedPhoto.ok) {
+    const optimizedPhoto = await processAndOptimizePhotoDataUrl(params.input.photoDataUrl);
+    if (!optimizedPhoto.ok) {
       return {
         ok: false,
         status: 400,
         code: 'INVALID_PHOTO',
-        message: sanitizedPhoto.error,
-        fieldErrors: { photoDataUrl: sanitizedPhoto.error }
+        message: optimizedPhoto.error,
+        fieldErrors: { photoDataUrl: optimizedPhoto.error }
       };
     }
 
@@ -391,13 +401,6 @@ export class PostgresMembershipStore implements MembershipRepository {
         ? sanitizeCardText(params.input.motherTongueOther || '').slice(0, 60) || null
         : null;
     const ipHash = hashClientIp(params.clientIp);
-
-    const commaIndex = sanitizedPhoto.dataUrl.indexOf(',');
-    const photoBase64 = commaIndex >= 0 ? sanitizedPhoto.dataUrl.slice(commaIndex + 1) : '';
-    const photoSha256 = crypto
-      .createHash('sha256')
-      .update(Buffer.from(photoBase64, 'base64'))
-      .digest('hex');
 
     try {
       await ensurePostgresSchemaReady();
@@ -641,190 +644,141 @@ export class PostgresMembershipStore implements MembershipRepository {
         }
       }
 
+      // Persist optimized WebP binary object to private GCS (or dev fallback) once before atomic DB insert
+      const photoObjectKey = crypto.randomUUID();
+      const persistedPhoto = await persistProcessedMemberPhoto({
+        objectKey: photoObjectKey,
+        buffer: optimizedPhoto.buffer,
+        mimeType: optimizedPhoto.mimeType,
+        sha256: optimizedPhoto.sha256,
+        width: optimizedPhoto.width,
+        height: optimizedPhoto.height
+      });
+
       // Atomic ACID issuance with collision retry across BOTH bva_memberships AND global bva_referral_codes
       const todayIso = new Date().toISOString().slice(0, 10);
-      for (let attempt = 0; attempt < 8; attempt++) {
-        const candidateCode = this.codeGenerator();
-        // Explicit self-referral prevention guard in addition to DB PK uniqueness
-        if (referralCodeUsed && candidateCode === referralCodeUsed) {
-          recordCollisionRetry();
-          continue;
-        }
-        const photoObjectKey = crypto.randomUUID();
-        const codeFormat = detectReferralCodeFormat(candidateCode) || 'BVA-XXXXX';
-
-        try {
-          const inserted = await db.transaction(async (tx) => {
-            // 0. Serialize concurrent registrations for the same normalized 10-digit mobile number
-            await tx.execute(
-              sql`SELECT pg_advisory_xact_lock(hashtext(${'bva_mobile:' + cleanMobile}))`
-            );
-
-            // Re-check active records for this mobile number inside the locked transaction
-            const txMobileCandidates = await tx
-              .select({
-                membershipCode: bvaMemberships.membershipCode,
-                mobileNumberHash: bvaMemberships.mobileNumberHash
-              })
-              .from(bvaMemberships)
-              .where(
-                and(
-                  eq(bvaMemberships.mobileLast4, mobileLast4),
-                  eq(bvaMemberships.recordStatus, 'active')
-                )
-              )
-              .limit(100);
-
-            for (const candidate of txMobileCandidates) {
-              if (await verifyMobileNumberHashAsync(cleanMobile, candidate.mobileNumberHash)) {
-                throw new DuplicateMobileNumberError();
-              }
-            }
-
-            // 1. Reserve code in global shared bva_referral_codes registry first (cross-category uniqueness!)
-            await tx.insert(bvaReferralCodes).values({
-              code: candidateCode,
-              codeFormat,
-              ownerType: 'MEMBER',
-              ownerRefId: candidateCode,
-              ownerDisplayName: cleanFullName,
-              jurisdictionId: wardJurisdiction,
-              assignedWardId: residentialWardId,
-              assignedWardNumber: residentialWardNumber,
-              status: 'active',
-              validFrom: todayIso,
-              expiresAt: null
-            });
-
-            // 2. Store sanitized member photo
-            await tx.insert(bvaMemberPhotos).values({
-              objectKey: photoObjectKey,
-              mimeType: sanitizedPhoto.mimeType,
-              byteSize: sanitizedPhoto.byteLength,
-              sha256: photoSha256,
-              dataBase64: photoBase64
-            });
-
-            // 3. Store membership record (same permanent BVA-XXXXX code!)
-            const rows = await tx
-              .insert(bvaMemberships)
-              .values({
-                membershipCode: candidateCode,
-                idempotencyKey: cleanIdempotency,
-                fullName: cleanFullName,
-                mobileNumberHash: mobileHash,
-                mobileLast4,
-                mobileNumberEncrypted: mobileEncrypted,
-                dateOfBirth: cleanDob,
-                bloodGroup: cleanBloodGroup,
-                stationTown: cleanStationTown,
-                assemblyConstituency: cleanAssemblyConstituency,
-                localityId: cleanLocalityId,
-                locality: cleanLocality,
-                pinCode: cleanPinCode,
-                address: cleanAddress,
-                cardLanguage: cleanLang,
-                photoObjectKey,
-                recordStatus: 'active',
-                consentVoluntary: true,
-                consentPublicCard: true,
-                ownerFirebaseUid: params.ownerFirebaseUid || null,
-                createdIpHash: ipHash,
-                residentialWardId,
-                residentialWardNumber,
-                wardJurisdiction,
-                wardBoundaryVersion,
-                wardVerificationStatus,
-                primaryEnrollmentSource,
-                referrerMemberCode,
-                referrerRepresentativeId,
-                referrerRepresentativeWard,
-                referrerNamedOwnerId,
-                referralCodeUsed,
-                qrTokenVersion: 1,
-                qrStatus: 'active',
-                gender: cleanGender,
-                genderSelfDescribe: cleanGenderSelfDescribe,
-                motherTongue: cleanMotherTongue,
-                motherTongueOther: cleanMotherTongueOther,
-                cardVersion: 1,
-                cardStatus: 'issued',
-                cardGeneratedAt: new Date(),
-                recordVersion: 1,
-                correctionStatus: 'none'
-              })
-              .returning({
-                membershipCode: bvaMemberships.membershipCode,
-                fullName: bvaMemberships.fullName,
-                bloodGroup: bvaMemberships.bloodGroup,
-                stationTown: bvaMemberships.stationTown,
-                assemblyConstituency: bvaMemberships.assemblyConstituency,
-                locality: bvaMemberships.locality,
-                pinCode: bvaMemberships.pinCode,
-                dateOfBirth: bvaMemberships.dateOfBirth,
-                address: bvaMemberships.address,
-                cardLanguage: bvaMemberships.cardLanguage,
-                photoObjectKey: bvaMemberships.photoObjectKey,
-                issuedAt: bvaMemberships.issuedAt,
-                recordStatus: bvaMemberships.recordStatus,
-                ownerFirebaseUid: bvaMemberships.ownerFirebaseUid,
-                wardJurisdiction: bvaMemberships.wardJurisdiction,
-                residentialWardId: bvaMemberships.residentialWardId,
-                residentialWardNumber: bvaMemberships.residentialWardNumber,
-                primaryEnrollmentSource: bvaMemberships.primaryEnrollmentSource
-              });
-
-            // 4. Record initial membership card issuance in immutable card history
-            await tx.insert(bvaCardIssuances).values({
-              membershipCode: candidateCode,
-              cardVersion: 1,
-              actionType: 'initial_issue',
-              qrTokenVersion: 1,
-              reason: 'Initial membership registration card issuance',
-              actorType: 'system',
-              actorEmail: null
-            });
-
-            // 5. Record single primary referral attribution (if any)
-            if (primaryEnrollmentSource !== 'DIRECT' && referralCodeUsed) {
-              await tx.insert(bvaReferralRecords).values({
-                newMembershipCode: candidateCode,
-                referralType: primaryEnrollmentSource,
-                referralCodeUsed,
-                referringMemberCode: referrerMemberCode,
-                referringRepId: referrerRepresentativeId,
-                referringRepWardNumber: referrerRepresentativeWard,
-                referringNamedOwnerId: referrerNamedOwnerId,
-                applicantConfirmed: params.input.referralConfirmed !== false,
-                attributionStatus: 'active'
-              });
-            }
-
-            return rows[0];
-          });
-
-          if (inserted) {
-            const record = toPersonalRecord(inserted, params.publicOrigin);
-            return {
-              ok: true,
-              created: true,
-              record,
-              personalAccessToken: signPersonalAccessToken(record.membershipCode)
-            };
+      let insertedCommitted = false;
+      try {
+        for (let attempt = 0; attempt < 8; attempt++) {
+          const candidateCode = this.codeGenerator();
+          // Explicit self-referral prevention guard in addition to DB PK uniqueness
+          if (referralCodeUsed && candidateCode === referralCodeUsed) {
+            recordCollisionRetry();
+            continue;
           }
-        } catch (err) {
-          if (err instanceof DuplicateMobileNumberError) {
-            return DUPLICATE_MOBILE_RESPONSE;
-          }
-          const pgErr = getPgErrorCode(err);
-          if (pgErr.code === '23505') {
-            if (pgErr.constraint && pgErr.constraint.includes('idempotency')) {
-              const raced = await db
+          const codeFormat = detectReferralCodeFormat(candidateCode) || 'BVA-XXXXX';
+
+          try {
+            const inserted = await db.transaction(async (tx) => {
+              // 0. Serialize concurrent registrations for the same normalized 10-digit mobile number
+              await tx.execute(
+                sql`SELECT pg_advisory_xact_lock(hashtext(${'bva_mobile:' + cleanMobile}))`
+              );
+
+              // Re-check active records for this mobile number inside the locked transaction
+              const txMobileCandidates = await tx
                 .select({
+                  membershipCode: bvaMemberships.membershipCode,
+                  mobileNumberHash: bvaMemberships.mobileNumberHash
+                })
+                .from(bvaMemberships)
+                .where(
+                  and(
+                    eq(bvaMemberships.mobileLast4, mobileLast4),
+                    eq(bvaMemberships.recordStatus, 'active')
+                  )
+                )
+                .limit(100);
+
+              for (const candidate of txMobileCandidates) {
+                if (await verifyMobileNumberHashAsync(cleanMobile, candidate.mobileNumberHash)) {
+                  throw new DuplicateMobileNumberError();
+                }
+              }
+
+              // 1. Reserve code in global shared bva_referral_codes registry first (cross-category uniqueness!)
+              await tx.insert(bvaReferralCodes).values({
+                code: candidateCode,
+                codeFormat,
+                ownerType: 'MEMBER',
+                ownerRefId: candidateCode,
+                ownerDisplayName: cleanFullName,
+                jurisdictionId: wardJurisdiction,
+                assignedWardId: residentialWardId,
+                assignedWardNumber: residentialWardNumber,
+                status: 'active',
+                validFrom: todayIso,
+                expiresAt: null
+              });
+
+              // 2. Store photo metadata & object reference (private GCS binary object in production)
+              await tx.insert(bvaMemberPhotos).values({
+                objectKey: persistedPhoto.objectKey,
+                mimeType: persistedPhoto.mimeType,
+                byteSize: persistedPhoto.byteSize,
+                sha256: persistedPhoto.sha256,
+                dataBase64: persistedPhoto.dataBase64,
+                storageProvider: persistedPhoto.storageProvider,
+                gcsBucket: persistedPhoto.gcsBucket,
+                gcsObjectPath: persistedPhoto.gcsObjectPath,
+                width: persistedPhoto.width,
+                height: persistedPhoto.height
+              });
+
+              // 3. Store membership record (same permanent BJPVV-XXXXX code!)
+              const rows = await tx
+                .insert(bvaMemberships)
+                .values({
+                  membershipCode: candidateCode,
+                  idempotencyKey: cleanIdempotency,
+                  fullName: cleanFullName,
+                  mobileNumberHash: mobileHash,
+                  mobileLast4,
+                  mobileNumberEncrypted: mobileEncrypted,
+                  dateOfBirth: cleanDob,
+                  bloodGroup: cleanBloodGroup,
+                  stationTown: cleanStationTown,
+                  assemblyConstituency: cleanAssemblyConstituency,
+                  localityId: cleanLocalityId,
+                  locality: cleanLocality,
+                  pinCode: cleanPinCode,
+                  address: cleanAddress,
+                  cardLanguage: cleanLang,
+                  photoObjectKey: persistedPhoto.objectKey,
+                  recordStatus: 'active',
+                  consentVoluntary: true,
+                  consentPublicCard: params.input.consentPublicCard !== false,
+                  ownerFirebaseUid: params.ownerFirebaseUid || null,
+                  createdIpHash: ipHash,
+                  residentialWardId,
+                  residentialWardNumber,
+                  wardJurisdiction,
+                  wardBoundaryVersion,
+                  wardVerificationStatus,
+                  primaryEnrollmentSource,
+                  referrerMemberCode,
+                  referrerRepresentativeId,
+                  referrerRepresentativeWard,
+                  referrerNamedOwnerId,
+                  referralCodeUsed,
+                  qrTokenVersion: 1,
+                  qrStatus: 'active',
+                  gender: cleanGender,
+                  genderSelfDescribe: cleanGenderSelfDescribe,
+                  motherTongue: cleanMotherTongue,
+                  motherTongueOther: cleanMotherTongueOther,
+                  cardVersion: 1,
+                  cardStatus: 'issued',
+                  cardGeneratedAt: new Date(),
+                  recordVersion: 1,
+                  correctionStatus: 'none'
+                })
+                .returning({
                   membershipCode: bvaMemberships.membershipCode,
                   fullName: bvaMemberships.fullName,
                   bloodGroup: bvaMemberships.bloodGroup,
                   stationTown: bvaMemberships.stationTown,
+                  assemblyConstituency: bvaMemberships.assemblyConstituency,
                   locality: bvaMemberships.locality,
                   pinCode: bvaMemberships.pinCode,
                   dateOfBirth: bvaMemberships.dateOfBirth,
@@ -838,26 +792,98 @@ export class PostgresMembershipStore implements MembershipRepository {
                   residentialWardId: bvaMemberships.residentialWardId,
                   residentialWardNumber: bvaMemberships.residentialWardNumber,
                   primaryEnrollmentSource: bvaMemberships.primaryEnrollmentSource
-                })
-                .from(bvaMemberships)
-                .where(eq(bvaMemberships.idempotencyKey, cleanIdempotency))
-                .limit(1);
-              if (raced[0]) {
-                recordIdempotentReplay();
-                const record = toPersonalRecord(raced[0], params.publicOrigin);
-                return {
-                  ok: true,
-                  created: false,
-                  record,
-                  personalAccessToken: signPersonalAccessToken(record.membershipCode)
-                };
+                });
+
+              // 4. Record initial membership card issuance in immutable card history
+              await tx.insert(bvaCardIssuances).values({
+                membershipCode: candidateCode,
+                cardVersion: 1,
+                actionType: 'initial_issue',
+                qrTokenVersion: 1,
+                reason: 'Initial membership registration card issuance',
+                actorType: 'system',
+                actorEmail: null
+              });
+
+              // 5. Record single primary referral attribution (if any)
+              if (primaryEnrollmentSource !== 'DIRECT' && referralCodeUsed) {
+                await tx.insert(bvaReferralRecords).values({
+                  newMembershipCode: candidateCode,
+                  referralType: primaryEnrollmentSource,
+                  referralCodeUsed,
+                  referringMemberCode: referrerMemberCode,
+                  referringRepId: referrerRepresentativeId,
+                  referringRepWardNumber: referrerRepresentativeWard,
+                  referringNamedOwnerId: referrerNamedOwnerId,
+                  applicantConfirmed: params.input.referralConfirmed !== false,
+                  attributionStatus: 'active'
+                });
               }
+
+              return rows[0];
+            });
+
+            if (inserted) {
+              insertedCommitted = true;
+              const record = toPersonalRecord(inserted, params.publicOrigin);
+              return {
+                ok: true,
+                created: true,
+                record,
+                personalAccessToken: signPersonalAccessToken(record.membershipCode)
+              };
             }
-            // Collision on bva_referral_codes.code or bva_memberships.membership_code -> retry CSPRNG
-            recordCollisionRetry();
-            continue;
+          } catch (err) {
+            if (err instanceof DuplicateMobileNumberError) {
+              return DUPLICATE_MOBILE_RESPONSE;
+            }
+            const pgErr = getPgErrorCode(err);
+            if (pgErr.code === '23505') {
+              if (pgErr.constraint && pgErr.constraint.includes('idempotency')) {
+                const raced = await db
+                  .select({
+                    membershipCode: bvaMemberships.membershipCode,
+                    fullName: bvaMemberships.fullName,
+                    bloodGroup: bvaMemberships.bloodGroup,
+                    stationTown: bvaMemberships.stationTown,
+                    locality: bvaMemberships.locality,
+                    pinCode: bvaMemberships.pinCode,
+                    dateOfBirth: bvaMemberships.dateOfBirth,
+                    address: bvaMemberships.address,
+                    cardLanguage: bvaMemberships.cardLanguage,
+                    photoObjectKey: bvaMemberships.photoObjectKey,
+                    issuedAt: bvaMemberships.issuedAt,
+                    recordStatus: bvaMemberships.recordStatus,
+                    ownerFirebaseUid: bvaMemberships.ownerFirebaseUid,
+                    wardJurisdiction: bvaMemberships.wardJurisdiction,
+                    residentialWardId: bvaMemberships.residentialWardId,
+                    residentialWardNumber: bvaMemberships.residentialWardNumber,
+                    primaryEnrollmentSource: bvaMemberships.primaryEnrollmentSource
+                  })
+                  .from(bvaMemberships)
+                  .where(eq(bvaMemberships.idempotencyKey, cleanIdempotency))
+                  .limit(1);
+                if (raced[0]) {
+                  recordIdempotentReplay();
+                  const record = toPersonalRecord(raced[0], params.publicOrigin);
+                  return {
+                    ok: true,
+                    created: false,
+                    record,
+                    personalAccessToken: signPersonalAccessToken(record.membershipCode)
+                  };
+                }
+              }
+              // Collision on bva_referral_codes.code or bva_memberships.membership_code -> retry CSPRNG
+              recordCollisionRetry();
+              continue;
+            }
+            throw err;
           }
-          throw err;
+        }
+      } finally {
+        if (!insertedCommitted && persistedPhoto.storageProvider === 'gcs') {
+          void deleteOrphanGcsPhotoBestEffort(persistedPhoto.gcsBucket, persistedPhoto.gcsObjectPath);
         }
       }
 
@@ -868,7 +894,7 @@ export class PostgresMembershipStore implements MembershipRepository {
         message: 'Unable to issue a unique membership number right now. Please try again.'
       };
     } catch (error) {
-      console.error('PostgresMembershipStore.createMembership failed:', error);
+      console.error('PostgresMembershipStore.createMembership failed:', safeErrorMessage(error));
       throw new Error('Membership registration service is temporarily unavailable.', {
         cause: error
       });
@@ -899,6 +925,7 @@ export class PostgresMembershipStore implements MembershipRepository {
           photoObjectKey: bvaMemberships.photoObjectKey,
           issuedAt: bvaMemberships.issuedAt,
           recordStatus: bvaMemberships.recordStatus,
+          consentPublicCard: bvaMemberships.consentPublicCard,
           qrStatus: bvaMemberships.qrStatus,
           cardVersion: bvaMemberships.cardVersion,
           ownerFirebaseUid: bvaMemberships.ownerFirebaseUid,
@@ -927,7 +954,7 @@ export class PostgresMembershipStore implements MembershipRepository {
         record: toPublicRecord(row, publicOrigin)
       };
     } catch (error) {
-      console.error('PostgresMembershipStore.getPublicMembershipByCode failed:', error);
+      console.error('PostgresMembershipStore.getPublicMembershipByCode failed:', safeErrorMessage(error));
       throw new Error('Membership lookup service is temporarily unavailable.', {
         cause: error
       });
@@ -1050,7 +1077,7 @@ export class PostgresMembershipStore implements MembershipRepository {
 
       return { ok: true, records: matches };
     } catch (error) {
-      console.error('PostgresMembershipStore.lookupMembershipsByMobile failed:', error);
+      console.error('PostgresMembershipStore.lookupMembershipsByMobile failed:', safeErrorMessage(error));
       throw new Error('Membership lookup service is temporarily unavailable.', {
         cause: error
       });
@@ -1164,7 +1191,7 @@ export class PostgresMembershipStore implements MembershipRepository {
         personalAccessToken: signPersonalAccessToken(record.membershipCode)
       };
     } catch (error) {
-      console.error('PostgresMembershipStore.unlockPersonalMembership failed:', error);
+      console.error('PostgresMembershipStore.unlockPersonalMembership failed:', safeErrorMessage(error));
       throw new Error('Unable to verify member access right now.', { cause: error });
     }
   }
@@ -1260,7 +1287,7 @@ export class PostgresMembershipStore implements MembershipRepository {
             : signPersonalAccessToken(record.membershipCode)
       };
     } catch (error) {
-      console.error('PostgresMembershipStore.getPersonalMembershipByCode failed:', error);
+      console.error('PostgresMembershipStore.getPersonalMembershipByCode failed:', safeErrorMessage(error));
       throw new Error('Unable to load personal card details right now.', { cause: error });
     }
   }
@@ -1270,27 +1297,48 @@ export class PostgresMembershipStore implements MembershipRepository {
       return null;
     }
     try {
+      await ensurePostgresSchemaReady();
       const rows = await db
         .select({
           objectKey: bvaMemberPhotos.objectKey,
           mimeType: bvaMemberPhotos.mimeType,
           sha256: bvaMemberPhotos.sha256,
-          dataBase64: bvaMemberPhotos.dataBase64
+          dataBase64: bvaMemberPhotos.dataBase64,
+          storageProvider: bvaMemberPhotos.storageProvider,
+          gcsBucket: bvaMemberPhotos.gcsBucket,
+          gcsObjectPath: bvaMemberPhotos.gcsObjectPath,
+          membershipCode: bvaMemberships.membershipCode,
+          recordStatus: bvaMemberships.recordStatus,
+          qrStatus: bvaMemberships.qrStatus,
+          consentPublicCard: bvaMemberships.consentPublicCard
         })
         .from(bvaMemberPhotos)
+        .leftJoin(bvaMemberships, eq(bvaMemberships.photoObjectKey, bvaMemberPhotos.objectKey))
         .where(eq(bvaMemberPhotos.objectKey, objectKey))
         .limit(1);
 
       const row = rows[0];
       if (!row) return null;
+      const buffer = await loadStoredMemberPhotoBuffer({
+        storageProvider: row.storageProvider,
+        gcsBucket: row.gcsBucket,
+        gcsObjectPath: row.gcsObjectPath,
+        dataBase64: row.dataBase64
+      });
+      if (!buffer) return null;
+
       return {
         objectKey: row.objectKey,
         mimeType: row.mimeType,
-        buffer: Buffer.from(row.dataBase64, 'base64'),
-        sha256: row.sha256
+        buffer,
+        sha256: row.sha256,
+        membershipCode: row.membershipCode,
+        recordStatus: row.recordStatus,
+        qrStatus: row.qrStatus,
+        consentPublicCard: row.consentPublicCard
       };
     } catch (error) {
-      console.error('PostgresMembershipStore.getPhotoByObjectKey failed:', error);
+      console.error('PostgresMembershipStore.getPhotoByObjectKey failed:', safeErrorMessage(error));
       throw new Error('Unable to load member photograph right now.', { cause: error });
     }
   }

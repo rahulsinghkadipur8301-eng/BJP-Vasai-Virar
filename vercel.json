@@ -5,7 +5,7 @@
   "functions": {
     "api/index.ts": {
       "maxDuration": 30,
-      "includeFiles": "node_modules/@electric-sql/pglite/dist/{pglite.wasm,pglite.data,initdb.wasm,pglite.js,pglite.cjs,initdb.js}"
+      "includeFiles": "node_modules/@electric-sql/pglite/dist/**"
     }
   },
   "headers": [

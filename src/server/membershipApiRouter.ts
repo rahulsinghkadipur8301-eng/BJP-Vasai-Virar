@@ -1,7 +1,13 @@
 import crypto from 'node:crypto';
 import express from 'express';
-import { db, getDatabaseRuntimeSummary, isPostgresConfigured } from '../db/index.ts';
-import { bvaQrVerifications } from '../db/schema.ts';
+import { eq } from 'drizzle-orm';
+import {
+  db,
+  getDatabaseRuntimeSummary,
+  isPostgresConfigured,
+  isProductionMode
+} from '../db/index.ts';
+import { bvaQrVerifications, bvaStaffAccounts, bvaStaffSessions } from '../db/schema.ts';
 import { getOrCreateUser } from '../db/users.ts';
 import { type AuthRequest, optionalAuth } from '../middleware/auth.ts';
 import {
@@ -11,8 +17,12 @@ import {
 import {
   type MembershipRepository,
   PHOTO_OBJECT_KEY_REGEX,
-  SlidingWindowRateLimiter
+  type PhotoAccessScope,
+  verifyPersonalAccessToken,
+  verifyPhotoAccessToken
 } from './membershipSecurity.ts';
+import { hashSessionToken } from './opsCrypto.ts';
+import { SharedPostgresRateLimiter } from './sharedRateLimiter.ts';
 import { recordTelemetryError } from './opsRouter.ts';
 import { getLocationReferenceBundle, listVerifiedWards } from './wardSeed.ts';
 import {
@@ -79,10 +89,44 @@ function getClientIp(req: express.Request): string {
 }
 
 function extractBearerToken(req: express.Request): string | undefined {
-  const header = req.headers.authorization;
-  if (!header || !header.startsWith('Bearer ')) return undefined;
-  const token = header.slice('Bearer '.length).trim();
-  return token || undefined;
+  const candidates = [req.headers['x-bva-authorization'], req.headers.authorization];
+  for (const header of candidates) {
+    if (typeof header === 'string' && header.startsWith('Bearer ')) {
+      const token = header.slice('Bearer '.length).trim();
+      if (token) return token;
+    }
+  }
+  return undefined;
+}
+
+async function isVerifiedOpsStaffBearer(token: string | undefined): Promise<boolean> {
+  if (!token || !token.startsWith('bva_ops_') || !isPostgresConfigured()) return false;
+  try {
+    const tokenHash = hashSessionToken(token);
+    const rows = await db
+      .select({
+        mfaVerified: bvaStaffSessions.mfaVerified,
+        expiresAt: bvaStaffSessions.expiresAt,
+        revokedAt: bvaStaffSessions.revokedAt,
+        status: bvaStaffAccounts.status,
+        mfaEnabled: bvaStaffAccounts.mfaEnabled
+      })
+      .from(bvaStaffSessions)
+      .innerJoin(bvaStaffAccounts, eq(bvaStaffSessions.staffAccountId, bvaStaffAccounts.id))
+      .where(eq(bvaStaffSessions.tokenHash, tokenHash))
+      .limit(1);
+    const row = rows[0];
+    if (!row) return false;
+    return Boolean(
+      !row.revokedAt &&
+        row.expiresAt.getTime() > Date.now() &&
+        row.status === 'active' &&
+        row.mfaVerified &&
+        row.mfaEnabled
+    );
+  } catch {
+    return false;
+  }
 }
 
 export function createMembershipApiRouter(options?: {
@@ -107,7 +151,7 @@ export function createMembershipApiRouter(options?: {
         // Lazy pg.Pool initialization (zero startup probes, zero reconnect loops)
         store = new PostgresMembershipStore();
         usingPostgres = true;
-      } else if (options?.fallbackStoreFactory) {
+      } else if (options?.fallbackStoreFactory && !isProductionMode()) {
         store = options.fallbackStoreFactory();
       }
     } catch {
@@ -118,18 +162,21 @@ export function createMembershipApiRouter(options?: {
   const getOrigin = (req?: express.Request) =>
     options?.publicOrigin !== undefined ? options.publicOrigin : resolvePublicOrigin(req);
 
-  const createLimiter = new SlidingWindowRateLimiter(
-    options?.createLimitPerWindow ?? Number(process.env.MEMBERSHIP_CREATE_RATE_LIMIT || 25),
-    15 * 60 * 1000
-  );
-  const lookupLimiter = new SlidingWindowRateLimiter(
-    options?.lookupLimitPerWindow ?? Number(process.env.MEMBERSHIP_LOOKUP_RATE_LIMIT || 120),
-    5 * 60 * 1000
-  );
-  const unlockLimiter = new SlidingWindowRateLimiter(
-    options?.unlockLimitPerWindow ?? Number(process.env.MEMBERSHIP_UNLOCK_RATE_LIMIT || 12),
-    15 * 60 * 1000
-  );
+  const createLimiter = new SharedPostgresRateLimiter({
+    namespace: 'mbr:create',
+    maxRequests: options?.createLimitPerWindow ?? Number(process.env.MEMBERSHIP_CREATE_RATE_LIMIT || 25),
+    windowMs: 15 * 60 * 1000
+  });
+  const lookupLimiter = new SharedPostgresRateLimiter({
+    namespace: 'mbr:lookup',
+    maxRequests: options?.lookupLimitPerWindow ?? Number(process.env.MEMBERSHIP_LOOKUP_RATE_LIMIT || 120),
+    windowMs: 5 * 60 * 1000
+  });
+  const unlockLimiter = new SharedPostgresRateLimiter({
+    namespace: 'mbr:unlock',
+    maxRequests: options?.unlockLimitPerWindow ?? Number(process.env.MEMBERSHIP_UNLOCK_RATE_LIMIT || 12),
+    windowMs: 15 * 60 * 1000
+  });
 
   // Security headers for membership API routes (iframe-safe; no X-Frame-Options)
   router.use((_req, res, next) => {
@@ -147,13 +194,17 @@ export function createMembershipApiRouter(options?: {
       available,
       backendConfigured: Boolean(store && !storeInitError),
       publicOriginConfigured: Boolean(publicOrigin),
-      persistent: usingPostgres,
+      persistent: usingPostgres && dbSummary.external,
       databaseProvider: usingPostgres
         ? dbSummary.provider
-        : options?.fallbackProviderLabel || 'sqlite_fallback',
+        : isProductionMode()
+          ? 'unconfigured'
+          : options?.fallbackProviderLabel || 'sqlite_fallback',
       databaseTransport: usingPostgres
         ? dbSummary.transport
-        : options?.fallbackTransportLabel || 'local_file'
+        : isProductionMode()
+          ? 'none'
+          : options?.fallbackTransportLabel || 'local_file'
     });
   });
 
@@ -217,7 +268,7 @@ export function createMembershipApiRouter(options?: {
   // Rate-limited public non-PII referral code verification (NEVER leaks personal details)
   router.get('/referrals/validate', async (req, res) => {
     const clientIp = getClientIp(req);
-    const rate = lookupLimiter.check(`refval:${clientIp}`);
+    const rate = await lookupLimiter.check(`refval:${clientIp}`);
     if (!rate.allowed) {
       res.setHeader('Retry-After', String(rate.retryAfterSec));
       return res.status(429).json({
@@ -241,7 +292,8 @@ export function createMembershipApiRouter(options?: {
     }
   });
 
-  // Private sanitized member portrait endpoint (UUID-validated, nosniff, same-origin)
+  // Authorized private member portrait endpoint (signed scoped URL, verified staff session, or member PAT).
+  // Strictly blocks revoked or cancelled member photographs from all non-staff access.
   router.get('/photos/:objectKey', async (req, res) => {
     if (!store || storeInitError) {
       return res.status(503).json({
@@ -254,13 +306,71 @@ export function createMembershipApiRouter(options?: {
       return res.status(404).end();
     }
 
+    const signedToken = typeof req.query.pt === 'string' ? req.query.pt.trim() : '';
+    const signedExp = Number(req.query.exp);
+    const rawScope = typeof req.query.sc === 'string' ? req.query.sc.trim() : '';
+    const signedScope: PhotoAccessScope | null =
+      rawScope === 'public' || rawScope === 'personal' || rawScope === 'staff' ? rawScope : null;
+
+    const hasValidSignedToken = Boolean(
+      signedToken &&
+        signedScope &&
+        Number.isFinite(signedExp) &&
+        verifyPhotoAccessToken({
+          objectKey,
+          token: signedToken,
+          exp: signedExp,
+          scope: signedScope
+        })
+    );
+
+    const bearer = extractBearerToken(req);
+    const isVerifiedStaffBearer = await isVerifiedOpsStaffBearer(bearer);
+    const isStaffAuthorized = isVerifiedStaffBearer || (hasValidSignedToken && signedScope === 'staff');
+
     try {
       const photo = await store.getPhotoByObjectKey(objectKey);
       if (!photo) {
         return res.status(404).end();
       }
+
+      const isPatAuthorized = Boolean(
+        bearer &&
+          bearer.startsWith('bva_pat_') &&
+          photo.membershipCode &&
+          verifyPersonalAccessToken(bearer, photo.membershipCode)
+      );
+
+      // Require authorization for all PostgreSQL / production photo reads
+      const requireAuthorization = usingPostgres || isProductionMode();
+      if (requireAuthorization && !hasValidSignedToken && !isVerifiedStaffBearer && !isPatAuthorized) {
+        return res.status(401).json({
+          code: 'PHOTO_AUTH_REQUIRED',
+          message: 'Authorized access token is required to view member photographs.'
+        });
+      }
+
+      const isRevokedOrCancelled =
+        photo.recordStatus === 'revoked' ||
+        photo.recordStatus === 'cancelled' ||
+        photo.qrStatus === 'revoked';
+
+      if (isRevokedOrCancelled && !isStaffAuthorized) {
+        return res.status(403).json({
+          code: 'PHOTO_ACCESS_REVOKED',
+          message: 'Photograph access is disabled for revoked or cancelled membership records.'
+        });
+      }
+
+      if (signedScope === 'public' && !isStaffAuthorized && !isPatAuthorized && photo.consentPublicCard === false) {
+        return res.status(403).json({
+          code: 'PHOTO_PRIVATE',
+          message: 'This member photograph is not publicly visible.'
+        });
+      }
+
       res.setHeader('Content-Type', photo.mimeType);
-      res.setHeader('Cache-Control', 'private, max-age=3600');
+      res.setHeader('Cache-Control', 'private, max-age=900');
       res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
       res.setHeader('ETag', `"${photo.sha256}"`);
       return res.status(200).send(photo.buffer);
@@ -271,7 +381,7 @@ export function createMembershipApiRouter(options?: {
 
   router.post(
     '/',
-    express.json({ limit: '2mb' }),
+    express.json({ limit: '5mb' }),
     optionalAuth,
     async (req: AuthRequest, res) => {
       const publicOrigin = getOrigin(req);
@@ -284,7 +394,7 @@ export function createMembershipApiRouter(options?: {
       }
 
       const clientIp = getClientIp(req);
-      const rate = createLimiter.check(clientIp);
+      const rate = await createLimiter.check(clientIp);
       if (!rate.allowed) {
         res.setHeader('Retry-After', String(rate.retryAfterSec));
         return res.status(429).json({
@@ -418,7 +528,7 @@ export function createMembershipApiRouter(options?: {
       }
 
       const clientIp = getClientIp(req);
-      const rate = unlockLimiter.check(`mobile-lookup:${clientIp}`);
+      const rate = await unlockLimiter.check(`mobile-lookup:${clientIp}`);
       if (!rate.allowed) {
         res.setHeader('Retry-After', String(rate.retryAfterSec));
         return res.status(429).json({
@@ -472,7 +582,7 @@ export function createMembershipApiRouter(options?: {
 
       const rawCode = typeof req.params.code === 'string' ? req.params.code : '';
       const clientIp = getClientIp(req);
-      const rate = unlockLimiter.check(`${clientIp}:${rawCode.trim().toUpperCase()}`);
+      const rate = await unlockLimiter.check(`${clientIp}:${rawCode.trim().toUpperCase()}`);
       if (!rate.allowed) {
         res.setHeader('Retry-After', String(rate.retryAfterSec));
         return res.status(429).json({
@@ -523,7 +633,7 @@ export function createMembershipApiRouter(options?: {
     }
 
     const clientIp = getClientIp(req);
-    const rate = lookupLimiter.check(`personal:${clientIp}`);
+    const rate = await lookupLimiter.check(`personal:${clientIp}`);
     if (!rate.allowed) {
       res.setHeader('Retry-After', String(rate.retryAfterSec));
       return res.status(429).json({
@@ -570,7 +680,7 @@ export function createMembershipApiRouter(options?: {
     }
 
     const clientIp = getClientIp(req);
-    const rate = lookupLimiter.check(clientIp);
+    const rate = await lookupLimiter.check(clientIp);
     if (!rate.allowed) {
       res.setHeader('Retry-After', String(rate.retryAfterSec));
       return res.status(429).json({

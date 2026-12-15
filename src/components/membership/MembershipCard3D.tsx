@@ -84,7 +84,7 @@ function buildStudioSoftboxEnv(renderer: THREE.WebGLRenderer): THREE.WebGLRender
   pmrem.compileEquirectangularShader();
 
   const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color('#101513');
+  envScene.background = new THREE.Color('#7C5528');
 
   const envDisposables: Array<{ dispose: () => void }> = [];
 
@@ -107,17 +107,17 @@ function buildStudioSoftboxEnv(renderer: THREE.WebGLRenderer): THREE.WebGLRender
   };
 
   // Overhead crisp white strip softbox (gives smooth glossy reflection sweep across laminated PVC)
-  addLightPanel(12, 3.2, '#FFFFFF', 4.6, [0, 7.5, 2.2]);
-  // Front-left warm key softbox
-  addLightPanel(6.5, 5.5, '#FFF2DC', 4.2, [-7.8, 3.2, 6.4]);
-  // Front-right golden champagne kicker (makes brushed gold bevel gleam)
-  addLightPanel(4.2, 6.2, '#FFE0A6', 3.8, [7.6, 2.2, 5.8]);
+  addLightPanel(12, 3.6, '#FFFFFF', 4.8, [0, 7.5, 2.2]);
+  // Front-left warm cream key softbox
+  addLightPanel(7.5, 6.0, '#FFF6E8', 4.4, [-7.8, 3.2, 6.4]);
+  // Front-right golden champagne kicker (makes brushed gold bevel gleam brightly)
+  addLightPanel(5.5, 6.8, '#FFE5B4', 4.2, [7.6, 2.2, 5.8]);
   // Rear-left warm softbox (lights back face & reverse bezel equally well)
-  addLightPanel(6.8, 5.4, '#FFF2DC', 4.2, [7.4, 3.0, -6.5]);
-  // Rear-right cool-white rim accent
-  addLightPanel(4.8, 5.6, '#E8F3FF', 3.4, [-7.2, 2.4, -5.8]);
-  // Subtle warm golden floor bounce
-  addLightPanel(11, 11, '#4A3820', 1.4, [0, -6.5, 0]);
+  addLightPanel(7.5, 6.0, '#FFF6E8', 4.4, [7.4, 3.0, -6.5]);
+  // Rear-right bright ivory rim accent
+  addLightPanel(5.6, 6.2, '#FFF2DD', 3.8, [-7.2, 2.4, -5.8]);
+  // Warm light-saffron studio floor bounce matching the bright blurred orange backdrop
+  addLightPanel(12, 12, '#F2B878', 2.2, [0, -6.5, 0]);
 
   const target = pmrem.fromScene(envScene, 0.032);
   envDisposables.forEach((d) => d.dispose());
@@ -270,11 +270,11 @@ function createStudioFloorGlowTexture(): THREE.CanvasTexture {
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    const grad = ctx.createRadialGradient(128, 128, 6, 128, 128, 124);
-    grad.addColorStop(0, 'rgba(6, 10, 8, 0.72)');
-    grad.addColorStop(0.38, 'rgba(10, 16, 13, 0.42)');
-    grad.addColorStop(0.68, 'rgba(242, 178, 76, 0.14)');
-    grad.addColorStop(1, 'rgba(242, 178, 76, 0)');
+    const grad = ctx.createRadialGradient(128, 128, 8, 128, 128, 124);
+    grad.addColorStop(0, 'rgba(116, 52, 12, 0.30)');
+    grad.addColorStop(0.38, 'rgba(148, 70, 18, 0.16)');
+    grad.addColorStop(0.7, 'rgba(232, 119, 34, 0.06)');
+    grad.addColorStop(1, 'rgba(232, 119, 34, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 256, 256);
   }
@@ -290,10 +290,10 @@ function createSparkleTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d');
   if (ctx) {
     const grad = ctx.createRadialGradient(32, 32, 1, 32, 32, 30);
-    grad.addColorStop(0, 'rgba(255, 252, 236, 1)');
-    grad.addColorStop(0.32, 'rgba(252, 206, 104, 0.85)');
-    grad.addColorStop(0.68, 'rgba(242, 139, 50, 0.22)');
-    grad.addColorStop(1, 'rgba(242, 139, 50, 0)');
+    grad.addColorStop(0, 'rgba(232, 119, 34, 0.95)');
+    grad.addColorStop(0.38, 'rgba(255, 153, 51, 0.65)');
+    grad.addColorStop(0.72, 'rgba(255, 184, 102, 0.22)');
+    grad.addColorStop(1, 'rgba(255, 184, 102, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 64, 64);
   }
@@ -414,16 +414,16 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
       const requiredHalfWidth = 2.18;
       const distForHeight = requiredHalfHeight / halfVFovTan;
       const distForWidth = requiredHalfWidth / (halfVFovTan * aspect);
-      const fitZ = Math.max(distForHeight, distForWidth) * 1.04;
-      camera.position.set(0, 0.16, fitZ);
-      camera.lookAt(0, -0.05, 0);
+      const fitZ = Math.max(distForHeight, distForWidth) * 1.15;
+      camera.position.set(0, 0.14, fitZ);
+      camera.lookAt(0, -0.06, 0);
       camera.updateProjectionMatrix();
     };
     updateCameraDistance(width, height);
     renderer.setSize(width, height, false);
 
-    // Crisp studio lighting rig: vivid printed ink clarity + specular glossy sheen on both sides
-    const ambientFill = new THREE.HemisphereLight('#FFFFFF', '#3B2D1E', 0.85);
+    // Crisp studio lighting rig: vivid printed ink clarity + warm saffron floor bounce
+    const ambientFill = new THREE.HemisphereLight('#FFFFFF', '#E9B47C', 0.94);
     scene.add(ambientFill);
 
     const frontKey = new THREE.DirectionalLight('#FFFDF9', 1.55);
@@ -618,16 +618,16 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
 
     // 5. Floating Luxury Studio Pedestal: Brushed Gold & Emerald Rings + Grounded Contact Shadow
     const plinthGroup = new THREE.Group();
-    plinthGroup.position.set(0, -1.44, 0);
+    plinthGroup.position.set(0, -1.36, 0);
     scene.add(plinthGroup);
 
     const outerRingGeom = new THREE.TorusGeometry(1.52, 0.016, 18, 96);
     const outerRingMat = new THREE.MeshPhysicalMaterial({
-      color: '#F2CA6B',
-      metalness: 0.96,
-      roughness: 0.16,
+      color: '#D8A236',
+      metalness: 0.92,
+      roughness: 0.18,
       clearcoat: 0.95,
-      envMapIntensity: 1.75
+      envMapIntensity: 1.65
     });
     const outerRing = new THREE.Mesh(outerRingGeom, outerRingMat);
     outerRing.rotation.x = Math.PI / 2;
@@ -635,8 +635,8 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
 
     const innerRingGeom = new THREE.TorusGeometry(1.22, 0.009, 14, 80);
     const innerRingMat = new THREE.MeshPhysicalMaterial({
-      color: '#259B69',
-      metalness: 0.72,
+      color: '#126B45',
+      metalness: 0.65,
       roughness: 0.22,
       clearcoat: 0.9,
       envMapIntensity: 1.25
@@ -651,7 +651,7 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
     const shadowMat = new THREE.MeshBasicMaterial({
       map: floorGlowTex,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.84,
       depthWrite: false
     });
     const shadowPlane = new THREE.Mesh(shadowGeom, shadowMat);
@@ -663,8 +663,8 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
     disposableMaterials.push(outerRingMat, innerRingMat, shadowMat);
     disposableTextures.push(floorGlowTex);
 
-    // 6. Warm Golden Studio Light Motes orbiting subtly behind & around the card
-    const particleCount = 34;
+    // 6. Soft Warm Saffron Ambient Motes orbiting subtly behind & around the card
+    const particleCount = 28;
     const particlePositions = new Float32Array(particleCount * 3);
     const particleAngles = new Float32Array(particleCount);
     const particleRadii = new Float32Array(particleCount);
@@ -687,12 +687,12 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
     const sparkleTex = createSparkleTexture();
     const sparkleMat = new THREE.PointsMaterial({
       map: sparkleTex,
-      size: 0.12,
+      size: 0.095,
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.42,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      color: '#FFD77A'
+      blending: THREE.NormalBlending,
+      color: '#E87722'
     });
     const sparkles = new THREE.Points(sparkleGeom, sparkleMat);
     scene.add(sparkles);
@@ -1005,26 +1005,40 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
     return (
       <div
         data-testid="membership-card-3d-fallback"
-        className="rounded-2xl border border-[#E5D3B3] bg-gradient-to-b from-[#FFFDF9] to-[#F5EFE3] p-4 space-y-3"
+        className="relative overflow-hidden rounded-2xl border border-[#F0CFA0] bg-[radial-gradient(ellipse_78%_72%_at_50%_46%,#FFF9F2_0%,#FFEAD2_48%,#FFD7B0_100%)] p-4 space-y-3"
       >
-        <MembershipCardPreview
-          model={model}
-          activeSide={fallbackSide}
-          prefersReducedMotion={true}
-        />
-        <div className="flex items-center justify-center gap-2">
-          <button
-            type="button"
-            onClick={() => setFallbackSide((s) => (s === 'front' ? 'back' : 'front'))}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#DFC9A4] bg-white text-xs font-bold text-[#171D1A] cursor-pointer"
-          >
-            <FlipHorizontal2 className="w-3.5 h-3.5 text-[#D46A18]" />
-            <span>
-              {fallbackSide === 'front'
-                ? tr('Flip to Back Side', 'मागील बाजू पहा', 'पीछे का भाग देखें')
-                : tr('Flip to Front Side', 'पुढील बाजू पहा', 'सामने का भाग देखें')}
-            </span>
-          </button>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none select-none absolute inset-0 flex items-center justify-center overflow-hidden"
+        >
+          <div className="absolute -top-12 -left-12 w-48 h-48 rounded-full bg-[#FF9933]/28 blur-3xl" />
+          <div className="absolute -bottom-14 -right-10 w-52 h-52 rounded-full bg-[#FF8A2B]/24 blur-3xl" />
+          <img
+            src="/bjp_logo.svg"
+            alt=""
+            className="w-40 h-40 object-contain opacity-[0.18]"
+          />
+        </div>
+        <div className="relative z-10 space-y-3">
+          <MembershipCardPreview
+            model={model}
+            activeSide={fallbackSide}
+            prefersReducedMotion={true}
+          />
+          <div className="flex items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => setFallbackSide((s) => (s === 'front' ? 'back' : 'front'))}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#DFC9A4] bg-white text-xs font-bold text-[#171D1A] cursor-pointer"
+            >
+              <FlipHorizontal2 className="w-3.5 h-3.5 text-[#D46A18]" />
+              <span>
+                {fallbackSide === 'front'
+                  ? tr('Flip to Back Side', 'मागील बाजू पहा', 'पीछे का भाग देखें')
+                  : tr('Flip to Front Side', 'पुढील बाजू पहा', 'सामने का भाग देखें')}
+              </span>
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -1067,23 +1081,57 @@ export const MembershipCard3D: React.FC<MembershipCard3DProps> = ({
         </span>
       </div>
 
-      {/* Rich Deep Heritage Forest-Emerald & Warm Gold Spotlight Studio Showcase (gives razor-sharp realism & figure-ground pop) */}
+      {/* Executive Soft Blurred Light-Orange Studio Cyclorama with Centered Lotus Emblem */}
       <div
-        className="relative w-full overflow-hidden"
-        style={{
-          background:
-            'radial-gradient(ellipse 68% 60% at 50% 44%, #263E35 0%, #162620 52%, #0B1310 100%)'
-        }}
+        data-testid="membership-card-3d-backdrop"
+        className="relative w-full overflow-hidden bg-[radial-gradient(ellipse_80%_74%_at_50%_46%,#FFF9F2_0%,#FFECD6_42%,#FFD8B2_78%,#FFC48C_100%)]"
       >
-        {/* Subtle warm golden studio rim spotlight halo behind the hovering card */}
+        {/* Blurred warm light-orange studio diffuser orbs (rendered strictly behind the WebGL canvas) */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
-          style={{
-            background:
-              'radial-gradient(circle at 50% 46%, rgba(246, 186, 86, 0.22) 0%, rgba(234, 88, 12, 0.08) 34%, rgba(0, 0, 0, 0) 68%)'
-          }}
-        />
+          className="pointer-events-none select-none absolute inset-0 overflow-hidden"
+        >
+          <div className="absolute -top-20 -left-16 w-64 h-64 sm:w-80 sm:h-80 rounded-full bg-[#FF9933]/35 blur-3xl" />
+          <div className="absolute -bottom-24 -right-14 w-72 h-72 sm:w-88 sm:h-88 rounded-full bg-[#FF8A2B]/32 blur-3xl" />
+          <div className="absolute -top-12 right-6 w-56 h-56 rounded-full bg-[#FFC580]/45 blur-3xl" />
+          <div className="absolute bottom-2 left-10 w-52 h-52 rounded-full bg-[#FFB469]/32 blur-3xl" />
+          {/* Soft studio cyclorama warm horizon veil & luminous center lift */}
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_48%,rgba(255,253,248,0.68)_0%,rgba(255,236,214,0.22)_46%,rgba(232,119,34,0.14)_100%)]" />
+          <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#E87722]/16 via-[#FF9933]/6 to-transparent" />
+        </div>
+
+        {/* Centered Official Lotus Emblem Watermark Radiating Around the Floating 3D Card */}
+        <div
+          aria-hidden="true"
+          data-testid="membership-card-3d-lotus-backdrop"
+          className="pointer-events-none select-none absolute inset-0 z-[1] flex items-center justify-center overflow-hidden"
+        >
+          {/* Soft radiant studio halo rings centered behind the Lotus & card */}
+          <div
+            className={`absolute rounded-full bg-[radial-gradient(circle,rgba(255,253,248,0.78)_0%,rgba(255,153,51,0.18)_52%,transparent_74%)] border border-[#E87722]/18 shadow-[0_0_72px_18px_rgba(255,153,51,0.20)] ${
+              compact
+                ? 'w-64 h-64 sm:w-72 sm:h-72'
+                : 'w-72 h-72 sm:w-96 sm:h-96 lg:w-[420px] lg:h-[420px]'
+            }`}
+          />
+          <div
+            className={`absolute rounded-full border border-[#FF9933]/18 ${
+              compact
+                ? 'w-52 h-52 sm:w-60 sm:h-60'
+                : 'w-60 h-60 sm:w-80 sm:h-80 lg:w-[356px] lg:h-[356px]'
+            }`}
+          />
+          <img
+            src="/bjp_logo.svg"
+            alt=""
+            className={`relative object-contain opacity-[0.32] drop-shadow-[0_14px_30px_rgba(232,119,34,0.24)] ${
+              compact
+                ? 'w-60 h-60 sm:w-72 sm:h-72'
+                : 'w-72 h-72 sm:w-[355px] sm:h-[355px] lg:w-[390px] lg:h-[390px]'
+            }`}
+          />
+        </div>
+
         <div
           ref={hostRef}
           data-testid="membership-card-3d-canvas-host"

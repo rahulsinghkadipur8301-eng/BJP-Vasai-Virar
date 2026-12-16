@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { ArrowLeft, ArrowUp } from 'lucide-react';
@@ -18,48 +18,47 @@ import {
   JoinJourneyWelcomeModal
 } from './components/membership/JoinJourneyBanner';
 import { HomeView } from './views/HomeView';
+import { MembershipView } from './views/MembershipView';
 import { Lang, RouteId } from './data/dossier/types';
+import { lazyWithRetry } from './utils/lazyWithRetry';
 
-const MembershipView = lazy(() =>
-  import('./views/MembershipView').then((m) => ({ default: m.MembershipView }))
-);
-const AboutHistoryView = lazy(() =>
+const AboutHistoryView = lazyWithRetry(() =>
   import('./views/AboutHistoryView').then((m) => ({ default: m.AboutHistoryView }))
 );
-const LeadershipOrgView = lazy(() =>
+const LeadershipOrgView = lazyWithRetry(() =>
   import('./views/LeadershipOrgView').then((m) => ({ default: m.LeadershipOrgView }))
 );
-const WorkView = lazy(() =>
+const WorkView = lazyWithRetry(() =>
   import('./views/WorkView').then((m) => ({ default: m.WorkView }))
 );
-const NationalMilestonesView = lazy(() =>
+const NationalMilestonesView = lazyWithRetry(() =>
   import('./views/NationalMilestonesView').then((m) => ({ default: m.NationalMilestonesView }))
 );
-const DevelopmentView = lazy(() =>
+const DevelopmentView = lazyWithRetry(() =>
   import('./views/DevelopmentView').then((m) => ({ default: m.DevelopmentView }))
 );
-const VisionView = lazy(() =>
+const VisionView = lazyWithRetry(() =>
   import('./views/VisionView').then((m) => ({ default: m.VisionView }))
 );
-const ElectionsView = lazy(() =>
+const ElectionsView = lazyWithRetry(() =>
   import('./views/ElectionsView').then((m) => ({ default: m.ElectionsView }))
 );
-const NewsMediaPubsView = lazy(() =>
+const NewsMediaPubsView = lazyWithRetry(() =>
   import('./views/NewsMediaPubsView').then((m) => ({ default: m.NewsMediaPubsView }))
 );
-const ExploreRegionView = lazy(() =>
+const ExploreRegionView = lazyWithRetry(() =>
   import('./views/ExploreRegionView').then((m) => ({ default: m.ExploreRegionView }))
 );
-const ContactView = lazy(() =>
+const ContactView = lazyWithRetry(() =>
   import('./views/ContactView').then((m) => ({ default: m.ContactView }))
 );
-const JansamparkKaryalayView = lazy(() =>
+const JansamparkKaryalayView = lazyWithRetry(() =>
   import('./views/JansamparkKaryalayView').then((m) => ({ default: m.JansamparkKaryalayView }))
 );
-const OperationsCentreView = lazy(() =>
+const OperationsCentreView = lazyWithRetry(() =>
   import('./views/OperationsCentreView').then((m) => ({ default: m.OperationsCentreView }))
 );
-const EventPortalView = lazy(() => import('./views/EventPortalView'));
+const EventPortalView = lazyWithRetry(() => import('./views/EventPortalView'));
 
 import {
   HOME_SECTION_LABELS,

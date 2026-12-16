@@ -1,5 +1,6 @@
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ScanLine, WifiOff } from 'lucide-react';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
 import {
   EventDashboardResponse,
   EventOrganizerProfile,
@@ -15,10 +16,10 @@ import { EventPortalDashboard } from '../components/event-portal/EventPortalDash
 import { EventPortalForm } from '../components/event-portal/EventPortalForm';
 
 // Code-split scanner (jsQR + camera lifecycle) & live dashboard/reports for fast mobile loading
-const EventMobileQrScanner = lazy(
+const EventMobileQrScanner = lazyWithRetry(
   () => import('../components/event-portal/EventMobileQrScanner')
 );
-const EventLiveAttendanceView = lazy(
+const EventLiveAttendanceView = lazyWithRetry(
   () => import('../components/event-portal/EventLiveAttendanceView')
 );
 

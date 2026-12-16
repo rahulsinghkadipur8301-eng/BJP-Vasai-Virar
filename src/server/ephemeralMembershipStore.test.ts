@@ -74,6 +74,19 @@ test('EphemeralMembershipStore supports full register -> public lookup -> mobile
     assert.equal('dateOfBirth' in publicLookup.record, false);
     assert.equal('address' in publicLookup.record, false);
 
+    // Prefixless 5-char code & full QR URL resolve identically
+    const shortSuffix = created.record.membershipCode.replace(/^BJPVV-/, '');
+    const prefixlessLookup = await storeReloaded.getPublicMembershipByCode(
+      shortSuffix,
+      'https://bjpvasaivirar.vercel.app'
+    );
+    assert.equal(prefixlessLookup.found, true);
+    const urlLookup = await storeReloaded.getPublicMembershipByCode(
+      created.record.qrUrl,
+      'https://bjpvasaivirar.vercel.app'
+    );
+    assert.equal(urlLookup.found, true);
+
     // Mobile + DOB lookup succeeds
     const mobileLookup = await storeReloaded.lookupMembershipsByMobile(
       '9822334455',

@@ -9,14 +9,23 @@ import {
   markSessionMapConfigFailed
 } from './utils/googleMapsConfig';
 
-// Register PWA service worker for installability and offline asset caching
+// Register PWA service worker in production; unregister any stale dev SW in Vite dev mode
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-  registerSW({
-    immediate: true,
-    onRegisterError() {
-      // Non-fatal in restricted iframe/sandbox contexts; app continues normally
-    }
-  });
+  if (import.meta.env.PROD) {
+    registerSW({
+      immediate: true,
+      onRegisterError() {
+        // Non-fatal in restricted iframe/sandbox contexts; app continues normally
+      }
+    });
+  } else {
+    void navigator.serviceWorker
+      .getRegistrations()
+      .then((registrations) => Promise.all(registrations.map((reg) => reg.unregister())))
+      .catch(() => {
+        // Non-fatal cleanup
+      });
+  }
 }
 
 // Google Maps Platform runtime error & quota listener (Maps JS API auth, mapId config, and tile quota)

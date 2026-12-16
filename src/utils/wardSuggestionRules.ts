@@ -54,6 +54,16 @@ export interface WardReferenceOption {
   effectiveDate: string;
   sourceDocument: string;
   verificationStatus: string;
+  prabhagSamiti?: string;
+  prabhagSamitiNameEn?: string;
+  prabhagSamitiNameMr?: string;
+  prabhagSamitiNameHi?: string;
+  seatCount?: number;
+  seatLabels?: string[];
+  pinCodes?: string[];
+  geographicBeltEn?: string;
+  geographicBeltMr?: string;
+  geographicBeltHi?: string;
 }
 
 export interface LocationReferenceBundle {
@@ -80,6 +90,13 @@ export interface WardSuggestionCandidate {
   wardNameMr: string;
   wardNameHi: string;
   assemblyConstituency?: string;
+  prabhagSamiti?: string;
+  prabhagSamitiNameEn?: string;
+  prabhagSamitiNameMr?: string;
+  prabhagSamitiNameHi?: string;
+  seatCount?: number;
+  seatLabels?: string[];
+  pinCodes?: string[];
   boundaryVersion: string;
   matchType: 'primary' | 'neighboring' | 'address_match' | 'pin_match';
   confidence: 'strong' | 'possible';
@@ -677,6 +694,13 @@ export function computeWardSuggestions(
         wardNameMr: w.wardNameMr,
         wardNameHi: w.wardNameHi,
         assemblyConstituency: w.assemblyConstituency,
+        prabhagSamiti: w.prabhagSamiti,
+        prabhagSamitiNameEn: w.prabhagSamitiNameEn,
+        prabhagSamitiNameMr: w.prabhagSamitiNameMr,
+        prabhagSamitiNameHi: w.prabhagSamitiNameHi,
+        seatCount: w.seatCount,
+        seatLabels: w.seatLabels,
+        pinCodes: w.pinCodes,
         boundaryVersion: w.boundaryVersion,
         matchType: info.matchType,
         confidence,

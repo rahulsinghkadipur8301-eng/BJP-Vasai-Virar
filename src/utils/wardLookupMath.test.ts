@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BVA_NAGARSEVAKS_2026 } from '../data/dossier/nagarsevaks2026';
-import { WARD_GEO_PROFILES } from '../data/dossier/wardProfiles';
+import { ALL_ADMIN_WARDS, BJP_NAGARSEVAKS_2026 } from '../data/dossier/nagarsevaks2026';
+import {
+  PRABHAG_SAMITI_DIRECTORY,
+  VVCMC_MACRO_SUMMARY,
+  WARD_GEO_PROFILES
+} from '../data/dossier/wardProfiles';
 import {
   findNearestJansamparkOffice,
   findWardByCoordinates,
@@ -12,8 +16,33 @@ import {
   searchWardProfiles
 } from './wardLookupMath';
 
-test('WARD_GEO_PROFILES covers Vasai-Virar wards with valid coordinates and localities', () => {
-  assert.ok(WARD_GEO_PROFILES.length >= 12);
+test('WARD_GEO_PROFILES covers all 29 VVCMC Prabhags (115 seats), 9 Samitis, zero BVA, valid coordinates & localities', () => {
+  assert.equal(WARD_GEO_PROFILES.length, 29);
+  assert.equal(VVCMC_MACRO_SUMMARY.totalPrabhags, 29);
+  assert.equal(VVCMC_MACRO_SUMMARY.totalSeats, 115);
+
+  const wardNums = WARD_GEO_PROFILES.map((p) => p.wardNumber);
+  assert.deepEqual(
+    wardNums,
+    Array.from({ length: 29 }, (_, idx) => idx + 1)
+  );
+
+  const totalSeats = WARD_GEO_PROFILES.reduce((sum, p) => sum + p.seatCount, 0);
+  assert.equal(totalSeats, 115);
+  assert.equal(WARD_GEO_PROFILES.find((p) => p.wardNumber === 29)?.seatCount, 3);
+  assert.equal(WARD_GEO_PROFILES.find((p) => p.wardNumber === 2)?.seatCount, 4);
+
+  const samitis = new Set(WARD_GEO_PROFILES.map((p) => p.prabhagSamiti));
+  assert.equal(samitis.size, 9);
+  for (const code of ALL_ADMIN_WARDS) {
+    assert.ok(samitis.has(code), `Samiti ${code} must exist across 29 Prabhags`);
+  }
+  assert.equal(PRABHAG_SAMITI_DIRECTORY.length, 9);
+
+  // Strict zero-BVA verification
+  const serialized = JSON.stringify({ WARD_GEO_PROFILES, PRABHAG_SAMITI_DIRECTORY });
+  assert.equal(/\bbva\b|bahujan vikas/i.test(serialized), false);
+
   for (const profile of WARD_GEO_PROFILES) {
     assert.ok(
       profile.lat >= 19.3 && profile.lat <= 19.52,
@@ -24,8 +53,9 @@ test('WARD_GEO_PROFILES covers Vasai-Virar wards with valid coordinates and loca
       `Ward ${profile.wardNumber} lng ${profile.lng} must lie inside Vasai–Virar`
     );
     assert.ok(profile.localities.length >= 4, `Ward ${profile.wardNumber} must list >= 4 localities`);
+    assert.equal(profile.seatLabels.length, profile.seatCount);
   }
-  const bjpWards = new Set(BVA_NAGARSEVAKS_2026.map((n) => n.wardNumber));
+  const bjpWards = new Set(BJP_NAGARSEVAKS_2026.map((n) => n.wardNumber));
   assert.ok(bjpWards.size === 12);
 });
 
@@ -79,6 +109,12 @@ test('searchWardProfiles supports English, Marathi, Hindi localities, PIN codes,
 
   const byMemberName = searchWardProfiles('Vishal Ramesh Jadhav');
   assert.equal(byMemberName[0]?.wardNumber, 21);
+
+  const viratNagar = searchWardProfiles('Virat Nagar');
+  assert.equal(viratNagar[0]?.wardNumber, 2);
+
+  const bjpWard2 = searchWardProfiles('Rina Umakant Wagh');
+  assert.equal(bjpWard2[0]?.wardNumber, 2);
 });
 
 test('resolveWardLookupBundle hydrates BJP corporators, nearest public office, and localized formatting', () => {

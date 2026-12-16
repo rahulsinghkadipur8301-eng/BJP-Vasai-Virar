@@ -14,6 +14,12 @@ import {
 } from './filterEngine.ts';
 import { ensureVerifiedWardsSeeded } from './wardSeed.ts';
 import { type OpsRequest, type OpsV7Dependencies, getIstRangeBoundaries } from './opsV7Shared.ts';
+import {
+  PRABHAG_SAMITI_DIRECTORY,
+  VVCMC_MACRO_SUMMARY,
+  getWardGeoProfileByNumber
+} from '../data/dossier/wardProfiles.ts';
+import { BJP_NAGARSEVAKS_2026 } from '../data/dossier/nagarsevaks2026.ts';
 
 export function createOpsWardsV7Router(deps: OpsV7Dependencies): express.Router {
   const router = express.Router();
@@ -59,19 +65,36 @@ export function createOpsWardsV7Router(deps: OpsV7Dependencies): express.Router 
         }
 
         const statsByWard = new Map(memberStats.map((s) => [s.wardId || '', s]));
+        const bjpByWard = new Map<number, Array<{ seat: string; name: string; nameMr: string }>>();
+        for (const c of BJP_NAGARSEVAKS_2026) {
+          const list = bjpByWard.get(c.wardNumber) || [];
+          list.push({ seat: c.seat, name: c.name, nameMr: c.localizedName.mr });
+          bjpByWard.set(c.wardNumber, list);
+        }
 
         const directory = wards.map((w) => {
           const st = statsByWard.get(w.wardId);
           const areas = areasByWard.get(w.wardId) || [];
+          const profile = getWardGeoProfileByNumber(w.wardNumber);
+          const bjpCorporators = bjpByWard.get(w.wardNumber) || [];
           return {
             wardId: w.wardId,
             wardNumber: w.wardNumber,
             wardNameEn: w.wardNameEn,
             wardNameMr: w.wardNameMr,
             jurisdiction: w.jurisdiction,
-            assemblyConstituency: w.assemblyConstituency,
+            assemblyConstituency: w.assemblyConstituency || profile?.constituency || '',
             boundaryVersion: w.boundaryVersion,
             verificationStatus: w.verificationStatus,
+            prabhagSamiti: profile?.prabhagSamiti || '',
+            prabhagSamitiNameEn: profile?.prabhagSamitiName.en || '',
+            prabhagSamitiNameMr: profile?.prabhagSamitiName.mr || '',
+            geographicBeltEn: profile?.geographicBelt.en || '',
+            seatCount: profile?.seatCount ?? (w.wardNumber === 29 ? 3 : 4),
+            seatLabels: profile ? [...profile.seatLabels] : [],
+            pinCodes: profile ? [...profile.pinCodes] : [],
+            bjpCorporatorsCount: bjpCorporators.length,
+            bjpCorporators,
             associatedAreas: areas.slice(0, 6),
             associatedAreaCount: areas.length,
             totalRegistrations: Number(st?.totalRegistrations ?? 0),
@@ -89,6 +112,8 @@ export function createOpsWardsV7Router(deps: OpsV7Dependencies): express.Router 
 
         return res.status(200).json({
           istToday: bounds.istToday,
+          macroSummary: VVCMC_MACRO_SUMMARY,
+          samitis: PRABHAG_SAMITI_DIRECTORY,
           wards: directory
         });
       } catch (err) {
@@ -227,6 +252,16 @@ export function createOpsWardsV7Router(deps: OpsV7Dependencies): express.Router 
           filterSummary: `Ward ${ward.wardNumber} — ${ward.wardNameEn}`
         });
 
+        const profile = getWardGeoProfileByNumber(ward.wardNumber);
+        const bjpCorporators = BJP_NAGARSEVAKS_2026.filter((c) => c.wardNumber === ward.wardNumber).map(
+          (c) => ({
+            seat: c.seat,
+            name: c.name,
+            nameMr: c.localizedName.mr,
+            adminWard: c.adminWard
+          })
+        );
+
         return res.status(200).json({
           ward: {
             wardId: ward.wardId,
@@ -234,9 +269,19 @@ export function createOpsWardsV7Router(deps: OpsV7Dependencies): express.Router 
             wardNameEn: ward.wardNameEn,
             wardNameMr: ward.wardNameMr,
             jurisdiction: ward.jurisdiction,
-            assemblyConstituency: ward.assemblyConstituency,
+            assemblyConstituency: ward.assemblyConstituency || profile?.constituency || '',
             boundaryVersion: ward.boundaryVersion,
             verificationStatus: ward.verificationStatus,
+            prabhagSamiti: profile?.prabhagSamiti || '',
+            prabhagSamitiNameEn: profile?.prabhagSamitiName.en || '',
+            prabhagSamitiNameMr: profile?.prabhagSamitiName.mr || '',
+            geographicBeltEn: profile?.geographicBelt.en || '',
+            geographicBeltMr: profile?.geographicBelt.mr || '',
+            seatCount: profile?.seatCount ?? (ward.wardNumber === 29 ? 3 : 4),
+            seatLabels: profile ? [...profile.seatLabels] : [],
+            pinCodes: profile ? [...profile.pinCodes] : [],
+            bjpCorporators,
+            localCivicHighlights: profile ? profile.localCivicHighlights : [],
             associatedLocalities
           },
           summary: {

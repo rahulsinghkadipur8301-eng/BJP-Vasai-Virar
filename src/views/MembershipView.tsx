@@ -1,8 +1,9 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense } from 'react';
 import { useReducedMotion } from 'motion/react';
 import { Lang } from '../data/dossier/types';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
 
-const BvaMembershipSection = lazy(() =>
+const BvaMembershipSection = lazyWithRetry(() =>
   import('../components/membership/BvaMembershipSection').then((m) => ({
     default: m.BvaMembershipSection
   }))

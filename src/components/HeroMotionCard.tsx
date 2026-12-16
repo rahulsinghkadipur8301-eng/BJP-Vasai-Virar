@@ -36,7 +36,9 @@ const SPRING_SCALE_CONFIG = { stiffness: 260, damping: 24, mass: 0.55 };
 
 /**
  * Broadcast-grade mouse-tracking 3D glass motion card:
- * - Preserves 5% card background opacity (`bg-[#FFFDF8]/5`) while keeping all text 100% opaque.
+ * - Mobile (`--mobile`): rests at 0% transparent glass (`rgba(255,253,248,0)`) and smoothly
+ *   transitions to 40% frosted glass on touch/hover, keeping all text 100% opaque.
+ * - Desktop (`--desktop`): steady 50% frosted glass (`rgba(255,253,248,0.5)`) without cursor effect.
  * - Tracks both direct pointer coordinates and ambient hero-stage cursor motion via GPU springs
  *   with zero 60Hz React state updates.
  * - Drives cursor-tracked 1.5px prismatic rim lighting, directional glass specular sheen,
@@ -93,16 +95,16 @@ export const HeroMotionCard: React.FC<HeroMotionCardProps> = ({
   const headlineY = useSpring(rawHeadlineY, SPRING_SHIFT_CONFIG);
   const barScaleX = useSpring(rawBarScaleX, SPRING_SCALE_CONFIG);
 
-  // Subtle dynamic soft floating shadow offset opposite to tilt for authentic 3D elevation
+  // Subtle floating shadow offset opposite to tilt for transparent card edges
   const dropShadow = useTransform([rotateX, rotateY], ([rx, ry]: number[]) => {
-    const sx = (-ry * 1.4).toFixed(1);
-    const sy = (rx * 1.4 + 24).toFixed(1);
-    return `${sx}px ${sy}px 56px -18px rgba(21, 25, 29, 0.17), 0 8px 22px -10px rgba(21, 25, 29, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.78)`;
+    const sx = (-ry * 1.2).toFixed(1);
+    const sy = (rx * 1.2 + 16).toFixed(1);
+    return `${sx}px ${sy}px 38px -18px rgba(21, 25, 29, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.32)`;
   });
 
-  // Subscribe to hero-level ambient mouse coordinates so cards orient gently even before direct hover
+  // Subscribe to ambient coordinates only when cursor motion effect is active
   useEffect(() => {
-    if (prefersReduced || !isDesktop || !ambientPointerX || !ambientPointerY) return;
+    if (prefersReduced || isDesktop || !ambientPointerX || !ambientPointerY) return;
 
     const applyAmbient = () => {
       if (isHoveredRef.current) return;
@@ -146,7 +148,7 @@ export const HeroMotionCard: React.FC<HeroMotionCardProps> = ({
   const updatePointerVisuals = useCallback(
     (clientX: number, clientY: number) => {
       const el = cardRef.current;
-      if (!el || prefersReduced) return;
+      if (!el || prefersReduced || isDesktop) return;
 
       const rect = el.getBoundingClientRect();
       const ptr = computePointerNormalized(clientX, clientY, rect);
@@ -195,18 +197,21 @@ export const HeroMotionCard: React.FC<HeroMotionCardProps> = ({
 
   const handlePointerEnter = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
+      if (isDesktop) return;
       isHoveredRef.current = true;
+      cardRef.current?.setAttribute('data-tilt-active', 'true');
       updatePointerVisuals(e.clientX, e.clientY);
     },
-    [updatePointerVisuals]
+    [isDesktop, updatePointerVisuals]
   );
 
   const handlePointerMove = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
+      if (isDesktop) return;
       isHoveredRef.current = true;
       updatePointerVisuals(e.clientX, e.clientY);
     },
-    [updatePointerVisuals]
+    [isDesktop, updatePointerVisuals]
   );
 
   const handlePointerLeave = useCallback(() => {
@@ -275,7 +280,7 @@ export const HeroMotionCard: React.FC<HeroMotionCardProps> = ({
         onPointerLeave={handlePointerLeave}
         onPointerCancel={handlePointerLeave}
         style={
-          prefersReduced
+          prefersReduced || isDesktop
             ? undefined
             : {
                 rotateX,
@@ -286,10 +291,10 @@ export const HeroMotionCard: React.FC<HeroMotionCardProps> = ({
                 boxShadow: dropShadow
               }
         }
-        className={`bjp-motion-card-shell group relative h-full flex flex-col overflow-hidden bg-[#FFFDF8]/40 backdrop-blur-[28px] backdrop-saturate-[135%] border border-white/50 transition-[border-color] duration-200 ${
+        className={`bjp-motion-card-shell group relative h-full flex flex-col overflow-hidden ${
           isDesktop
-            ? 'rounded-[24px] p-[20px] xl:p-[22px] shadow-[0_20px_46px_-18px_rgba(21,25,29,0.16),0_6px_18px_-10px_rgba(21,25,29,0.08),inset_0_1px_0_rgba(255,255,255,0.68)]'
-            : 'rounded-[18px] p-2.5 shadow-[0_12px_28px_-14px_rgba(21,25,29,0.16),inset_0_1px_0_rgba(255,255,255,0.65)]'
+            ? 'bjp-motion-card-shell--desktop rounded-[24px] p-[20px] xl:p-[22px] shadow-[0_18px_42px_-18px_rgba(21,25,29,0.16),0_6px_18px_-10px_rgba(21,25,29,0.08),inset_0_1px_0_rgba(255,255,255,0.68)]'
+            : 'bjp-motion-card-shell--mobile rounded-[18px] p-2.5 shadow-[0_10px_26px_-15px_rgba(21,25,29,0.12),inset_0_1px_0_rgba(255,255,255,0.38)]'
         }`}
       >
         {/* 1. Ambient Architectural Rim Sweep */}
@@ -326,7 +331,7 @@ export const HeroMotionCard: React.FC<HeroMotionCardProps> = ({
           <div>
             {/* Eyebrow Layer */}
             <motion.div
-              style={prefersReduced ? undefined : { x: textX, y: textY, translateZ: 18 }}
+              style={prefersReduced || isDesktop ? undefined : { x: textX, y: textY, translateZ: 18 }}
               className={`inline-flex items-center gap-1.5 ${
                 isRightAligned ? 'lg:justify-end lg:w-full' : ''
               }`}
@@ -334,8 +339,8 @@ export const HeroMotionCard: React.FC<HeroMotionCardProps> = ({
               <p
                 className={`font-extrabold uppercase transition-all duration-200 ${eyebrowColorClass} ${
                   isDesktop
-                    ? 'text-[10px] tracking-[0.14em] group-hover:tracking-[0.16em] [text-shadow:0_1px_2px_rgba(255,253,248,0.75)]'
-                    : 'text-[8px] tracking-[0.1em] leading-tight [text-shadow:0_1px_2px_rgba(255,253,248,0.7)]'
+                    ? 'text-[10px] tracking-[0.14em] group-hover:tracking-[0.16em] [text-shadow:0_1px_6px_rgba(255,253,248,0.98),0_0_3px_rgba(255,253,248,0.95)]'
+                    : 'text-[8px] tracking-[0.1em] leading-tight [text-shadow:0_1px_6px_rgba(255,253,248,0.98),0_0_2px_rgba(255,253,248,0.95)]'
                 }`}
               >
                 {eyebrow}
@@ -344,7 +349,7 @@ export const HeroMotionCard: React.FC<HeroMotionCardProps> = ({
 
             {/* Headline Layer with Dual-Pass Cursor-Tracked Luminous Highlight + Idle Editorial Sheen */}
             <motion.div
-              style={prefersReduced ? undefined : { x: headlineX, y: headlineY, translateZ: 34 }}
+              style={prefersReduced || isDesktop ? undefined : { x: headlineX, y: headlineY, translateZ: 34 }}
               className="relative"
             >
               <h2
@@ -356,7 +361,7 @@ export const HeroMotionCard: React.FC<HeroMotionCardProps> = ({
                 }`}
               >
                 {/* Crisp 100% opaque deep-charcoal base typography */}
-                <span className="relative z-0 [text-shadow:0_1px_3px_rgba(255,253,248,0.75)]">
+                <span className="relative z-0 [text-shadow:0_1px_7px_rgba(255,253,248,0.98),0_0_3px_rgba(255,253,248,0.95)]">
                   {headline}
                 </span>
 
@@ -386,7 +391,7 @@ export const HeroMotionCard: React.FC<HeroMotionCardProps> = ({
             <motion.div
               aria-hidden="true"
               style={
-                prefersReduced
+                prefersReduced || isDesktop
                   ? undefined
                   : {
                       scaleX: barScaleX,
@@ -407,14 +412,14 @@ export const HeroMotionCard: React.FC<HeroMotionCardProps> = ({
 
             {/* Body Text Layer with Cursor-Proximity Optical Focus Highlight */}
             <motion.p
-              style={prefersReduced ? undefined : { x: textX, y: textY, translateZ: 14 }}
+              style={prefersReduced || isDesktop ? undefined : { x: textX, y: textY, translateZ: 14 }}
               className={`relative font-semibold text-[#182026] ${
                 isDesktop
                   ? 'mt-2 text-[12.5px] leading-[1.5]'
                   : 'mt-1 text-[9.5px] leading-snug line-clamp-2 min-[390px]:line-clamp-3'
               }`}
             >
-              <span className="relative z-0 [text-shadow:0_1px_2px_rgba(255,253,248,0.72)]">
+              <span className="relative z-0 [text-shadow:0_1px_8px_rgba(255,253,248,0.98),0_0_3px_rgba(255,253,248,0.95)]">
                 {body}
               </span>
               {!prefersReduced && (

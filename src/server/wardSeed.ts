@@ -1,4 +1,4 @@
-import { asc, sql } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import { db, isPostgresConfigured } from '../db/index.ts';
 import {
   bvaLocalities,
@@ -11,7 +11,7 @@ import {
   bvaWardLocalityRelations,
   bvaWards
 } from '../db/schema.ts';
-import { WARD_GEO_PROFILES } from '../data/dossier/wardProfiles.ts';
+import { WARD_GEO_PROFILES, getWardGeoProfileByNumber } from '../data/dossier/wardProfiles.ts';
 import { PALGHAR_DISTRICT_PLACES } from '../utils/membershipRules.ts';
 import {
   type LocalityOption,
@@ -82,7 +82,24 @@ const EXTRA_ALIASES_BY_LOCALITY_EN: Record<string, string[]> = {
   'Vasai Road Station West': ['Vasai Road West', 'Vasai Station West', 'वसई रोड पश्चिम'],
   'Killa Bunder Vasai Fort': ['Vasai Fort', 'Vasai Killa', 'वसई किल्ला'],
   'Naigaon West': ['Naigaon Station West', 'नायगाव पश्चिम'],
-  'Naigaon East': ['Naigaon Station East', 'Sun City Naigaon', 'नायगाव पूर्व']
+  'Naigaon East': ['Naigaon Station East', 'Sun City Naigaon', 'नायगाव पूर्व'],
+  'Virat Nagar': ['Virat Nagar Virar', 'Virar West Virat Nagar', 'विराट नगर विरार'],
+  'Marambalpada': ['Marambal Pada', 'Virar Marambalpada', 'मरंबळपाडा'],
+  'Kargil Nagar': ['Virar East Kargil Nagar', 'Kargil Nagar Virar', 'कारगिल नगर'],
+  'Gopchar Pada': ['Gopcharpada', 'Chandansar Gopchar Pada', 'गोपचर पाडा'],
+  'Damodar Nagar': ['Damodar Nagar Nalasopara', 'नालासोपारा दामोदर नगर'],
+  'Samel Pada': ['Samelpada', 'Nalasopara Samel Pada', 'समेळपाडा'],
+  'Chakradhar Nagar': ['Nalasopara West Chakradhar Nagar', 'चक्रधर नगर'],
+  'Ganesh Nagar': ['Ganesh Nagar Nalasopara', 'गणेश नगर नालासोपारा'],
+  'Vijay Nagar': ['Vijay Nagar Nalasopara East', 'विजय नगर नालासोपारा'],
+  'Alkapuri': ['Alkapuri Nalasopara East', 'अल्कापुरी नालासोपारा'],
+  'Dhaniv Baug': ['Dhaniv Bag', 'Dhaniv Nalasopara East', 'धनीव बाग'],
+  'Bilalpada': ['Bilal Pada', 'Nalasopara Bilalpada', 'बिलालपाडा'],
+  'Panchvati Vasai East': ['Panchvati', 'Vasai East Panchvati', 'पंचवटी वसई पूर्व'],
+  'Madhuban Township': ['Madhuban Vasai East', 'मधुबन टाऊनशिप'],
+  'Navghar Vasai East': ['Navghar East', 'नवघर वसई पूर्व'],
+  'Chulna': ['Chulne', 'Vasai Chulna', 'चुळणा वसई'],
+  'Sandor': ['Vasai Sandor', 'सांडोर वसई']
 };
 
 export function getStaticJurisdictions(): MunicipalJurisdictionOption[] {
@@ -159,7 +176,17 @@ export function getStaticVerifiedWards(): VerifiedWardOption[] {
       boundaryVersion: 'VVCMC-2026-v1',
       effectiveDate: '2026-01-17',
       sourceDocument: 'VVCMC Official Ward Delimitation & Jan 2026 Municipal Gazette',
-      verificationStatus: 'verified'
+      verificationStatus: 'verified',
+      prabhagSamiti: w.prabhagSamiti,
+      prabhagSamitiNameEn: w.prabhagSamitiName.en,
+      prabhagSamitiNameMr: w.prabhagSamitiName.mr,
+      prabhagSamitiNameHi: w.prabhagSamitiName.hi,
+      seatCount: w.seatCount,
+      seatLabels: [...w.seatLabels],
+      pinCodes: [...w.pinCodes],
+      geographicBeltEn: w.geographicBelt.en,
+      geographicBeltMr: w.geographicBelt.mr,
+      geographicBeltHi: w.geographicBelt.hi
     });
   }
 
@@ -330,6 +357,46 @@ export async function ensureVerifiedWardsSeeded(): Promise<void> {
           }))
         )
         .onConflictDoNothing();
+
+      // Upgrade any legacy placeholder VVCMC ward rows (e.g. previous official_number rows for Wards 2,5,10,11,15-18,22,23)
+      const existingWards = await db
+        .select({
+          wardId: bvaWards.wardId,
+          wardNameEn: bvaWards.wardNameEn,
+          assemblyConstituency: bvaWards.assemblyConstituency,
+          verificationStatus: bvaWards.verificationStatus
+        })
+        .from(bvaWards);
+      const staticByWardId = new Map(bundle.wards.map((w) => [w.wardId, w]));
+      let upgradedAny = false;
+      for (const existing of existingWards) {
+        const target = staticByWardId.get(existing.wardId);
+        if (!target || target.verificationStatus !== 'verified') continue;
+        const isPlaceholder =
+          existing.verificationStatus === 'official_number' ||
+          !existing.assemblyConstituency ||
+          existing.wardNameEn.startsWith('VVCMC Municipal Ward ');
+        if (isPlaceholder) {
+          await db
+            .update(bvaWards)
+            .set({
+              wardNameEn: target.wardNameEn,
+              wardNameMr: target.wardNameMr,
+              wardNameHi: target.wardNameHi,
+              assemblyConstituency: target.assemblyConstituency,
+              boundaryVersion: target.boundaryVersion,
+              effectiveDate: target.effectiveDate,
+              sourceDocument: target.sourceDocument,
+              verificationStatus: 'verified',
+              updatedAt: new Date()
+            })
+            .where(eq(bvaWards.wardId, target.wardId));
+          upgradedAny = true;
+        }
+      }
+      if (upgradedAny) {
+        invalidateLocationReferenceCache();
+      }
 
       await db
         .insert(bvaMunicipalJurisdictions)
@@ -513,11 +580,29 @@ export async function listVerifiedWards(): Promise<VerifiedWardOption[]> {
 
     const staticWards = getStaticVerifiedWards();
     const seenWardIds = new Set(rows.map((r) => r.wardId));
+    const enrichRow = (r: VerifiedWardOption): VerifiedWardOption => {
+      const profile = getWardGeoProfileByNumber(r.wardNumber);
+      if (!profile) return r;
+      return {
+        ...r,
+        prabhagSamiti: profile.prabhagSamiti,
+        prabhagSamitiNameEn: profile.prabhagSamitiName.en,
+        prabhagSamitiNameMr: profile.prabhagSamitiName.mr,
+        prabhagSamitiNameHi: profile.prabhagSamitiName.hi,
+        seatCount: profile.seatCount,
+        seatLabels: [...profile.seatLabels],
+        pinCodes: [...profile.pinCodes],
+        geographicBeltEn: profile.geographicBelt.en,
+        geographicBeltMr: profile.geographicBelt.mr,
+        geographicBeltHi: profile.geographicBelt.hi
+      };
+    };
     const result =
       rows.length > 0
-        ? [...rows, ...staticWards.filter((w) => !seenWardIds.has(w.wardId))].sort(
-            (a, b) => a.wardNumber - b.wardNumber
-          )
+        ? [
+            ...rows.map(enrichRow),
+            ...staticWards.filter((w) => !seenWardIds.has(w.wardId))
+          ].sort((a, b) => a.wardNumber - b.wardNumber)
         : staticWards;
     cachedWards = { data: result, expiresAt: Date.now() + REFERENCE_CACHE_TTL_MS };
     return result;

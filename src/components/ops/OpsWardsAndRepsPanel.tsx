@@ -21,6 +21,12 @@ interface WardRow {
   effectiveDate: string;
   sourceDocument: string;
   verificationStatus: string;
+  prabhagSamiti?: string;
+  prabhagSamitiNameEn?: string;
+  seatCount?: number;
+  seatLabels?: string[];
+  pinCodes?: string[];
+  bjpCorporatorsCount?: number;
   memberCountDisplay: string;
   suppressed: boolean;
   directDisplay: string;
@@ -32,6 +38,12 @@ interface WardRow {
 interface WardsResponse {
   privacyThreshold: number;
   unconfirmedResidentialWardCount: number;
+  macroSummary?: {
+    totalPrabhags: number;
+    totalSeats: number;
+    samitiCount: number;
+    bjpCorporatorsCount: number;
+  };
   locationHierarchySummary?: {
     jurisdictions: number;
     towns: number;
@@ -209,7 +221,8 @@ export const OpsWardsPanel: React.FC<{
             <div className="flex flex-wrap items-center gap-3">
               <span className="inline-flex items-center gap-2 font-bold text-[#10285D]">
                 <MapPin className="w-4 h-4 text-[#073997]" />
-                {data.wards.length} {tr('Official VVCMC Wards', 'अधिकृत VVCMC प्रभाग')}
+                {data.wards.length} {tr('Official VVCMC Prabhags', 'अधिकृत VVCMC प्रभाग')}
+                {data.macroSummary ? ` · ${data.macroSummary.totalSeats} Seats · ${data.macroSummary.samitiCount} Samitis · ${data.macroSummary.bjpCorporatorsCount} BJP Corporators` : ''}
               </span>
               {data.locationHierarchySummary && (
                 <span className="text-[11px] text-slate-500">
@@ -230,9 +243,9 @@ export const OpsWardsPanel: React.FC<{
             <table className="w-full text-left text-xs">
               <thead className="bg-[#F7F9FC] border-b border-slate-200 text-slate-600 uppercase text-[10.5px]">
                 <tr>
-                  <th className="px-4 py-3 font-bold">Ward</th>
-                  <th className="px-4 py-3 font-bold">Official Locality / Area</th>
-                  <th className="px-4 py-3 font-bold">Boundary</th>
+                  <th className="px-4 py-3 font-bold">Prabhag</th>
+                  <th className="px-4 py-3 font-bold">Official Locality, Samiti &amp; PINs</th>
+                  <th className="px-4 py-3 font-bold">Seats / BJP</th>
                   <th className="px-4 py-3 font-bold text-right">Total</th>
                   <th className="px-4 py-3 font-bold text-right">Direct</th>
                   <th className="px-4 py-3 font-bold text-right">Rep</th>
@@ -243,17 +256,28 @@ export const OpsWardsPanel: React.FC<{
               <tbody className="divide-y divide-slate-100">
                 {data.wards.map((w) => (
                   <tr key={w.wardId} className="hover:bg-[#F7F9FC]/70">
-                    <td className="px-4 py-2.5 font-mono font-bold text-[#10285D]">
+                    <td className="px-4 py-2.5 font-mono font-bold text-[#10285D] whitespace-nowrap">
                       W{String(w.wardNumber).padStart(2, '0')}
+                      {w.prabhagSamiti && (
+                        <span className="block text-[10px] text-slate-500">Samiti {w.prabhagSamiti}</span>
+                      )}
                     </td>
                     <td className="px-4 py-2.5">
                       <p className="font-bold text-[#15243A] font-marathi">
                         {lang === 'mr' ? w.wardNameMr : w.wardNameEn}
                       </p>
-                      <p className="text-[11px] text-slate-500">{w.assemblyConstituency}</p>
+                      <p className="text-[11px] text-slate-500">
+                        {w.assemblyConstituency}
+                        {w.pinCodes && w.pinCodes.length > 0 ? ` · ${w.pinCodes.join(', ')}` : ''}
+                      </p>
                     </td>
-                    <td className="px-4 py-2.5 font-mono text-[11px] text-slate-600">
-                      {w.boundaryVersion}
+                    <td className="px-4 py-2.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                      <span>{w.seatCount ?? (w.wardNumber === 29 ? 3 : 4)} Seats</span>
+                      {(w.bjpCorporatorsCount ?? 0) > 0 && (
+                        <span className="block text-[#B44300] font-bold">
+                          BJP: {w.bjpCorporatorsCount}/{w.seatCount ?? 4}
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-2.5 text-right font-mono font-bold text-[#10285D]">
                       {w.memberCountDisplay}
@@ -277,7 +301,9 @@ export const OpsWardsPanel: React.FC<{
             {data.wards.map((w) => (
               <div key={w.wardId} className="rounded-xl bg-white border border-slate-200 p-3.5 space-y-1.5 text-xs">
                 <div className="flex items-center justify-between">
-                  <span className="font-mono font-bold text-[#073997]">Ward {w.wardNumber}</span>
+                  <span className="font-mono font-bold text-[#073997]">
+                    Ward {w.wardNumber} {w.prabhagSamiti ? `· Samiti ${w.prabhagSamiti}` : ''} ({w.seatCount ?? 4} Seats)
+                  </span>
                   <span className="font-mono font-bold text-[#10285D]">{w.memberCountDisplay}</span>
                 </div>
                 <p className="font-bold text-[#15243A] font-marathi">
@@ -455,7 +481,7 @@ export const OpsRepresentativesPanel: React.FC<{
         >
           <div className="flex items-center gap-2 text-sm font-extrabold text-[#10285D]">
             <UserCheck className="w-4 h-4 text-[#073997]" />
-            <span>{tr('Issue New Representative Referral Code (BVA-XXXXX)', 'नवीन प्रतिनिधी संदर्भ कोड जारी करा (BVA-XXXXX)')}</span>
+            <span>{tr('Issue New Representative Referral Code (BJPVV-XXXXX)', 'नवीन प्रतिनिधी संदर्भ कोड जारी करा (BJPVV-XXXXX)')}</span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
             <input

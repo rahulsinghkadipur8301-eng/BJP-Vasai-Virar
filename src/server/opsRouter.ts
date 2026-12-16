@@ -88,6 +88,8 @@ import {
   reconcileEnrollmentTotals
 } from './opsRbac.ts';
 import { ensureVerifiedWardsSeeded, invalidateLocationReferenceCache } from './wardSeed.ts';
+import { VVCMC_MACRO_SUMMARY, getWardGeoProfileByNumber } from '../data/dossier/wardProfiles.ts';
+import { BJP_NAGARSEVAKS_2026 } from '../data/dossier/nagarsevaks2026.ts';
 import { createOpsMembersV7Router } from './opsMembersV7Router.ts';
 import { createOpsWardsV7Router } from './opsWardsV7Router.ts';
 import { createOpsAnalyticsV7Router } from './opsAnalyticsV7Router.ts';
@@ -1672,6 +1674,11 @@ export function createOpsApiRouter() {
         countMap.set(row.wardNumber, entry);
       }
 
+      const bjpCountByWard = new Map<number, number>();
+      for (const c of BJP_NAGARSEVAKS_2026) {
+        bjpCountByWard.set(c.wardNumber, (bjpCountByWard.get(c.wardNumber) || 0) + 1);
+      }
+
       const wardRows = wards.map((w) => {
         const stats = countMap.get(w.wardNumber) || {
           total: 0,
@@ -1680,9 +1687,16 @@ export function createOpsApiRouter() {
           memberReferral: 0,
           namedReferral: 0
         };
+        const profile = getWardGeoProfileByNumber(w.wardNumber);
         const maskedTotal = applySmallLocalityPrivacyMask(stats.total, SMALL_LOCALITY_PRIVACY_THRESHOLD);
         return {
           ...w,
+          prabhagSamiti: profile?.prabhagSamiti || '',
+          prabhagSamitiNameEn: profile?.prabhagSamitiName.en || '',
+          seatCount: profile?.seatCount ?? (w.wardNumber === 29 ? 3 : 4),
+          seatLabels: profile ? [...profile.seatLabels] : [],
+          pinCodes: profile ? [...profile.pinCodes] : [],
+          bjpCorporatorsCount: bjpCountByWard.get(w.wardNumber) || 0,
           memberCountDisplay: maskedTotal.display,
           suppressed: maskedTotal.suppressed,
           directDisplay: applySmallLocalityPrivacyMask(stats.direct, SMALL_LOCALITY_PRIVACY_THRESHOLD).display,
@@ -1701,6 +1715,7 @@ export function createOpsApiRouter() {
       return res.status(200).json({
         privacyThreshold: SMALL_LOCALITY_PRIVACY_THRESHOLD,
         unconfirmedResidentialWardCount: Number(unconfirmedRes[0]?.total ?? 0),
+        macroSummary: VVCMC_MACRO_SUMMARY,
         locationHierarchySummary: {
           jurisdictions: Number(jurisdictionCountRes[0]?.total ?? 0),
           towns: Number(townCountRes[0]?.total ?? 0),

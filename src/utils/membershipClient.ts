@@ -24,6 +24,8 @@ export interface BackendHealthStatus {
   available: boolean;
   backendConfigured: boolean;
   publicOriginConfigured: boolean;
+  persistent?: boolean;
+  databaseProvider?: string;
 }
 
 export interface MembershipApiError {
@@ -85,19 +87,23 @@ export async function checkMembershipBackendHealth(
       return {
         available: false,
         backendConfigured: false,
-        publicOriginConfigured: false
+        publicOriginConfigured: false,
+        persistent: false
       };
     }
     return {
       available: Boolean(res.ok && data.available),
       backendConfigured: Boolean(data.backendConfigured),
-      publicOriginConfigured: Boolean(data.publicOriginConfigured)
+      publicOriginConfigured: Boolean(data.publicOriginConfigured),
+      persistent: Boolean(data.persistent),
+      databaseProvider: typeof data.databaseProvider === 'string' ? data.databaseProvider : undefined
     };
   } catch {
     return {
       available: false,
       backendConfigured: false,
-      publicOriginConfigured: false
+      publicOriginConfigured: false,
+      persistent: false
     };
   }
 }

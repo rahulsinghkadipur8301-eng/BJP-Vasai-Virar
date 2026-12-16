@@ -1,5 +1,5 @@
-import { BVA_NAGARSEVAKS_2026, type NagarsevakRecord } from '../data/dossier/nagarsevaks2026';
-import { BVA_HEAD_OFFICE, JANSAMPARK_OFFICES } from '../data/dossier/jansamparkOffices';
+import { BJP_NAGARSEVAKS_2026, type NagarsevakRecord } from '../data/dossier/nagarsevaks2026';
+import { FEATURED_JANSAMPARK_OFFICE, JANSAMPARK_OFFICES } from '../data/dossier/jansamparkOffices';
 import { DEVELOPMENT_PROJECTS } from '../data/dossier/developmentDossier';
 import { WARD_GEO_PROFILES, type WardGeoProfile } from '../data/dossier/wardProfiles';
 import { type DevelopmentProjectRecord, type JansamparkOfficeRecord, type Lang } from '../data/dossier/types';
@@ -91,13 +91,13 @@ export function findWardByCoordinates(
 }
 
 /**
- * Finds the geographically closest BVA Jansampark Office (including Central Head Office)
+ * Finds the geographically closest Jansampark Office (including Featured MLA Karyalay)
  * for any coordinate pair (either user's live GPS or the selected ward's centroid).
  */
 export function findNearestJansamparkOffice(
   lat: number,
   lng: number,
-  offices: readonly JansamparkOfficeRecord[] = [BVA_HEAD_OFFICE, ...JANSAMPARK_OFFICES]
+  offices: readonly JansamparkOfficeRecord[] = [FEATURED_JANSAMPARK_OFFICE, ...JANSAMPARK_OFFICES]
 ): NearestOfficeMatch {
   let best = offices[0];
   let bestDist = Infinity;
@@ -119,12 +119,12 @@ export function findNearestJansamparkOffice(
 
 /**
  * Trilingual smart search across VVCMC wards, localities (MR/EN/HI), PIN codes,
- * zones, seat codes (`24A`), and elected BVA Nagarsevak names.
+ * Prabhag Samitis, zones, seat codes (`21A`), and elected BJP Nagarsevak names.
  */
 export function searchWardProfiles(
   rawQuery: string,
   profiles: readonly WardGeoProfile[] = WARD_GEO_PROFILES,
-  nagarsevaks: readonly NagarsevakRecord[] = BVA_NAGARSEVAKS_2026
+  nagarsevaks: readonly NagarsevakRecord[] = BJP_NAGARSEVAKS_2026
 ): WardGeoProfile[] {
   const q = rawQuery.trim().toLowerCase();
   if (!q) return [...profiles];
@@ -164,7 +164,14 @@ export function searchWardProfiles(
       p.zoneLabel.en,
       p.zoneLabel.mr,
       p.zoneLabel.hi,
-      p.constituency
+      p.constituency,
+      `Samiti ${p.prabhagSamiti}`,
+      p.prabhagSamitiName.en,
+      p.prabhagSamitiName.mr,
+      p.prabhagSamitiName.hi,
+      p.geographicBelt.en,
+      p.geographicBelt.mr,
+      p.geographicBelt.hi
     ];
     if (titleFields.some((f) => f.toLowerCase().includes(q))) {
       score += 55;
@@ -209,7 +216,7 @@ export function searchWardProfiles(
 
 /**
  * Hydrates a ward number into its full citizen dashboard bundle:
- * ward details, elected BVA Nagarsevaks, full-sweep indicator, nearest Jansampark office,
+ * ward details, elected BJP Nagarsevaks, full-sweep indicator, nearest Jansampark office,
  * and linked verified local infrastructure projects.
  */
 export function resolveWardLookupBundle(
@@ -222,7 +229,7 @@ export function resolveWardLookupBundle(
   const ward = WARD_GEO_PROFILES.find((p) => p.wardNumber === wardNumber);
   if (!ward) return null;
 
-  const nagarsevaks = BVA_NAGARSEVAKS_2026.filter((n) => n.wardNumber === wardNumber);
+  const nagarsevaks = BJP_NAGARSEVAKS_2026.filter((n) => n.wardNumber === wardNumber);
   const refLat =
     typeof options?.referenceLat === 'number' && Number.isFinite(options.referenceLat)
       ? options.referenceLat
@@ -242,7 +249,7 @@ export function resolveWardLookupBundle(
   return {
     ward,
     nagarsevaks,
-    isFullSweep: nagarsevaks.length >= 4,
+    isFullSweep: nagarsevaks.length >= ward.seatCount,
     nearestOffice: office,
     nearestOfficeDistanceKm: distanceKm,
     projects
@@ -275,7 +282,7 @@ export function getNagarsevakInitials(fullName: string): string {
     .replace(/\([^)]*\)/g, '')
     .trim();
   const parts = cleaned.split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'BV';
+  if (parts.length === 0) return 'BJ';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }

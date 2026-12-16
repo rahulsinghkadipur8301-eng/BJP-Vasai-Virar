@@ -1,5 +1,5 @@
-import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal, flushSync } from 'react-dom';
 import QRCode from 'qrcode';
 import {
   AlertCircle,
@@ -66,8 +66,12 @@ import {
   VIDHAN_SABHA_CONSTITUENCIES,
   buildMembershipCardModel,
   detectSavedCardLookupInput,
+  extractCardCodeFromLocation,
+  extractMembershipCodeFromAnyInput,
+  extractReferralCodeFromLocation,
   findRegionalStationTown,
   findVidhanSabhaOption,
+  getMembershipCodeLookupCandidates,
   getRegionalPlacesForConstituency,
   isPersonalMembershipRecord,
   isValidIndianMobileFormat,
@@ -80,7 +84,9 @@ import {
   validateMembershipDraft
 } from '../../utils/membershipRules';
 import {
+  BackendHealthStatus,
   ClientReferralValidationResponse,
+  checkMembershipBackendHealth,
   createClientIdempotencyKey,
   createMembershipRecord,
   fetchLocationReferenceBundle,
@@ -120,8 +126,16 @@ import {
 import { MembershipCardPreview } from './MembershipCardPreview';
 import { PinnedMembershipCardBox } from './PinnedMembershipCardBox';
 import { BvaQrScannerPanel, BvaQrScannerHandle, QrCameraState } from './BvaQrScannerPanel';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
+import {
+  playScannerTone,
+  primeScannerAudio,
+  readScannerSoundEnabled
+} from '../../utils/scannerAudio';
+import { getWardGeoProfileByNumber } from '../../data/dossier/wardProfiles';
+import { BJP_NAGARSEVAKS_2026 } from '../../data/dossier/nagarsevaks2026';
 
-const MembershipCard3D = lazy(() =>
+const MembershipCard3D = lazyWithRetry(() =>
   import('./MembershipCard3D').then((m) => ({ default: m.MembershipCard3D }))
 );
 
@@ -296,13 +310,26 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
     );
   }, [showToast, tr]);
 
+  const [backendHealth, setBackendHealth] = useState<BackendHealthStatus | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    void checkMembershipBackendHealth(controller.signal).then((status) => {
+      if (!controller.signal.aborted) {
+        setBackendHealth(status);
+      }
+    });
+    return () => controller.abort();
+  }, []);
+
   // Reconcile locally pinned card against the live database whenever online:
-  // - If the server definitively returns 404 NOT_FOUND, evict the stale ghost card cleanly.
-  // - If found, refresh local fields (e.g. updated blood group, ward, status) while keeping offline photo.
+  // - If a card is explicitly revoked (`CARD_REVOKED`), ALWAYS evict it from pinned & offline cache.
+  // - If persistent Cloud Postgres confirms 404 NOT_FOUND, evict the stale card cleanly.
+  // - On ephemeral/preview DBs (`persistent === false`), preserve locally saved device cards
+  //   so preview container restarts never erase a member's saved offline card.
   const reconciledPinnedCodeRef = useRef<string | null>(null);
   useEffect(() => {
     const code = pinnedCard?.membershipCode;
-    if (!isOnline || !code) return;
+    if (!isOnline || !code || !backendHealth) return;
     if (reconciledPinnedCodeRef.current === code) return;
     reconciledPinnedCodeRef.current = code;
 
@@ -312,13 +339,24 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
       if (controller.signal.aborted) return;
       finished = true;
       if (!res.ok) {
-        if (shouldEvictStalePinnedCard({ isOnline, status: res.status, code: res.code })) {
+        const isRevoked =
+          res.code === 'CARD_REVOKED' || res.fieldErrors?.verificationStatus === 'revoked';
+        if (isRevoked) {
+          clearPinnedMembershipCard(window.localStorage);
+          removeCardFromOfflineCache(window.localStorage, code);
+          setPinnedCard(null);
+        } else if (
+          backendHealth.persistent &&
+          shouldEvictStalePinnedCard({ isOnline, status: res.status, code: res.code })
+        ) {
           clearPinnedMembershipCard(window.localStorage);
           removeCardFromOfflineCache(window.localStorage, code);
           setPinnedCard(null);
         } else {
-          // Transient error — allow retry on next online cycle
-          reconciledPinnedCodeRef.current = null;
+          // Transient error or non-persistent preview server — preserve local saved card
+          if (res.status !== 404) {
+            reconciledPinnedCodeRef.current = null;
+          }
         }
         return;
       }
@@ -341,7 +379,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
         reconciledPinnedCodeRef.current = null;
       }
     };
-  }, [isOnline, pinnedCard?.membershipCode]);
+  }, [isOnline, pinnedCard?.membershipCode, backendHealth]);
 
   const handleCopyCode = useCallback(
     (code: string) => {
@@ -424,20 +462,42 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
   const [lookupDisplayLang, setLookupDisplayLang] = useState<CardLanguage>(currentLang);
   const [showScanner, setShowScanner] = useState<boolean>(false);
   const [scannerCameraState, setScannerCameraState] = useState<QrCameraState>('idle');
+  const pendingScannerScrollRef = useRef<boolean>(false);
+  const pendingQrAudioRef = useRef<boolean>(false);
+
+  const emitQrVerificationAudio = useCallback((kind: 'success' | 'error') => {
+    if (!pendingQrAudioRef.current) return;
+    pendingQrAudioRef.current = false;
+    const enabled =
+      typeof window === 'undefined' ? true : readScannerSoundEnabled(window.localStorage);
+    playScannerTone(kind, { enabled });
+  }, []);
+
+  useEffect(() => {
+    if (!pendingScannerScrollRef.current || scannerCameraState === 'idle') return;
+    pendingScannerScrollRef.current = false;
+    const rafId = window.requestAnimationFrame(() => {
+      scannerBoxRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [scannerCameraState]);
 
   const handleTriggerCameraScan = useCallback(() => {
     if (scannerCameraState === 'active' || scannerCameraState === 'requesting') {
+      pendingScannerScrollRef.current = false;
       scannerPanelRef.current?.stopCamera();
       return;
     }
-    if (!showScanner) {
+    primeScannerAudio();
+    pendingScannerScrollRef.current = true;
+    if (activeTab !== 'lookup' || !showScanner) {
       flushSync(() => {
+        setActiveTab('lookup');
         setShowScanner(true);
       });
     }
-    scannerBoxRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     void scannerPanelRef.current?.openCamera();
-  }, [scannerCameraState, showScanner]);
+  }, [activeTab, scannerCameraState, showScanner]);
 
   // Unlock Back Form State
   const [unlockMobileInput, setUnlockMobileInput] = useState<string>('');
@@ -627,6 +687,18 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
       .sort((a, b) => a.wardNumber - b.wardNumber);
   }, [locationBundle]);
 
+  const selectedVvcmcWardProfile = useMemo(() => {
+    if (!isVvcmcWardRequired(draft.wardJurisdiction) || manualLocationMode) return null;
+    return getWardGeoProfileByNumber(draft.residentialWardNumber);
+  }, [draft.wardJurisdiction, manualLocationMode, draft.residentialWardNumber]);
+
+  const selectedWardBjpCorporators = useMemo(() => {
+    if (!selectedVvcmcWardProfile) return [];
+    return BJP_NAGARSEVAKS_2026.filter(
+      (c) => c.wardNumber === selectedVvcmcWardProfile.wardNumber
+    );
+  }, [selectedVvcmcWardProfile]);
+
   const handlePhotoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -707,6 +779,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
       if (!isOnline) {
         setLookupStatus('error');
         setLookupError(offlineCopy.scanningTitle);
+        emitQrVerificationAudio('error');
         return;
       }
       const parsed = detectSavedCardLookupInput(rawInput);
@@ -719,6 +792,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
             'मान्य सदस्यता क्रमांक (उदा. BJPVV-7K9M2) या 10-अंकीय मोबाइल नंबर दर्ज करें।'
           )
         );
+        emitQrVerificationAudio('error');
         return;
       }
 
@@ -732,6 +806,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
             'सदस्य गोपनीयता के लिए, 10-अंकीय मोबाइल नंबर के साथ अपनी पंजीकृत जन्म तिथि दर्ज करें।'
           )
         );
+        emitQrVerificationAudio('error');
         return;
       }
 
@@ -750,21 +825,41 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
 
       try {
         if (parsed.kind === 'code') {
-          const res = await fetchMembershipRecordByCode(parsed.normalized, controller.signal);
+          const codeCandidates = getMembershipCodeLookupCandidates(rawInput);
+          const queryCode =
+            codeCandidates.length > 1
+              ? extractMembershipCodeFromAnyInput(rawInput)
+              : parsed.normalized;
+          const res = await fetchMembershipRecordByCode(queryCode, controller.signal);
           if (controller.signal.aborted) return;
           if (!res.ok) {
-            if (res.status === 404 && typeof window !== 'undefined') {
+            const isRevoked =
+              res.code === 'CARD_REVOKED' || res.fieldErrors?.verificationStatus === 'revoked';
+            if (isRevoked && typeof window !== 'undefined') {
+              for (const candidate of codeCandidates) {
+                removeCardFromOfflineCache(window.localStorage, candidate);
+                if (pinnedCard?.membershipCode === candidate) {
+                  clearPinnedMembershipCard(window.localStorage);
+                  setPinnedCard(null);
+                }
+              }
+            }
+            if (res.status === 404 && !isRevoked && typeof window !== 'undefined') {
+              const candidateSet = new Set(
+                codeCandidates.length > 0 ? codeCandidates : [parsed.normalized]
+              );
               const pinnedMatch = readPinnedMembershipCard(window.localStorage);
               const cachedList = readOfflineCachedCards(window.localStorage);
               const localFallback =
-                (pinnedMatch && pinnedMatch.membershipCode === parsed.normalized
+                (pinnedMatch && candidateSet.has(pinnedMatch.membershipCode)
                   ? pinnedMatch
-                  : cachedList.find((c) => c.membershipCode === parsed.normalized)) || null;
+                  : cachedList.find((c) => candidateSet.has(c.membershipCode))) || null;
               if (localFallback) {
                 setLookupRecord(localFallback);
                 setLookupDisplayLang(localFallback.cardLanguage);
                 setLookupCardSide('front');
                 setLookupStatus('found');
+                emitQrVerificationAudio('success');
                 showToast(
                   tr(
                     `Loaded ${localFallback.membershipCode} from this device's saved card cache.`,
@@ -776,13 +871,22 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
               }
             }
             setLookupStatus(res.status === 404 ? 'not-found' : 'error');
+            emitQrVerificationAudio('error');
             setLookupError(
-              res.status === 404
-                ? tr(
-                    'No card found for this number. Please double-check the code, or register again if it was issued on a temporary preview server.',
-                    'या क्रमांकासाठी कोणतेही ओळखपत्र आढळले नाही. कृपया क्रमांक तपासा किंवा तात्पुरत्या प्रिव्ह्यूमध्ये तयार केले असल्यास पुन्हा नोंदणी करा.',
-                    'इस नंबर के लिए कोई कार्ड नहीं मिला। कृपया कोड पुनः जांचें या अस्थायी प्रिव्यू में बना हो तो फिर से पंजीकरण करें।'
-                  )
+              isRevoked
+                ? res.message
+                : res.status === 404
+                ? backendHealth && backendHealth.persistent === false
+                  ? tr(
+                      'No card found for this number on this preview server. Cards created in another session or on the live portal are not stored here — register below or search using Mobile + Date of Birth if saved on this preview.',
+                      'या क्रमांकाचे ओळखपत्र या प्रिव्ह्यू सर्व्हरवर आढळले नाही. दुसऱ्या सत्रात किंवा लाइव्ह पोर्टलवर तयार केलेले कार्ड येथे नसते — कृपया खाली नवीन नोंदणी करा.',
+                      'इस नंबर का कार्ड इस प्रीव्यू सर्वर पर नहीं मिला। किसी अन्य सत्र या लाइव पोर्टल पर बना कार्ड यहाँ सहेजा नहीं गया है — कृपया नीचे पंजीकरण करें।'
+                    )
+                  : tr(
+                      'No card found for this number. Please double-check the Membership Number or search using your registered 10-digit mobile number and Date of Birth.',
+                      'या क्रमांकासाठी कोणतेही ओळखपत्र आढळले नाही. कृपया सदस्य क्रमांक तपासा किंवा नोंदणीकृत १०-अंकी मोबाईल क्रमांक व जन्मतारखेने शोधा.',
+                      'इस नंबर के लिए कोई कार्ड नहीं मिला। कृपया सदस्यता क्रमांक पुनः जांचें या अपने पंजीकृत 10-अंकीय मोबाइल नंबर और जन्म तिथि से खोजें।'
+                    )
                 : res.message
             );
             return;
@@ -791,6 +895,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
           setLookupDisplayLang(res.record.cardLanguage);
           setLookupCardSide('front');
           setLookupStatus('found');
+          emitQrVerificationAudio('success');
         } else {
           const res = await lookupMembershipRecordsByMobile(
             parsed.normalized,
@@ -800,6 +905,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
           if (controller.signal.aborted) return;
           if (!res.ok) {
             setLookupStatus(res.status === 404 ? 'not-found' : 'error');
+            emitQrVerificationAudio('error');
             setLookupError(res.message);
             return;
           }
@@ -812,6 +918,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
             setLookupMatches(res.records);
             setLookupStatus('found');
           }
+          emitQrVerificationAudio('success');
         }
       } finally {
         if (!controller.signal.aborted) {
@@ -819,15 +926,23 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
         }
       }
     },
-    [isOnline, lookupDob, offlineCopy.scanningTitle, showToast, tr]
+    [
+      backendHealth,
+      emitQrVerificationAudio,
+      isOnline,
+      lookupDob,
+      offlineCopy.scanningTitle,
+      pinnedCard?.membershipCode,
+      showToast,
+      tr
+    ]
   );
 
-  // Auto-handle ?card=... or ?ref=... query params on initial load
+  // Auto-handle ?card=... or ?ref=... query/hash params on initial load
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const params = new URLSearchParams(window.location.search);
-    const cardParam = params.get('card');
-    const refParam = params.get('ref');
+    const cardParam = extractCardCodeFromLocation(window.location.search, window.location.hash);
+    const refParam = extractReferralCodeFromLocation(window.location.search, window.location.hash);
 
     if (refParam && refParam.trim()) {
       const normalized = normalizeReferralCode(refParam);
@@ -1219,10 +1334,22 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
           : 'relative overflow-x-clip scroll-mt-20 py-6 sm:py-8 bg-[#FAF8F3] border-t border-[#E6DFD3]'
       }
     >
-      <div className={embedded ? 'relative space-y-5' : 'relative bva-container space-y-4'}>
+      {/* Toast notification */}
+      {toastMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-20 md:bottom-6 right-4 z-50 max-w-sm rounded-xl bg-[#075A39] text-white px-4 py-3 shadow-xl border border-[#F4D391]/60 flex items-center gap-2.5 text-xs sm:text-sm font-semibold"
+        >
+          <CheckCircle2 className="w-4 h-4 text-[#F4D391] shrink-0" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
+
+      <div className={embedded ? 'relative flex flex-col gap-5' : 'relative bva-container flex flex-col gap-4'}>
         {/* Standardised Clean Centred Section Heading (suppressed when embedded to prevent duplicate headings) */}
         {!embedded && (
-          <div className="bva-section-header">
+          <div className="bva-section-header order-1 w-full">
             <div className="bva-section-eyebrow mb-1.5">
               {tr(
                 'BJP Vasai-Virar District Organisation · Palghar',
@@ -1241,18 +1368,26 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                 'भाजपा वसई-विरार स्थानीय सदस्यता पहचान पत्र'
               )}
             </h2>
-
-            <p className="bva-section-summary mt-2">
-              {tr(
-                'Digital and ISO CR80 print-ready local membership card for Vasai, Virar, Nalasopara, Naigaon, and verified VVCMC wards — with offline saved card access, QR verification, and Marathi / English / Hindi support.',
-                'वसई, विरार, नालासोपारा, नायगाव आणि सत्यापित VVCMC प्रभागांतील नागरिकांसाठी डिजिटल व ISO CR80 प्रिंट-रेडी स्थानिक सदस्यत्व ओळखपत्र — ऑफलाइन कार्ड, QR पडताळणी आणि मराठी / इंग्रजी / हिंदी भाषेत उपलब्ध.',
-                'वसई, विरार, नालासोपारा, नायगांव और सत्यापित VVCMC वार्डों के नागरिकों के लिए डिजिटल व ISO CR80 प्रिंट-रेडी स्थानीय सदस्यता पहचान पत्र — ऑफ़लाइन कार्ड, QR सत्यापन और मराठी / अंग्रेजी / हिंदी में उपलब्ध।'
-              )}
-            </p>
           </div>
         )}
 
-        <p className="max-w-3xl mx-auto text-center text-xs text-slate-600 leading-relaxed">
+        {!embedded && (
+          <p
+            data-testid="membership-card-summary-info"
+            className="bva-section-summary text-center mt-2 md:-mt-2 px-1 md:px-0 order-4 md:order-2"
+          >
+            {tr(
+              'Digital and ISO CR80 print-ready local membership card for Vasai, Virar, Nalasopara, Naigaon, and verified VVCMC wards — with offline saved card access, QR verification, and Marathi / English / Hindi support.',
+              'वसई, विरार, नालासोपारा, नायगाव आणि सत्यापित VVCMC प्रभागांतील नागरिकांसाठी डिजिटल व ISO CR80 प्रिंट-रेडी स्थानिक सदस्यत्व ओळखपत्र — ऑफलाइन कार्ड, QR पडताळणी आणि मराठी / इंग्रजी / हिंदी भाषेत उपलब्ध.',
+              'वसई, विरार, नालासोपारा, नायगांव और सत्यापित VVCMC वार्डों के नागरिकों के लिए डिजिटल व ISO CR80 प्रिंट-रेडी स्थानीय सदस्यता पहचान पत्र — ऑफ़लाइन कार्ड, QR सत्यापन और मराठी / अंग्रेजी / हिंदी में उपलब्ध।'
+            )}
+          </p>
+        )}
+
+        <p
+          data-testid="membership-card-scope-info"
+          className="max-w-3xl mx-auto text-center text-xs text-slate-600 leading-relaxed px-1 md:px-0 order-5 md:order-3"
+        >
           {tr(
             'Local Organisational Scope (Approved by MLA Rajan Balkrishna Naik — Nalasopara & MLA Adv. Sneha Dube Pandit — Vasai). Does not replace national BJP membership (bjp.org). Never collects Aadhaar, PAN, Voter ID, or banking data.',
             'स्थानिक संघटना व्याप्ती (आ. राजन बाळकृष्ण नाईक — नालासोपारा व आ. अ‍ॅड. स्नेहा दुबे पंडित — वसई यांच्या मान्यतेने). हे राष्ट्रीय भाजपा सदस्यत्वाचा (bjp.org) पर्याय नाही. आधार, पॅन किंवा बँक माहिती घेतली जात नाही.',
@@ -1281,33 +1416,23 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
           </button>
         </p>
 
-        {/* Toast notification */}
-        {toastMessage && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="fixed bottom-20 md:bottom-6 right-4 z-50 max-w-sm rounded-xl bg-[#075A39] text-white px-4 py-3 shadow-xl border border-[#F4D391]/60 flex items-center gap-2.5 text-xs sm:text-sm font-semibold"
-          >
-            <CheckCircle2 className="w-4 h-4 text-[#F4D391] shrink-0" />
-            <span>{toastMessage}</span>
-          </div>
-        )}
-
         {/* PART A: FIXED "MY SAVED CARD" BOX (ALWAYS AT TOP — WORKS 100% OFFLINE) */}
-        <PinnedMembershipCardBox
-          currentLang={currentLang}
-          isOnline={isOnline}
-          prefersReducedMotion={prefersReducedMotion}
-          pinnedCard={pinnedCard}
-          onPinCard={handlePinCard}
-          onClearPinnedCard={handleClearPinnedCard}
-          onEnlargeQr={(rec) => setEnlargedQrRecord(rec)}
-          onCopyCode={handleCopyCode}
-          sectionRef={pinnedBoxRef}
-        />
+        <div className="order-2 md:order-4 w-full">
+          <PinnedMembershipCardBox
+            currentLang={currentLang}
+            isOnline={isOnline}
+            prefersReducedMotion={prefersReducedMotion}
+            pinnedCard={pinnedCard}
+            onPinCard={handlePinCard}
+            onClearPinnedCard={handleClearPinnedCard}
+            onEnlargeQr={(rec) => setEnlargedQrRecord(rec)}
+            onCopyCode={handleCopyCode}
+            sectionRef={pinnedBoxRef}
+          />
+        </div>
 
         {/* MAIN 2-TAB MEMBERSHIP PORTAL (overflow-x-clip preserves sticky live card preview on both mobile & desktop) */}
-        <div className="rounded-2xl bg-[#FFFDF8]/92 md:bg-white border border-[#E2D9C9] shadow-[0_12px_36px_rgba(23,29,26,0.06)] overflow-x-clip">
+        <div className="order-3 md:order-5 rounded-2xl bg-[#FFFDF8]/92 md:bg-white border border-[#E2D9C9] shadow-[0_12px_36px_rgba(23,29,26,0.06)] overflow-x-clip">
           {/* Tab Switcher */}
           <div
             role="tablist"
@@ -2829,10 +2954,33 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                                                   : tr('PIN Match', 'पिन जुळणी', 'पिन मिलान')}
                                           </span>
                                         </div>
-                                        <p className="text-[11px] text-slate-600 leading-snug">
-                                          {explanation}
-                                        </p>
-                                      </div>
+                                          <p className="text-[11px] text-slate-600 leading-snug">
+                                            {explanation}
+                                          </p>
+                                          {(cand.prabhagSamiti || cand.seatCount || cand.assemblyConstituency) && (
+                                            <p className="text-[10.5px] font-semibold text-[#7C4A1D]">
+                                              {[
+                                                cand.prabhagSamiti
+                                                  ? tr(
+                                                      `Samiti ${cand.prabhagSamiti}`,
+                                                      `समिती ${cand.prabhagSamiti}`,
+                                                      `समिति ${cand.prabhagSamiti}`
+                                                    )
+                                                  : '',
+                                                cand.seatCount
+                                                  ? tr(
+                                                      `${cand.seatCount} Seats (${cand.seatLabels?.join(', ') || ''})`,
+                                                      `${cand.seatCount} जागा (${cand.seatLabels?.join(', ') || ''})`,
+                                                      `${cand.seatCount} सीटें (${cand.seatLabels?.join(', ') || ''})`
+                                                    )
+                                                  : '',
+                                                cand.assemblyConstituency || ''
+                                              ]
+                                                .filter(Boolean)
+                                                .join(' · ')}
+                                            </p>
+                                          )}
+                                        </div>
 
                                       <button
                                         type="button"
@@ -2959,16 +3107,90 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                                   '-- अपना आधिकारिक VVCMC वार्ड चुनें (1–29) --'
                                 )}
                               </option>
-                              {jurisdictionWards.map((w) => (
-                                <option key={w.wardId} value={w.wardNumber}>
-                                  {tr(
-                                    `Ward No. ${w.wardNumber} · VVCMC — ${w.wardNameEn}`,
-                                    `प्रभाग क्र. ${w.wardNumber} · VVCMC — ${w.wardNameMr}`,
-                                    `वार्ड क्र. ${w.wardNumber} · VVCMC — ${w.wardNameHi}`
-                                  )}
-                                </option>
-                              ))}
+                              {jurisdictionWards.map((w) => {
+                                const prof = getWardGeoProfileByNumber(w.wardNumber);
+                                const samitiTag = w.prabhagSamiti || prof?.prabhagSamiti || '';
+                                const seatsTag = w.seatCount || prof?.seatCount || (w.wardNumber === 29 ? 3 : 4);
+                                return (
+                                  <option key={w.wardId} value={w.wardNumber}>
+                                    {tr(
+                                      `Ward No. ${w.wardNumber} · VVCMC — ${w.wardNameEn}${samitiTag ? ` (Samiti ${samitiTag} · ${seatsTag} Seats)` : ''}`,
+                                      `प्रभाग क्र. ${w.wardNumber} · VVCMC — ${w.wardNameMr}${samitiTag ? ` (समिती ${samitiTag} · ${seatsTag} जागा)` : ''}`,
+                                      `वार्ड क्र. ${w.wardNumber} · VVCMC — ${w.wardNameHi}${samitiTag ? ` (समिति ${samitiTag} · ${seatsTag} सीटें)` : ''}`
+                                    )}
+                                  </option>
+                                );
+                              })}
                             </select>
+
+                            {selectedVvcmcWardProfile && (
+                              <div
+                                data-testid="selected-prabhag-details"
+                                className="rounded-xl border border-[#E7C992] bg-[#FFFDF8] p-3 space-y-2 text-[11.5px]"
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EFE3CE] pb-1.5">
+                                  <span className="font-extrabold text-[#15243A]">
+                                    {currentLang === 'mr'
+                                      ? selectedVvcmcWardProfile.prabhagSamitiName.mr
+                                      : currentLang === 'hi'
+                                        ? selectedVvcmcWardProfile.prabhagSamitiName.hi
+                                        : selectedVvcmcWardProfile.prabhagSamitiName.en}
+                                  </span>
+                                  <span className="font-mono font-bold text-[#9A3412]">
+                                    {tr(
+                                      `${selectedVvcmcWardProfile.seatCount} Seats (${selectedVvcmcWardProfile.seatLabels.join(', ')})`,
+                                      `${selectedVvcmcWardProfile.seatCount} जागा (${selectedVvcmcWardProfile.seatLabels.join(', ')})`,
+                                      `${selectedVvcmcWardProfile.seatCount} सीटें (${selectedVvcmcWardProfile.seatLabels.join(', ')})`
+                                    )}
+                                  </span>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-slate-700">
+                                  <p>
+                                    <span className="font-bold text-slate-900">
+                                      {tr('Vidhan Sabha:', 'विधानसभा:', 'विधानसभा:')}{' '}
+                                    </span>
+                                    {currentLang === 'mr'
+                                      ? selectedVvcmcWardProfile.constituencyLabel.mr
+                                      : currentLang === 'hi'
+                                        ? selectedVvcmcWardProfile.constituencyLabel.hi
+                                        : selectedVvcmcWardProfile.constituencyLabel.en}
+                                  </p>
+                                  <p>
+                                    <span className="font-bold text-slate-900">
+                                      {tr('PIN Codes:', 'पिन कोड:', 'पिन कोड:')}{' '}
+                                    </span>
+                                    <span className="font-mono font-semibold">
+                                      {selectedVvcmcWardProfile.pinCodes.join(', ')}
+                                    </span>
+                                  </p>
+                                </div>
+                                {selectedWardBjpCorporators.length > 0 && (
+                                  <div className="pt-1 border-t border-[#EFE3CE]">
+                                    <p className="font-bold text-[#075A39] mb-1">
+                                      {tr(
+                                        `BJP Elected Corporators in Prabhag ${selectedVvcmcWardProfile.wardNumber} (${selectedWardBjpCorporators.length}/${selectedVvcmcWardProfile.seatCount} Seats):`,
+                                        `प्रभाग ${selectedVvcmcWardProfile.wardNumber} मधील भाजप नगरसेवक (${selectedWardBjpCorporators.length}/${selectedVvcmcWardProfile.seatCount} जागा):`,
+                                        `प्रभाग ${selectedVvcmcWardProfile.wardNumber} में भाजपा नगरसेवक (${selectedWardBjpCorporators.length}/${selectedVvcmcWardProfile.seatCount} सीटें):`
+                                      )}
+                                    </p>
+                                    <p className="text-[11px] text-slate-700 leading-relaxed">
+                                      {selectedWardBjpCorporators
+                                        .map((c) => {
+                                          const cname =
+                                            currentLang === 'mr'
+                                              ? c.localizedName.mr
+                                              : currentLang === 'hi'
+                                                ? c.localizedName.hi
+                                                : c.name;
+                                          return `${c.seat}: ${cname}`;
+                                        })
+                                        .join(' · ')}
+                                    </p>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+
                             <p className="text-[11px] text-slate-500">
                               {tr(
                                 'Your residential ward is always based on your home address — independent of any referral code.',
@@ -3560,6 +3782,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
+                      pendingQrAudioRef.current = false;
                       void executeLookup(lookupInput);
                     }}
                     className="rounded-2xl border border-[#E8CFA8] bg-gradient-to-b from-[#FFFDF9] to-[#FAF6EE] p-4 sm:p-5 space-y-3 shadow-[0_10px_28px_-18px_rgba(232,119,34,0.22)]"
@@ -3713,9 +3936,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                 <div
                   ref={scannerBoxRef}
                   className={`lg:col-span-5 scroll-mt-24 ${
-                    scannerCameraState === 'active' || scannerCameraState === 'requesting'
-                      ? 'order-first lg:order-none'
-                      : ''
+                    scannerCameraState !== 'idle' ? 'order-first lg:order-none' : ''
                   }`}
                 >
                   {showScanner || !lookupRecord ? (
@@ -3725,8 +3946,10 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                       isOnline={isOnline}
                       prefersReducedMotion={prefersReducedMotion}
                       lookupStatus={lookupStatus}
+                      deferSuccessAudio={true}
                       onCameraStateChange={setScannerCameraState}
                       onCodeDetected={(code) => {
+                        pendingQrAudioRef.current = true;
                         setLookupInput(code);
                         void executeLookup(code).then(() => {
                           window.setTimeout(() => {
@@ -4016,103 +4239,108 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
       </div>
 
       {/* ENLARGED QR CODE MODAL */}
-      {enlargedQrRecord && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={tr('Enlarged Membership QR Code', 'मोठा सदस्यत्व QR कोड', 'बड़ा सदस्यता QR कोड')}
-          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setEnlargedQrRecord(null)}
-        >
+      {enlargedQrRecord &&
+        typeof document !== 'undefined' &&
+        createPortal(
           <div
-            className="w-full max-w-sm rounded-3xl bg-white border-2 border-[#F4D391] shadow-2xl overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label={tr('Enlarged Membership QR Code', 'मोठा सदस्यत्व QR कोड', 'बड़ा सदस्यता QR कोड')}
+            className="fixed inset-0 z-[120] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
+            onClick={() => setEnlargedQrRecord(null)}
           >
-            <div className="bg-gradient-to-r from-[#FF6B00] to-[#B44300] px-5 py-4 flex items-center justify-between text-white">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-full bg-white flex items-center justify-center p-1">
-                  <img src="/bjp_logo.svg" alt="BJP Lotus" className="w-full h-full object-contain" />
-                </div>
-                <div>
-                  <p className="text-xs font-extrabold uppercase tracking-wider text-[#F4D391]">
-                    {tr('BJP Vasai-Virar QR', 'भाजप वसई-विरार QR', 'भाजपा वसई-विरार QR')}
-                  </p>
-                  <p className="text-sm font-extrabold leading-tight">
-                    {enlargedQrRecord.fullName}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setEnlargedQrRecord(null)}
-                aria-label={tr('Close', 'बंद करा', 'बंद करें')}
-                className="p-1.5 rounded-full hover:bg-white/20 text-white cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-6 flex flex-col items-center text-center space-y-4">
-              <div className="p-3 rounded-2xl border-2 border-[#F4D391] bg-white shadow-inner">
-                {enlargedQrDataUrl ? (
-                  <img
-                    src={enlargedQrDataUrl}
-                    alt={`QR for ${enlargedQrRecord.membershipCode}`}
-                    className="w-60 h-60 object-contain"
-                  />
-                ) : (
-                  <div className="w-60 h-60 flex items-center justify-center text-slate-400">
-                    <Loader2 className="w-8 h-8 animate-spin" />
+            <div
+              className="w-full max-w-sm rounded-3xl bg-white border-2 border-[#F4D391] shadow-2xl overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="bg-gradient-to-r from-[#FF6B00] to-[#B44300] px-5 py-4 flex items-center justify-between text-white">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-full bg-white flex items-center justify-center p-1">
+                    <img src="/bjp_logo.svg" alt="BJP Lotus" className="w-full h-full object-contain" />
                   </div>
-                )}
-              </div>
-
-              <div>
-                <p className="font-mono text-lg font-extrabold text-[#B44300]">
-                  {enlargedQrRecord.membershipCode}
-                </p>
-                <p className="text-xs font-semibold text-slate-500 mt-0.5">
-                  {enlargedQrRecord.assemblyConstituency ||
-                    enlargedQrRecord.stationTown ||
-                    enlargedQrRecord.locality}
-                </p>
-              </div>
-
-              <div className="w-full flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleCopyCode(enlargedQrRecord.membershipCode)}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[42px] rounded-xl bg-[#075A39] hover:bg-[#05452B] text-white text-xs font-extrabold cursor-pointer"
-                >
-                  <Copy className="w-4 h-4" />
-                  <span>{tr('Copy Number', 'क्रमांक कॉपी', 'नंबर कॉपी')}</span>
-                </button>
+                  <div>
+                    <p className="text-xs font-extrabold uppercase tracking-wider text-[#F4D391]">
+                      {tr('BJP Vasai-Virar QR', 'भाजप वसई-विरार QR', 'भाजपा वसई-विरार QR')}
+                    </p>
+                    <p className="text-sm font-extrabold leading-tight">
+                      {enlargedQrRecord.fullName}
+                    </p>
+                  </div>
+                </div>
                 <button
                   type="button"
                   onClick={() => setEnlargedQrRecord(null)}
-                  className="px-4 py-2.5 min-h-[42px] rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold cursor-pointer"
+                  aria-label={tr('Close', 'बंद करा', 'बंद करें')}
+                  className="p-1.5 rounded-full hover:bg-white/20 text-white cursor-pointer"
                 >
-                  {tr('Close', 'बंद करा', 'बंद करें')}
+                  <X className="w-5 h-5" />
                 </button>
               </div>
+
+              <div className="p-6 flex flex-col items-center text-center space-y-4">
+                <div className="p-3 rounded-2xl border-2 border-[#F4D391] bg-white shadow-inner">
+                  {enlargedQrDataUrl ? (
+                    <img
+                      src={enlargedQrDataUrl}
+                      alt={`QR for ${enlargedQrRecord.membershipCode}`}
+                      className="w-60 h-60 object-contain"
+                    />
+                  ) : (
+                    <div className="w-60 h-60 flex items-center justify-center text-slate-400">
+                      <Loader2 className="w-8 h-8 animate-spin" />
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <p className="font-mono text-lg font-extrabold text-[#B44300]">
+                    {enlargedQrRecord.membershipCode}
+                  </p>
+                  <p className="text-xs font-semibold text-slate-500 mt-0.5">
+                    {enlargedQrRecord.assemblyConstituency ||
+                      enlargedQrRecord.stationTown ||
+                      enlargedQrRecord.locality}
+                  </p>
+                </div>
+
+                <div className="w-full flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleCopyCode(enlargedQrRecord.membershipCode)}
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[42px] rounded-xl bg-[#075A39] hover:bg-[#05452B] text-white text-xs font-extrabold cursor-pointer"
+                  >
+                    <Copy className="w-4 h-4" />
+                    <span>{tr('Copy Number', 'क्रमांक कॉपी', 'नंबर कॉपी')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEnlargedQrRecord(null)}
+                    className="px-4 py-2.5 min-h-[42px] rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold cursor-pointer"
+                  >
+                    {tr('Close', 'बंद करा', 'बंद करें')}
+                  </button>
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
       {/* MEMBERSHIP TERMS & PRIVACY POLICY MODAL */}
-      {showTermsModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={tr(
-            'BJP Vasai-Virar Local Membership Terms & Privacy Policy',
-            'भाजप वसई-विरार स्थानिक सदस्यत्व अटी व गोपनीयता धोरण',
-            'भाजपा वसई-विरार स्थानीय सदस्यता शर्तें एवं गोपनीयता नीति'
-          )}
-          data-testid="membership-terms-modal"
-          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setShowTermsModal(false)}
-        >
+      {showTermsModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={tr(
+              'BJP Vasai-Virar Local Membership Terms & Privacy Policy',
+              'भाजप वसई-विरार स्थानिक सदस्यत्व अटी व गोपनीयता धोरण',
+              'भाजपा वसई-विरार स्थानीय सदस्यता शर्तें एवं गोपनीयता नीति'
+            )}
+            data-testid="membership-terms-modal"
+            className="fixed inset-0 z-[120] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
+            onClick={() => setShowTermsModal(false)}
+          >
           <div
             className="w-full max-w-xl max-h-[85vh] rounded-3xl bg-white border border-[#F4D391] shadow-2xl overflow-hidden flex flex-col"
             onClick={(e) => e.stopPropagation()}
@@ -4219,8 +4447,9 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
               </button>
             </div>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
     </section>
   );
 };

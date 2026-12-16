@@ -8,6 +8,7 @@ import {
   type PersonalMembershipCardRecord,
   type PublicMembershipCardRecord,
   buildPublicMembershipQrUrl,
+  getMembershipCodeLookupCandidates,
   isValidIndianMobileFormat,
   isValidMembershipCode,
   normalizeBloodGroupCode,
@@ -427,15 +428,37 @@ export class MembershipStore implements MembershipRepository {
     rawCode: string,
     publicOrigin: string
   ): Promise<PublicLookupResult> {
-    const normalized = normalizeMembershipCode(rawCode);
-    if (!isValidMembershipCode(normalized)) {
+    const candidates = getMembershipCodeLookupCandidates(rawCode);
+    if (candidates.length === 0) {
       return { found: false, reason: 'invalid-format' };
     }
 
-    const row = this.db
-      .prepare<
-        [string],
-        Pick<
+    const stmt = this.db.prepare<
+      [string],
+      Pick<
+        StoredMembershipRow,
+        | 'membership_code'
+        | 'full_name'
+        | 'blood_group'
+        | 'station_town'
+        | 'locality'
+        | 'ward_jurisdiction'
+        | 'residential_ward_number'
+        | 'card_language'
+        | 'photo_object_key'
+        | 'issued_at'
+        | 'owner_firebase_uid'
+      >
+    >(
+      `SELECT membership_code, full_name, blood_group, station_town, locality, ward_jurisdiction, residential_ward_number,
+              card_language, photo_object_key, issued_at, owner_firebase_uid
+       FROM bva_memberships_v3
+       WHERE membership_code = ? AND record_status = 'active'
+       LIMIT 1`
+    );
+
+    let row:
+      | Pick<
           StoredMembershipRow,
           | 'membership_code'
           | 'full_name'
@@ -449,14 +472,11 @@ export class MembershipStore implements MembershipRepository {
           | 'issued_at'
           | 'owner_firebase_uid'
         >
-      >(
-        `SELECT membership_code, full_name, blood_group, station_town, locality, ward_jurisdiction, residential_ward_number,
-                card_language, photo_object_key, issued_at, owner_firebase_uid
-         FROM bva_memberships_v3
-         WHERE membership_code = ? AND record_status = 'active'
-         LIMIT 1`
-      )
-      .get(normalized);
+      | undefined;
+    for (const candidate of candidates) {
+      row = stmt.get(candidate);
+      if (row) break;
+    }
 
     if (!row) {
       return { found: false, reason: 'not-found' };

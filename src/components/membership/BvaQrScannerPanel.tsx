@@ -16,6 +16,8 @@ import {
   Loader2,
   RefreshCw,
   ScanLine,
+  Volume2,
+  VolumeX,
   WifiOff
 } from 'lucide-react';
 import { Lang } from '../../data/dossier/types';
@@ -26,6 +28,13 @@ import {
   scanQrFromDrawableSource,
   scanQrFromImageFile
 } from '../../utils/membershipQrScanner';
+import {
+  playScannerTone,
+  primeScannerAudio,
+  readScannerSoundEnabled,
+  saveScannerSoundEnabled,
+  shouldPlayScannerErrorSound
+} from '../../utils/scannerAudio';
 
 export type QrCameraState = 'idle' | 'requesting' | 'active' | 'denied' | 'unavailable';
 
@@ -43,6 +52,8 @@ interface BvaQrScannerPanelProps {
   onFocusManualEntry?: () => void;
   onCameraStateChange?: (state: QrCameraState) => void;
   lookupStatus?: 'idle' | 'finding' | 'found' | 'not-found' | 'error';
+  /** When true, parent plays success chime or error beep after card verification completes. */
+  deferSuccessAudio?: boolean;
 }
 
 interface ScanFeedback {
@@ -70,7 +81,8 @@ export const BvaQrScannerPanel = forwardRef<BvaQrScannerHandle, BvaQrScannerPane
       prefersReducedMotion = false,
       onCodeDetected,
       onCameraStateChange,
-      lookupStatus = 'idle'
+      lookupStatus = 'idle',
+      deferSuccessAudio = false
     },
     ref
   ) => {
@@ -81,6 +93,9 @@ export const BvaQrScannerPanel = forwardRef<BvaQrScannerHandle, BvaQrScannerPane
   const [facingMode, setFacingMode] = useState<'environment' | 'user'>('environment');
   const [torchSupported, setTorchSupported] = useState<boolean>(false);
   const [torchOn, setTorchOn] = useState<boolean>(false);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() =>
+    typeof window === 'undefined' ? true : readScannerSoundEnabled(window.localStorage)
+  );
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [uploadedPreviewUrl, setUploadedPreviewUrl] = useState<string>('');
   const [feedback, setFeedback] = useState<ScanFeedback>({
@@ -88,6 +103,11 @@ export const BvaQrScannerPanel = forwardRef<BvaQrScannerHandle, BvaQrScannerPane
     title: '',
     detail: ''
   });
+
+  const soundEnabledRef = useRef<boolean>(soundEnabled);
+  useEffect(() => {
+    soundEnabledRef.current = soundEnabled;
+  }, [soundEnabled]);
 
   // Clear temporary "QR Recognized — Opening..." banner once the server lookup finishes
   // so it never conflicts with "Membership Not Found" or "Service Unavailable".
@@ -104,8 +124,26 @@ export const BvaQrScannerPanel = forwardRef<BvaQrScannerHandle, BvaQrScannerPane
   const streamRef = useRef<MediaStream | null>(null);
   const scanTimerRef = useRef<number | null>(null);
   const isScanningFrameRef = useRef<boolean>(false);
+  const cameraRequestIdRef = useRef<number>(0);
+  const lastErrorAudioMsRef = useRef<number>(0);
   const detectorRef = useRef<BarcodeDetectorLike | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const nativeCameraInputRef = useRef<HTMLInputElement | null>(null);
+
+  const toggleScannerSound = useCallback(() => {
+    primeScannerAudio();
+    setSoundEnabled((prev) => {
+      const next = !prev;
+      soundEnabledRef.current = next;
+      if (typeof window !== 'undefined') {
+        saveScannerSoundEnabled(window.localStorage, next);
+      }
+      if (next) {
+        playScannerTone('success', { enabled: true });
+      }
+      return next;
+    });
+  }, []);
 
   const tr = useCallback(
     (en: string, mr: string, hi: string) =>
@@ -114,6 +152,7 @@ export const BvaQrScannerPanel = forwardRef<BvaQrScannerHandle, BvaQrScannerPane
   );
 
   const stopCameraStream = useCallback(() => {
+    cameraRequestIdRef.current += 1;
     if (scanTimerRef.current !== null) {
       window.clearInterval(scanTimerRef.current);
       scanTimerRef.current = null;
@@ -165,6 +204,9 @@ export const BvaQrScannerPanel = forwardRef<BvaQrScannerHandle, BvaQrScannerPane
           // Ignore unsupported vibrate
         }
       }
+      if (!deferSuccessAudio) {
+        playScannerTone('success', { enabled: soundEnabledRef.current });
+      }
       stopCameraStream();
       setFeedback({
         type: 'detected',
@@ -178,11 +220,33 @@ export const BvaQrScannerPanel = forwardRef<BvaQrScannerHandle, BvaQrScannerPane
       });
       onCodeDetected(code);
     },
-    [onCodeDetected, stopCameraStream, tr]
+    [deferSuccessAudio, onCodeDetected, stopCameraStream, tr]
   );
 
   const reportPayloadRejection = useCallback(
-    (reason: 'no-qr-found' | 'not-bva-card' | 'invalid-code' | 'decode-error') => {
+    (
+      reason: 'no-qr-found' | 'not-bva-card' | 'invalid-code' | 'decode-error',
+      options?: { immediate?: boolean }
+    ) => {
+      const nowMs = Date.now();
+      if (
+        options?.immediate ||
+        shouldPlayScannerErrorSound({
+          nowMs,
+          lastPlayedMs: lastErrorAudioMsRef.current
+        })
+      ) {
+        lastErrorAudioMsRef.current = nowMs;
+        playScannerTone('error', { enabled: soundEnabledRef.current });
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+          try {
+            navigator.vibrate([45, 35, 45]);
+          } catch {
+            // Ignore unsupported vibrate
+          }
+        }
+      }
+
       if (reason === 'not-bva-card' || reason === 'invalid-code') {
         setFeedback({
           type: 'error',
@@ -250,7 +314,10 @@ export const BvaQrScannerPanel = forwardRef<BvaQrScannerHandle, BvaQrScannerPane
 
   const startCamera = useCallback(
     async (requestedFacing: 'environment' | 'user' = facingMode) => {
+      primeScannerAudio();
       stopCameraStream();
+      const requestId = ++cameraRequestIdRef.current;
+      lastErrorAudioMsRef.current = 0;
       setFeedback({ type: 'idle', title: '', detail: '' });
 
       if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
@@ -259,15 +326,24 @@ export const BvaQrScannerPanel = forwardRef<BvaQrScannerHandle, BvaQrScannerPane
           type: 'error',
           title: tr('Camera Access Required', 'कॅमेरा परवानगी आवश्यक', 'कैमरा अनुमति आवश्यक'),
           detail: tr(
-            'Live camera access is unavailable in this browser. Choose "Scan from Photo or Screenshot" to upload the Front Card PNG.',
-            'या ब्राउझरमध्ये थेट कॅमेरा उपलब्ध नाही. समोरील बाजूचे कार्ड PNG अपलोड करण्यासाठी "फोटो किंवा स्क्रीनशॉटमधून स्कॅन करा" निवडा.',
-            'इस ब्राउज़र में लाइव कैमरा उपलब्ध नहीं है। सामने का कार्ड PNG अपलोड करने के लिए "फोटो या स्क्रीनशॉट से स्कैन करें" चुनें।'
+            'Live camera stream is unavailable in this browser context. Use "Take Card Photo" or "Scan from Photo / Screenshot" below.',
+            'या ब्राउझरमध्ये थेट कॅमेरा स्ट्रीम उपलब्ध नाही. खालील "कॅमेरा फोटो घ्या" किंवा "फोटो / स्क्रीनशॉटमधून स्कॅन करा" वापरा.',
+            'इस ब्राउज़र में लाइव कैमरा स्ट्रीम उपलब्ध नहीं है। नीचे "कैमरा फोटो लें" या "फोटो / स्क्रीनशॉट से स्कैन करें" उपयोग करें।'
           )
         });
         return;
       }
 
       setCameraState('requesting');
+      setFeedback({
+        type: 'ready',
+        title: tr('Opening Camera…', 'कॅमेरा सुरू होत आहे…', 'कैमरा खुल रहा है…'),
+        detail: tr(
+          'Allow camera access when prompted to scan the card QR code.',
+          'कार्डवरील QR कोड स्कॅन करण्यासाठी कॅमेरा परवानगी द्या.',
+          'कार्ड QR कोड स्कैन करने के लिए कैमरा अनुमति दें।'
+        )
+      });
 
       try {
         if (!detectorRef.current && typeof window !== 'undefined' && window.BarcodeDetector) {
@@ -279,6 +355,15 @@ export const BvaQrScannerPanel = forwardRef<BvaQrScannerHandle, BvaQrScannerPane
         }
 
         let stream: MediaStream;
+        const isPermissionBlock = (e: unknown): boolean => {
+          const name = e instanceof DOMException ? e.name : '';
+          return (
+            name === 'NotAllowedError' ||
+            name === 'PermissionDeniedError' ||
+            name === 'SecurityError'
+          );
+        };
+
         try {
           stream = await navigator.mediaDevices.getUserMedia({
             video: {
@@ -288,18 +373,26 @@ export const BvaQrScannerPanel = forwardRef<BvaQrScannerHandle, BvaQrScannerPane
             },
             audio: false
           });
-        } catch {
+        } catch (firstErr) {
+          if (isPermissionBlock(firstErr)) throw firstErr;
           try {
             stream = await navigator.mediaDevices.getUserMedia({
               video: { facingMode: requestedFacing },
               audio: false
             });
-          } catch {
+          } catch (secondErr) {
+            if (isPermissionBlock(secondErr)) throw secondErr;
             stream = await navigator.mediaDevices.getUserMedia({
               video: true,
               audio: false
             });
           }
+        }
+
+        // Guard against user stopping or unmounting while getUserMedia was pending
+        if (cameraRequestIdRef.current !== requestId) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
         }
 
         streamRef.current = stream;
@@ -322,27 +415,32 @@ export const BvaQrScannerPanel = forwardRef<BvaQrScannerHandle, BvaQrScannerPane
           )
         });
       } catch (err) {
+        if (cameraRequestIdRef.current !== requestId) return;
         const errName = err instanceof DOMException ? err.name : '';
-        if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
+        if (
+          errName === 'NotAllowedError' ||
+          errName === 'PermissionDeniedError' ||
+          errName === 'SecurityError'
+        ) {
           setCameraState('denied');
           setFeedback({
             type: 'error',
-            title: tr('Camera Access Required', 'कॅमेरा परवानगी आवश्यक', 'कैमरा अनुमति आवश्यक'),
+            title: tr('Camera Permission Blocked', 'कॅमेरा परवानगी नाकारली', 'कैमरा अनुमति अवरुद्ध'),
             detail: tr(
-              'Camera permission was denied. Allow camera access in your browser, or use "Scan from Photo or Screenshot".',
-              'कॅमेरा परवानगी नाकारली गेली. ब्राउझरमध्ये कॅमेरा परवानगी द्या किंवा "फोटो किंवा स्क्रीनशॉटमधून स्कॅन करा" वापरा.',
-              'कैमरा अनुमति अस्वीकृत हुई। ब्राउज़र में कैमरा अनुमति दें या "फोटो या स्क्रीनशॉट से स्कैन करें" उपयोग करें।'
+              'Allow camera permission in your browser settings, or tap "Take Card Photo" / "Scan from Photo" below.',
+              'ब्राउझर सेटिंग्जमध्ये कॅमेरा परवानगी द्या, किंवा खालील "कॅमेरा फोटो घ्या" / "फोटोमधून स्कॅन करा" वापरा.',
+              'ब्राउज़र सेटिंग्स में कैमरा अनुमति दें, या नीचे "कैमरा फोटो लें" / "फोटो से स्कैन करें" उपयोग करें।'
             )
           });
         } else {
           setCameraState('unavailable');
           setFeedback({
             type: 'error',
-            title: tr('Camera Access Required', 'कॅमेरा परवानगी आवश्यक', 'कैमरा अनुमति आवश्यक'),
+            title: tr('Live Camera Unavailable', 'थेट कॅमेरा उपलब्ध नाही', 'लाइव कैमरा उपलब्ध नहीं'),
             detail: tr(
-              'No live camera was detected on this device. Use "Scan from Photo / Screenshot" to scan your downloaded Front Card PNG.',
-              'या डिव्हाइसवर थेट कॅमेरा आढळला नाही. तुमचे डाउनलोड केलेले समोरील कार्ड PNG स्कॅन करण्यासाठी "फोटो / स्क्रीनशॉटमधून स्कॅन करा" निवडा.',
-              'इस डिवाइस पर लाइव कैमरा नहीं मिला। अपना डाउनलोड किया गया सामने का कार्ड PNG स्कैन करने के लिए "फोटो / स्क्रीनशॉट से स्कैन करें" चुनें।'
+              'No live camera stream could be started on this device. Tap "Take Card Photo" or "Scan from Photo / Screenshot" below.',
+              'या डिव्हाइसवर थेट कॅमेरा सुरू होऊ शकला नाही. खालील "कॅमेरा फोटो घ्या" किंवा "फोटो / स्क्रीनशॉटमधून स्कॅन करा" वापरा.',
+              'इस डिवाइस पर लाइव कैमरा शुरू नहीं हो सका। नीचे "कैमरा फोटो लें" या "फोटो / स्क्रीनशॉट से स्कैन करें" उपयोग करें।'
             )
           });
         }
@@ -352,7 +450,6 @@ export const BvaQrScannerPanel = forwardRef<BvaQrScannerHandle, BvaQrScannerPane
   );
 
   // Reliably attach MediaStream to the mounted <video> element and start scanning once active.
-  // Avoids React 19 concurrent race conditions where requestAnimationFrame can run before <video> commits.
   useEffect(() => {
     if (cameraState !== 'active') return;
     const videoEl = videoRef.current;
@@ -360,12 +457,23 @@ export const BvaQrScannerPanel = forwardRef<BvaQrScannerHandle, BvaQrScannerPane
     if (!videoEl || !stream) return;
 
     let cancelled = false;
+    videoEl.setAttribute('playsinline', 'true');
+    videoEl.muted = true;
     if (videoEl.srcObject !== stream) {
       videoEl.srcObject = stream;
     }
-    void videoEl.play().catch(() => {
-      // Autoplay handled via muted + playsInline attributes
-    });
+
+    const startPlaybackAndFirstTick = () => {
+      if (cancelled) return;
+      void videoEl.play().catch(() => {
+        // Autoplay handled via muted + playsInline attributes
+      });
+      void runCameraScanTick();
+    };
+
+    startPlaybackAndFirstTick();
+    videoEl.addEventListener('loadedmetadata', startPlaybackAndFirstTick);
+    videoEl.addEventListener('loadeddata', startPlaybackAndFirstTick);
 
     if (scanTimerRef.current !== null) {
       window.clearInterval(scanTimerRef.current);
@@ -374,10 +482,12 @@ export const BvaQrScannerPanel = forwardRef<BvaQrScannerHandle, BvaQrScannerPane
       if (!cancelled) {
         void runCameraScanTick();
       }
-    }, 160);
+    }, 150);
 
     return () => {
       cancelled = true;
+      videoEl.removeEventListener('loadedmetadata', startPlaybackAndFirstTick);
+      videoEl.removeEventListener('loadeddata', startPlaybackAndFirstTick);
       if (scanTimerRef.current !== null) {
         window.clearInterval(scanTimerRef.current);
         scanTimerRef.current = null;
@@ -447,7 +557,7 @@ export const BvaQrScannerPanel = forwardRef<BvaQrScannerHandle, BvaQrScannerPane
     if (result.ok) {
       handleValidCodeFound(result.membershipCode);
     } else {
-      reportPayloadRejection(result.reason);
+      reportPayloadRejection(result.reason, { immediate: true });
     }
   };
 
@@ -482,13 +592,23 @@ export const BvaQrScannerPanel = forwardRef<BvaQrScannerHandle, BvaQrScannerPane
           : 'border-[#FF6B00]/25 bg-[#FAF9F5]'
       }`}
     >
-      {/* Always-mounted 1-tap photo/screenshot file input */}
+      {/* Always-mounted 1-tap photo/screenshot file input & native hardware camera capture input */}
       <input
         ref={imageInputRef}
         id="bva-qr-image-upload"
         data-testid="qr-image-file-input"
         type="file"
         accept="image/png,image/jpeg,image/webp"
+        onChange={(e) => void handleImageInputChange(e)}
+        className="sr-only"
+      />
+      <input
+        ref={nativeCameraInputRef}
+        id="bva-qr-native-camera-capture"
+        data-testid="qr-native-camera-input"
+        type="file"
+        accept="image/*"
+        capture="environment"
         onChange={(e) => void handleImageInputChange(e)}
         className="sr-only"
       />
@@ -507,7 +627,7 @@ export const BvaQrScannerPanel = forwardRef<BvaQrScannerHandle, BvaQrScannerPane
             </p>
           </div>
         </div>
-      ) : cameraState === 'active' ? (
+      ) : cameraState === 'active' || cameraState === 'requesting' ? (
         <div className="space-y-3" data-testid="qr-camera-active-view">
           <div className="relative w-full max-w-[440px] mx-auto aspect-[4/3] rounded-2xl overflow-hidden bg-[#111827] border-2 border-[#FF6B00] shadow-lg">
             <video
@@ -516,13 +636,39 @@ export const BvaQrScannerPanel = forwardRef<BvaQrScannerHandle, BvaQrScannerPane
               muted
               playsInline
               autoPlay
-              className="w-full h-full object-cover"
+              className={`w-full h-full object-cover transition-opacity duration-200 ${
+                cameraState === 'active' ? 'opacity-100' : 'opacity-0'
+              }`}
             />
+
+            {cameraState === 'requesting' && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 text-white px-4 text-center">
+                <Loader2 className="w-8 h-8 animate-spin text-[#F4D391]" />
+                <p className="text-xs sm:text-sm font-extrabold">
+                  {tr('Opening Camera…', 'कॅमेरा सुरू होत आहे…', 'कैमरा खुल रहा है…')}
+                </p>
+                <p className="text-[11px] text-white/75">
+                  {tr(
+                    'Please allow camera access if prompted.',
+                    'विचारल्यास कॅमेरा परवानगी द्या.',
+                    'पूछे जाने पर कैमरा अनुमति दें।'
+                  )}
+                </p>
+              </div>
+            )}
 
             {/* Live indicator */}
             <div className="absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#111827]/80 text-white text-[10px] font-extrabold uppercase tracking-wider">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>{tr('Camera Live', 'कॅमेरा सुरू', 'कैमरा चालू')}</span>
+              <span
+                className={`w-2 h-2 rounded-full animate-pulse ${
+                  cameraState === 'active' ? 'bg-emerald-400' : 'bg-amber-400'
+                }`}
+              />
+              <span>
+                {cameraState === 'active'
+                  ? tr('Camera Live', 'कॅमेरा सुरू', 'कैमरा चालू')
+                  : tr('Starting Camera', 'कॅमेरा सुरू होत आहे', 'कैमरा शुरू हो रहा है')}
+              </span>
             </div>
 
             {/* Vignette + Gold Corner Reticle */}
@@ -541,15 +687,17 @@ export const BvaQrScannerPanel = forwardRef<BvaQrScannerHandle, BvaQrScannerPane
               </div>
             </div>
 
-            <div className="absolute bottom-2.5 inset-x-3 text-center">
-              <span className="inline-block px-3 py-1 rounded-lg bg-[#111827]/85 text-white text-[11px] font-semibold">
-                {tr(
-                  'Point at the white QR square on the front of the card',
-                  'ओळखपत्राच्या समोरील पांढऱ्या QR चौकोनावर कॅमेरा धरा',
-                  'कार्ड के सामने सफ़ेद QR बॉक्स पर कैमरा रखें'
-                )}
-              </span>
-            </div>
+            {cameraState === 'active' && (
+              <div className="absolute bottom-2.5 inset-x-3 text-center">
+                <span className="inline-block px-3 py-1 rounded-lg bg-[#111827]/85 text-white text-[11px] font-semibold">
+                  {tr(
+                    'Point at the white QR square on the front of the card',
+                    'ओळखपत्राच्या समोरील पांढऱ्या QR चौकोनावर कॅमेरा धरा',
+                    'कार्ड के सामने सफ़ेद QR बॉक्स पर कैमरा रखें'
+                  )}
+                </span>
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-2">
@@ -563,14 +711,16 @@ export const BvaQrScannerPanel = forwardRef<BvaQrScannerHandle, BvaQrScannerPane
               <span>{tr('Stop Camera', 'कॅमेरा बंद करा', 'कैमरा बंद करें')}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={handleSwitchCamera}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[44px] rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-[#111827] text-xs font-bold cursor-pointer"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>{tr('Switch Camera', 'कॅमेरा बदला', 'कैमरा बदलें')}</span>
-            </button>
+            {cameraState === 'active' && (
+              <button
+                type="button"
+                onClick={handleSwitchCamera}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[44px] rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-[#111827] text-xs font-bold cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>{tr('Switch Camera', 'कॅमेरा बदला', 'कैमरा बदलें')}</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -599,6 +749,34 @@ export const BvaQrScannerPanel = forwardRef<BvaQrScannerHandle, BvaQrScannerPane
                 <span>{tr('Flashlight', 'फ्लॅशलाइट', 'फ़्लैशलाइट')}</span>
               </button>
             )}
+
+            <button
+              type="button"
+              data-testid="qr-sound-toggle"
+              onClick={toggleScannerSound}
+              aria-pressed={soundEnabled}
+              aria-label={
+                soundEnabled
+                  ? tr('Mute scanner audio feedback', 'स्कॅनर ध्वनी बंद करा', 'स्कैनर ध्वनि बंद करें')
+                  : tr('Enable scanner audio feedback', 'स्कॅनर ध्वनी सुरू करा', 'स्कैनर ध्वनि चालू करें')
+              }
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[44px] rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
+                soundEnabled
+                  ? 'bg-white border-emerald-300 text-[#075A39] hover:bg-emerald-50'
+                  : 'bg-white border-slate-300 text-slate-500 hover:bg-slate-50'
+              }`}
+            >
+              {soundEnabled ? (
+                <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+              ) : (
+                <VolumeX className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              <span>
+                {soundEnabled
+                  ? tr('Sound On', 'आवाज सुरू', 'ध्वनि चालू')
+                  : tr('Muted', 'आवाज बंद', 'म्यूट')}
+              </span>
+            </button>
           </div>
         </div>
       ) : (
@@ -608,18 +786,13 @@ export const BvaQrScannerPanel = forwardRef<BvaQrScannerHandle, BvaQrScannerPane
             <button
               type="button"
               data-testid="qr-start-camera-btn"
-              disabled={cameraState === 'requesting'}
               onClick={() => void startCamera(facingMode)}
-              className="inline-flex items-center justify-center gap-2 px-4 py-3 min-h-[50px] rounded-xl bg-[#FF6B00] hover:bg-[#B44300] disabled:opacity-60 text-white text-sm font-bold font-marathi transition-colors cursor-pointer shadow-xs"
+              className="inline-flex items-center justify-center gap-2 px-4 py-3 min-h-[50px] rounded-xl bg-[#FF6B00] hover:bg-[#B44300] text-white text-sm font-bold font-marathi transition-colors cursor-pointer shadow-xs"
             >
-              {cameraState === 'requesting' ? (
-                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-              ) : (
-                <Camera className="w-4 h-4 text-[#F4D391] shrink-0" />
-              )}
+              <Camera className="w-4 h-4 text-[#F4D391] shrink-0" />
               <span>
-                {cameraState === 'requesting'
-                  ? tr('Opening Camera…', 'कॅमेरा सुरू होत आहे…', 'कैमरा खुल रहा है…')
+                {cameraState === 'denied' || cameraState === 'unavailable'
+                  ? tr('Retry Live Camera', 'कॅमेरा पुन्हा सुरू करा', 'कैमरा पुनः प्रयास करें')
                   : tr(
                       'Open Camera to Scan',
                       'स्कॅन करण्यासाठी कॅमेरा सुरू करा',
@@ -632,6 +805,7 @@ export const BvaQrScannerPanel = forwardRef<BvaQrScannerHandle, BvaQrScannerPane
               type="button"
               data-testid="qr-upload-image-btn"
               onClick={() => {
+                primeScannerAudio();
                 stopCameraStream();
                 imageInputRef.current?.click();
               }}
@@ -647,6 +821,53 @@ export const BvaQrScannerPanel = forwardRef<BvaQrScannerHandle, BvaQrScannerPane
               </span>
             </button>
           </div>
+
+          <div className="flex items-center justify-end">
+            <button
+              type="button"
+              data-testid="qr-sound-toggle"
+              onClick={toggleScannerSound}
+              aria-pressed={soundEnabled}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer transition-colors ${
+                soundEnabled
+                  ? 'border-emerald-200 bg-emerald-50/70 text-[#075A39] hover:bg-emerald-100/70'
+                  : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50'
+              }`}
+            >
+              {soundEnabled ? (
+                <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+              ) : (
+                <VolumeX className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              <span>
+                {soundEnabled
+                  ? tr('Scan Chime On', 'स्कॅन ध्वनी सुरू', 'स्कैन ध्वनि चालू')
+                  : tr('Scan Chime Muted', 'स्कॅन ध्वनी बंद', 'स्कैन ध्वनि म्यूट')}
+              </span>
+            </button>
+          </div>
+
+          {(cameraState === 'denied' || cameraState === 'unavailable') && (
+            <button
+              type="button"
+              data-testid="qr-native-camera-btn"
+              onClick={() => {
+                primeScannerAudio();
+                stopCameraStream();
+                nativeCameraInputRef.current?.click();
+              }}
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[46px] rounded-xl border border-[#075A39]/35 bg-[#ECF6F1] hover:bg-[#DEF0E6] text-[#075A39] text-xs sm:text-sm font-extrabold font-marathi transition-colors cursor-pointer"
+            >
+              <Camera className="w-4 h-4 shrink-0" />
+              <span>
+                {tr(
+                  'Take Card Photo with Device Camera',
+                  'डिव्हाइस कॅमेऱ्याने थेट कार्ड फोटो घ्या',
+                  'डिवाइस कैमरे से सीधे कार्ड फोटो लें'
+                )}
+              </span>
+            </button>
+          )}
 
           {uploadedPreviewUrl && (
             <div className="flex items-center gap-3 px-3 py-2 rounded-xl bg-white border border-slate-200">

@@ -26,6 +26,7 @@ import {
   extractReferralCodeFromLocation,
   formatCardDate,
   formatWardCardDisplay,
+  getMembershipCodeLookupCandidates,
   isAcceptablePublicOrigin,
   isValidIndianMobileFormat,
   BLOOD_GROUP_OPTIONS,
@@ -384,6 +385,23 @@ test('detectSavedCardLookupInput distinguishes BVA membership codes from 10-digi
     kind: 'code',
     normalized: 'BJPVV-7K9M2'
   });
+  assert.deepEqual(
+    detectSavedCardLookupInput('https://bjpvasaivirar.vercel.app/?card=BJPVV-1BKXD#bva-membership'),
+    {
+      kind: 'code',
+      normalized: 'BJPVV-1BKXD'
+    }
+  );
+  assert.deepEqual(detectSavedCardLookupInput('/#bva-membership?card=bva-7k9m2'), {
+    kind: 'code',
+    normalized: 'BVA-7K9M2'
+  });
+  assert.deepEqual(getMembershipCodeLookupCandidates('7K9M2'), ['BJPVV-7K9M2', 'BVA-7K9M2']);
+  assert.deepEqual(getMembershipCodeLookupCandidates('BVA-7K9M2'), ['BVA-7K9M2']);
+  assert.deepEqual(
+    getMembershipCodeLookupCandidates('https://bjpvasaivirar.vercel.app/?card=BJPVV-1BKXD'),
+    ['BJPVV-1BKXD']
+  );
   assert.equal(detectSavedCardLookupInput('1234567890').kind, 'invalid');
   assert.equal(detectSavedCardLookupInput('98201122').kind, 'invalid');
   assert.equal(detectSavedCardLookupInput('BVA-OIL').kind, 'invalid');

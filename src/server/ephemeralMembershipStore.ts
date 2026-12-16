@@ -9,6 +9,7 @@ import {
   type PersonalMembershipCardRecord,
   type PublicMembershipCardRecord,
   buildPublicMembershipQrUrl,
+  getMembershipCodeLookupCandidates,
   inferVidhanSabhaForStationTown,
   isValidIndianMobileFormat,
   isValidMembershipCode,
@@ -391,13 +392,17 @@ export class EphemeralMembershipStore implements MembershipRepository {
     rawCode: string,
     publicOrigin: string
   ): Promise<PublicLookupResult> {
-    const normalized = normalizeMembershipCode(rawCode);
-    if (!isValidMembershipCode(normalized)) {
+    const candidates = getMembershipCodeLookupCandidates(rawCode);
+    if (candidates.length === 0) {
       return { found: false, reason: 'invalid-format' };
     }
 
     this.loadFromDisk();
-    const entry = this.members.get(normalized);
+    let entry: StoredMemberEntry | undefined;
+    for (const candidate of candidates) {
+      entry = this.members.get(candidate);
+      if (entry) break;
+    }
     if (!entry) {
       return { found: false, reason: 'not-found' };
     }

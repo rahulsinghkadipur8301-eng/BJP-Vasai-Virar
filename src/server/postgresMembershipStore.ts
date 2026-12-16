@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db, closePostgresPool, isPostgresConfigured } from '../db/index.ts';
 import {
   ensurePostgresSchemaReady,
@@ -24,6 +24,7 @@ import {
   type ReferralOwnerType,
   buildPublicMembershipQrUrl,
   detectReferralCodeFormat,
+  getMembershipCodeLookupCandidates,
   inferVidhanSabhaForStationTown,
   isPalgharDistrictJurisdiction,
   isValidIndianMobileFormat,
@@ -905,8 +906,8 @@ export class PostgresMembershipStore implements MembershipRepository {
     rawCode: string,
     publicOrigin: string
   ): Promise<PublicLookupResult> {
-    const normalized = normalizeMembershipCode(rawCode);
-    if (!isValidMembershipCode(normalized)) {
+    const candidates = getMembershipCodeLookupCandidates(rawCode);
+    if (candidates.length === 0) {
       return { found: false, reason: 'invalid-format' };
     }
 
@@ -935,10 +936,16 @@ export class PostgresMembershipStore implements MembershipRepository {
           primaryEnrollmentSource: bvaMemberships.primaryEnrollmentSource
         })
         .from(bvaMemberships)
-        .where(eq(bvaMemberships.membershipCode, normalized))
-        .limit(1);
+        .where(
+          candidates.length === 1
+            ? eq(bvaMemberships.membershipCode, candidates[0])
+            : inArray(bvaMemberships.membershipCode, candidates)
+        )
+        .limit(candidates.length);
 
-      const row = rows[0];
+      const row =
+        candidates.map((candidate) => rows.find((r) => r.membershipCode === candidate)).find(Boolean) ??
+        rows[0];
       if (!row) {
         return { found: false, reason: 'not-found' };
       }

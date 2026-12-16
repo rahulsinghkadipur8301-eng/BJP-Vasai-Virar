@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Check,
@@ -22,6 +22,8 @@ import {
   SavedMembershipCardRecord,
   buildMembershipCardModel,
   detectSavedCardLookupInput,
+  extractMembershipCodeFromAnyInput,
+  getMembershipCodeLookupCandidates,
   isValidIndianMobileFormat
 } from '../../utils/membershipRules';
 import {
@@ -37,8 +39,9 @@ import {
   resolvePinnedCardActionGate
 } from '../../utils/pwaRules';
 import { MembershipCardPreview } from './MembershipCardPreview';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
 
-const MembershipCard3D = lazy(() =>
+const MembershipCard3D = lazyWithRetry(() =>
   import('./MembershipCard3D').then((m) => ({ default: m.MembershipCard3D }))
 );
 
@@ -229,7 +232,12 @@ export const PinnedMembershipCardBox: React.FC<PinnedMembershipCardBoxProps> = (
         return;
       }
 
-      const res = await fetchMembershipRecordByCode(detected.normalized, controller.signal);
+      const codeCandidates = getMembershipCodeLookupCandidates(numberInput);
+      const queryCode =
+        codeCandidates.length > 1
+          ? extractMembershipCodeFromAnyInput(numberInput)
+          : detected.normalized;
+      const res = await fetchMembershipRecordByCode(queryCode, controller.signal);
       if (!res.ok) {
         if (res.code === 'ABORTED') return;
         setErrorMsg(

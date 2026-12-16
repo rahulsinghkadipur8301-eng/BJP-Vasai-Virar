@@ -14,6 +14,30 @@ import {
 import { OpsLang, StaffProfile, formatIsoDateTime, opsDownloadFile, opsFetch } from './opsApi';
 import { OpsMasterMembersPanel } from './OpsMasterMembersPanel';
 
+interface BjpCorporatorBrief {
+  seat: string;
+  name: string;
+  nameMr: string;
+  adminWard?: string;
+}
+
+interface MacroSummaryInfo {
+  totalPrabhags: number;
+  fourMemberPrabhags: number;
+  threeMemberPrabhags: number;
+  totalSeats: number;
+  samitiCount: number;
+  bjpCorporatorsCount: number;
+  parliamentaryConstituency: string;
+}
+
+interface SamitiInfo {
+  code: string;
+  name: { mr: string; en: string; hi: string };
+  coverage: { mr: string; en: string; hi: string };
+  prabhags: number[];
+}
+
 interface WardDirectoryItem {
   wardId: string;
   wardNumber: number;
@@ -23,6 +47,15 @@ interface WardDirectoryItem {
   assemblyConstituency: string;
   boundaryVersion: string;
   verificationStatus: string;
+  prabhagSamiti?: string;
+  prabhagSamitiNameEn?: string;
+  prabhagSamitiNameMr?: string;
+  geographicBeltEn?: string;
+  seatCount?: number;
+  seatLabels?: string[];
+  pinCodes?: string[];
+  bjpCorporatorsCount?: number;
+  bjpCorporators?: BjpCorporatorBrief[];
   associatedAreas: string[];
   associatedAreaCount: number;
   totalRegistrations: number;
@@ -56,6 +89,16 @@ interface WardDetailResponse {
     assemblyConstituency: string;
     boundaryVersion: string;
     verificationStatus: string;
+    prabhagSamiti?: string;
+    prabhagSamitiNameEn?: string;
+    prabhagSamitiNameMr?: string;
+    geographicBeltEn?: string;
+    geographicBeltMr?: string;
+    seatCount?: number;
+    seatLabels?: string[];
+    pinCodes?: string[];
+    bjpCorporators?: BjpCorporatorBrief[];
+    localCivicHighlights?: Array<{ mr: string; en: string; hi: string }>;
     associatedLocalities: Array<{
       localityId: string;
       nameEn: string;
@@ -105,10 +148,14 @@ export const OpsWardDirectoryPanel: React.FC<OpsWardDirectoryPanelProps> = ({
 }) => {
   const tr = (en: string, mr: string) => (lang === 'mr' ? mr : en);
   const [wards, setWards] = useState<WardDirectoryItem[]>([]);
+  const [macroSummary, setMacroSummary] = useState<MacroSummaryInfo | null>(null);
+  const [samitis, setSamitis] = useState<SamitiInfo[]>([]);
   const [istToday, setIstToday] = useState('');
   const [dirLoading, setDirLoading] = useState(true);
   const [dirError, setDirError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const [samitiFilter, setSamitiFilter] = useState<string>('ALL');
+  const [constituencyFilter, setConstituencyFilter] = useState<string>('ALL');
   const [sortField, setSortField] = useState<'wardNumber' | 'totalRegistrations' | 'newToday'>('wardNumber');
 
   // Ward Detail state
@@ -128,7 +175,12 @@ export const OpsWardDirectoryPanel: React.FC<OpsWardDirectoryPanelProps> = ({
     const loadDir = async () => {
       setDirLoading(true);
       setDirError(null);
-      const res = await opsFetch<{ istToday: string; wards: WardDirectoryItem[] }>('/v7/wards/directory', {
+      const res = await opsFetch<{
+        istToday: string;
+        macroSummary?: MacroSummaryInfo;
+        samitis?: SamitiInfo[];
+        wards: WardDirectoryItem[];
+      }>('/v7/wards/directory', {
         token
       });
       if (!active) return;
@@ -138,6 +190,8 @@ export const OpsWardDirectoryPanel: React.FC<OpsWardDirectoryPanelProps> = ({
         return;
       }
       setWards(res.data.wards);
+      setMacroSummary(res.data.macroSummary ?? null);
+      setSamitis(res.data.samitis ?? []);
       setIstToday(res.data.istToday);
     };
     void loadDir();
@@ -176,22 +230,29 @@ export const OpsWardDirectoryPanel: React.FC<OpsWardDirectoryPanelProps> = ({
 
   const filteredWards = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const list = q
-      ? wards.filter(
-          (w) =>
-            w.wardId.toLowerCase().includes(q) ||
-            String(w.wardNumber).includes(q) ||
-            w.wardNameEn.toLowerCase().includes(q) ||
-            w.wardNameMr.toLowerCase().includes(q) ||
-            w.associatedAreas.some((a) => a.toLowerCase().includes(q))
-        )
-      : wards;
+    const list = wards.filter((w) => {
+      if (samitiFilter !== 'ALL' && w.prabhagSamiti !== samitiFilter) return false;
+      if (constituencyFilter !== 'ALL' && w.assemblyConstituency !== constituencyFilter) return false;
+      if (!q) return true;
+      return (
+        w.wardId.toLowerCase().includes(q) ||
+        String(w.wardNumber).includes(q) ||
+        w.wardNameEn.toLowerCase().includes(q) ||
+        w.wardNameMr.toLowerCase().includes(q) ||
+        (w.prabhagSamiti || '').toLowerCase() === q ||
+        `samiti ${(w.prabhagSamiti || '').toLowerCase()}`.includes(q) ||
+        w.assemblyConstituency.toLowerCase().includes(q) ||
+        (w.pinCodes || []).some((pin) => pin.includes(q)) ||
+        (w.bjpCorporators || []).some((c) => c.name.toLowerCase().includes(q) || c.seat.toLowerCase() === q) ||
+        w.associatedAreas.some((a) => a.toLowerCase().includes(q))
+      );
+    });
     return [...list].sort((a, b) => {
       if (sortField === 'totalRegistrations') return b.totalRegistrations - a.totalRegistrations;
       if (sortField === 'newToday') return b.newToday - a.newToday;
       return a.wardNumber - b.wardNumber;
     });
-  }, [wards, search, sortField]);
+  }, [wards, search, samitiFilter, constituencyFilter, sortField]);
 
   const handleWardExport = async (kind: 'members-xlsx' | 'members-csv' | 'demo-xlsx' | 'demo-pdf') => {
     if (!selectedWardId) return;
@@ -265,7 +326,9 @@ export const OpsWardDirectoryPanel: React.FC<OpsWardDirectoryPanelProps> = ({
 
             {detail && (
               <span className="text-[11px] font-mono text-slate-500">
-                {detail.ward.jurisdiction} · {detail.ward.assemblyConstituency} · {detail.ward.boundaryVersion}
+                {detail.ward.jurisdiction} ·{' '}
+                {detail.ward.prabhagSamiti ? `Samiti ${detail.ward.prabhagSamiti} · ` : ''}
+                {detail.ward.assemblyConstituency} · {detail.ward.boundaryVersion}
               </span>
             )}
           </div>
@@ -349,34 +412,113 @@ export const OpsWardDirectoryPanel: React.FC<OpsWardDirectoryPanelProps> = ({
                   ))}
                 </div>
 
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div className="bg-white border border-slate-200 rounded-xl p-3.5">
+                    <p className="text-[11px] font-bold text-slate-500">{tr('Prabhag Samiti', 'प्रभाग समिती')}</p>
+                    <p className="text-xs font-extrabold text-[#10285D] mt-1">
+                      {lang === 'mr' && detail.ward.prabhagSamitiNameMr
+                        ? detail.ward.prabhagSamitiNameMr
+                        : detail.ward.prabhagSamitiNameEn || `Samiti ${detail.ward.prabhagSamiti || '—'}`}
+                    </p>
+                  </div>
+                  <div className="bg-white border border-slate-200 rounded-xl p-3.5">
+                    <p className="text-[11px] font-bold text-slate-500">{tr('Electoral Seats', 'प्रभाग जागा')}</p>
+                    <p className="text-xs font-mono font-extrabold text-[#073997] mt-1">
+                      {detail.ward.seatCount || 4} Seats ({detail.ward.seatLabels?.join(', ') || '—'})
+                    </p>
+                  </div>
+                  <div className="bg-white border border-slate-200 rounded-xl p-3.5">
+                    <p className="text-[11px] font-bold text-slate-500">{tr('PIN Codes Covered', 'पिन कोड')}</p>
+                    <p className="text-xs font-mono font-extrabold text-[#10285D] mt-1">
+                      {detail.ward.pinCodes?.join(', ') || '—'}
+                    </p>
+                  </div>
+                  <div className="bg-white border border-slate-200 rounded-xl p-3.5">
+                    <p className="text-[11px] font-bold text-slate-500">{tr('Geographic Belt', 'भौगोलिक पट्टा')}</p>
+                    <p className="text-xs font-bold text-slate-700 mt-1">
+                      {lang === 'mr' && detail.ward.geographicBeltMr
+                        ? detail.ward.geographicBeltMr
+                        : detail.ward.geographicBeltEn || detail.ward.assemblyConstituency}
+                    </p>
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                  <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2">
+                  <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2.5">
                     <h3 className="text-xs font-extrabold uppercase text-[#10285D]">
-                      Associated Verified Localities ({detail.ward.associatedLocalities.length})
+                      {tr(
+                        `BJP Elected Corporators (${detail.ward.bjpCorporators?.length ?? 0}/${detail.ward.seatCount || 4} Seats)`,
+                        `भाजप निर्वाचित नगरसेवक (${detail.ward.bjpCorporators?.length ?? 0}/${detail.ward.seatCount || 4} जागा)`
+                      )}
                     </h3>
-                    <div className="flex flex-wrap gap-1.5">
-                      {detail.ward.associatedLocalities.map((loc) => (
-                        <span
-                          key={loc.localityId}
-                          className="px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700"
-                        >
-                          {loc.nameEn} {loc.pinCode ? `(${loc.pinCode})` : ''}
-                        </span>
-                      ))}
-                    </div>
+                    {detail.ward.bjpCorporators && detail.ward.bjpCorporators.length > 0 ? (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                        {detail.ward.bjpCorporators.map((c) => (
+                          <div
+                            key={c.seat}
+                            className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-orange-50/70 border border-orange-200"
+                          >
+                            <span className="font-semibold text-[#15243A] truncate">
+                              {lang === 'mr' && c.nameMr ? c.nameMr : c.name}
+                            </span>
+                            <span className="font-mono text-[11px] font-extrabold text-[#B44300] shrink-0">
+                              {c.seat}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-slate-500">
+                        {tr(
+                          'Organization booth & ward membership coverage active in this Prabhag.',
+                          'या प्रभागात भाजप संघटनात्मक व प्रभाग सदस्यता कार्य सक्रिय आहे.'
+                        )}
+                      </p>
+                    )}
+
+                    {detail.ward.localCivicHighlights && detail.ward.localCivicHighlights.length > 0 && (
+                      <div className="pt-2 border-t border-slate-100 space-y-1">
+                        <p className="text-[11px] font-extrabold uppercase text-slate-500">
+                          {tr('Civic Development Focus', 'नागरी विकास प्राधान्य')}
+                        </p>
+                        <ul className="list-disc pl-4 space-y-1 text-xs text-slate-600">
+                          {detail.ward.localCivicHighlights.map((hl, idx) => (
+                            <li key={idx}>{lang === 'mr' ? hl.mr : hl.en}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                   </div>
 
-                  <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2">
-                    <h3 className="text-xs font-extrabold uppercase text-[#10285D]">
-                      Enrollment Source Breakdown
-                    </h3>
-                    <div className="grid grid-cols-2 gap-2 text-xs">
-                      {Object.entries(detail.summary.sourceCounts).map(([src, cnt]) => (
-                        <div key={src} className="flex items-center justify-between px-3 py-2 rounded-lg bg-slate-50 border border-slate-200">
-                          <span className="font-semibold text-slate-600">{src}</span>
-                          <span className="font-mono font-extrabold text-[#10285D] tabular-nums">{cnt}</span>
-                        </div>
-                      ))}
+                  <div className="space-y-4">
+                    <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2">
+                      <h3 className="text-xs font-extrabold uppercase text-[#10285D]">
+                        Associated Verified Localities ({detail.ward.associatedLocalities.length})
+                      </h3>
+                      <div className="flex flex-wrap gap-1.5">
+                        {detail.ward.associatedLocalities.map((loc) => (
+                          <span
+                            key={loc.localityId}
+                            className="px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700"
+                          >
+                            {loc.nameEn} {loc.pinCode ? `(${loc.pinCode})` : ''}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2">
+                      <h3 className="text-xs font-extrabold uppercase text-[#10285D]">
+                        Enrollment Source Breakdown
+                      </h3>
+                      <div className="grid grid-cols-2 gap-2 text-xs">
+                        {Object.entries(detail.summary.sourceCounts).map(([src, cnt]) => (
+                          <div key={src} className="flex items-center justify-between px-3 py-2 rounded-lg bg-slate-50 border border-slate-200">
+                            <span className="font-semibold text-slate-600">{src}</span>
+                            <span className="font-mono font-extrabold text-[#10285D] tabular-nums">{cnt}</span>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -558,15 +700,53 @@ export const OpsWardDirectoryPanel: React.FC<OpsWardDirectoryPanelProps> = ({
   // =========================================================================
   return (
     <div data-testid="ops-ward-directory" className="space-y-4">
+      {macroSummary && (
+        <div
+          data-testid="ops-vvcmc-macro-strip"
+          className="grid grid-cols-2 sm:grid-cols-5 gap-3"
+        >
+          <div className="bg-white border border-slate-200 rounded-xl p-3">
+            <p className="text-[11px] font-bold text-slate-500">{tr('VVCMC Prabhags', 'एकूण प्रभाग')}</p>
+            <p className="text-lg font-extrabold text-[#10285D] tabular-nums mt-0.5">
+              {macroSummary.totalPrabhags} <span className="text-[11px] font-semibold text-slate-500">(28×4 + 1×3)</span>
+            </p>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-xl p-3">
+            <p className="text-[11px] font-bold text-slate-500">{tr('Total Corporator Seats', 'एकूण प्रभाग जागा')}</p>
+            <p className="text-lg font-extrabold text-[#073997] tabular-nums mt-0.5">
+              {macroSummary.totalSeats} <span className="text-[11px] font-semibold text-slate-500">VVCMC</span>
+            </p>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-xl p-3">
+            <p className="text-[11px] font-bold text-slate-500">{tr('Prabhag Samitis', 'प्रभाग समित्या')}</p>
+            <p className="text-lg font-extrabold text-[#10285D] tabular-nums mt-0.5">
+              {macroSummary.samitiCount} <span className="text-[11px] font-semibold text-slate-500">(A – I)</span>
+            </p>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-xl p-3">
+            <p className="text-[11px] font-bold text-slate-500">{tr('Elected BJP Corporators', 'भाजप नगरसेवक')}</p>
+            <p className="text-lg font-extrabold text-[#B44300] tabular-nums mt-0.5">
+              {macroSummary.bjpCorporatorsCount} <span className="text-[11px] font-semibold text-slate-500">BJP</span>
+            </p>
+          </div>
+          <div className="bg-white border border-slate-200 rounded-xl p-3 col-span-2 sm:col-span-1">
+            <p className="text-[11px] font-bold text-slate-500">{tr('Lok Sabha & Assembly', 'लोकसभा व विधानसभा')}</p>
+            <p className="text-xs font-extrabold text-slate-800 mt-1">
+              {macroSummary.parliamentaryConstituency} · 132 &amp; 133
+            </p>
+          </div>
+        </div>
+      )}
+
       <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-extrabold text-[#10285D]">
-            {tr('Verified Ward Directory (Clickable)', 'प्रमाणित प्रभाग निर्देशिका')}
+            {tr('Verified Prabhag & Ward Directory (Clickable)', 'प्रमाणित प्रभाग निर्देशिका')}
           </h2>
           <p className="text-xs text-slate-500">
             {tr(
-              `Click any ward to open its dedicated dashboard, member register, registration history, and reports · IST Date: ${istToday || '—'}`,
-              `कोणत्याही प्रभागावर क्लिक करून त्याचा संपूर्ण आढावा आणि सदस्य नोंदवही उघडा.`
+              `Click any of the ${wards.length || 29} Prabhags to view Samiti coverage, seats, BJP corporators, member register & reports · IST: ${istToday || '—'}`,
+              `कोणत्याही प्रभागावर क्लिक करून प्रभाग समिती, जागा, भाजप नगरसेवक आणि सदस्य नोंदवही पहा.`
             )}
           </p>
         </div>
@@ -576,12 +756,39 @@ export const OpsWardDirectoryPanel: React.FC<OpsWardDirectoryPanelProps> = ({
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
+              data-testid="ops-ward-search-input"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder={tr('Filter wards or localities...', 'प्रभाग किंवा परिसर शोधा...')}
+              placeholder={tr('Ward, locality, PIN, BJP corporator...', 'प्रभाग, परिसर, पिन, नगरसेवक...')}
               className="h-9 pl-9 pr-3 rounded-lg border border-slate-300 text-xs bg-white w-56"
             />
           </div>
+          <select
+            data-testid="ops-ward-samiti-filter"
+            value={samitiFilter}
+            onChange={(e) => setSamitiFilter(e.target.value)}
+            className="h-9 px-2.5 rounded-lg border border-slate-300 text-xs font-bold text-slate-700 bg-white"
+          >
+            <option value="ALL">{tr('All Samitis (A–I)', 'सर्व समित्या (A–I)')}</option>
+            {(samitis.length > 0
+              ? samitis.map((s) => ({ code: s.code, label: `Samiti ${s.code} (${s.prabhags.length})` }))
+              : ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'].map((c) => ({ code: c, label: `Samiti ${c}` }))
+            ).map((s) => (
+              <option key={s.code} value={s.code}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+          <select
+            data-testid="ops-ward-constituency-filter"
+            value={constituencyFilter}
+            onChange={(e) => setConstituencyFilter(e.target.value)}
+            className="h-9 px-2.5 rounded-lg border border-slate-300 text-xs font-bold text-slate-700 bg-white"
+          >
+            <option value="ALL">{tr('All Vidhan Sabhas', 'सर्व विधानसभा')}</option>
+            <option value="133-Vasai">133-Vasai</option>
+            <option value="132-Nalasopara">132-Nalasopara</option>
+          </select>
           <select
             value={sortField}
             onChange={(e) => setSortField(e.target.value as 'wardNumber' | 'totalRegistrations' | 'newToday')}
@@ -602,14 +809,14 @@ export const OpsWardDirectoryPanel: React.FC<OpsWardDirectoryPanelProps> = ({
           <table className="w-full text-xs border-collapse">
             <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wide text-slate-600">
               <tr>
-                <th className="px-3 py-2.5 text-left">Ward</th>
-                <th className="px-3 py-2.5 text-left">Ward Name &amp; Associated Areas</th>
+                <th className="px-3 py-2.5 text-left">Prabhag</th>
+                <th className="px-3 py-2.5 text-left">Ward Name, Samiti &amp; PINs</th>
+                <th className="px-3 py-2.5 text-center">Seats</th>
+                <th className="px-3 py-2.5 text-center">BJP</th>
                 <th className="px-3 py-2.5 text-right">Total</th>
                 <th className="px-3 py-2.5 text-right">Active</th>
                 <th className="px-3 py-2.5 text-right">Today</th>
-                <th className="px-3 py-2.5 text-right">Yesterday</th>
                 <th className="px-3 py-2.5 text-right">This Week</th>
-                <th className="px-3 py-2.5 text-right">This Month</th>
                 <th className="px-3 py-2.5 text-left">Latest Reg.</th>
                 <th className="px-3 py-2.5 text-right">Open</th>
               </tr>
@@ -631,19 +838,39 @@ export const OpsWardDirectoryPanel: React.FC<OpsWardDirectoryPanelProps> = ({
                 filteredWards.map((w) => (
                   <tr
                     key={w.wardId}
+                    data-testid={`ops-ward-row-${w.wardNumber}`}
                     onClick={() => onSelectWard(w.wardId)}
                     className="hover:bg-blue-50/50 cursor-pointer transition-colors"
                   >
-                    <td className="px-3 py-2.5 font-mono font-extrabold text-[#073997] whitespace-nowrap">
-                      W{String(w.wardNumber).padStart(2, '0')}
+                    <td className="px-3 py-2.5 whitespace-nowrap">
+                      <span className="font-mono font-extrabold text-[#073997]">
+                        W{String(w.wardNumber).padStart(2, '0')}
+                      </span>
+                      {w.prabhagSamiti && (
+                        <p className="text-[10.5px] font-bold text-slate-500">Samiti {w.prabhagSamiti}</p>
+                      )}
                     </td>
-                    <td className="px-3 py-2.5 min-w-[220px]">
+                    <td className="px-3 py-2.5 min-w-[240px]">
                       <p className="font-bold text-[#15243A]">
                         {lang === 'mr' && w.wardNameMr ? w.wardNameMr : w.wardNameEn}
                       </p>
-                      <p className="text-[11px] text-slate-500 truncate max-w-[300px]">
-                        {w.associatedAreas.join(', ') || w.assemblyConstituency}
+                      <p className="text-[11px] text-slate-500 truncate max-w-[340px]">
+                        {w.assemblyConstituency}
+                        {w.pinCodes && w.pinCodes.length > 0 ? ` · ${w.pinCodes.join(', ')}` : ''}
+                        {w.associatedAreas.length > 0 ? ` · ${w.associatedAreas.slice(0, 3).join(', ')}` : ''}
                       </p>
+                    </td>
+                    <td className="px-3 py-2.5 text-center font-mono font-semibold text-slate-700 whitespace-nowrap">
+                      {w.seatCount ?? (w.wardNumber === 29 ? 3 : 4)}
+                    </td>
+                    <td className="px-3 py-2.5 text-center font-mono font-bold whitespace-nowrap">
+                      {(w.bjpCorporatorsCount ?? 0) > 0 ? (
+                        <span className="px-2 py-0.5 rounded bg-orange-50 text-[#B44300] border border-orange-200">
+                          {w.bjpCorporatorsCount}/{w.seatCount ?? (w.wardNumber === 29 ? 3 : 4)}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
                     </td>
                     <td className="px-3 py-2.5 text-right font-extrabold text-[#10285D] tabular-nums">
                       {w.totalRegistrations.toLocaleString('en-IN')}
@@ -652,9 +879,7 @@ export const OpsWardDirectoryPanel: React.FC<OpsWardDirectoryPanelProps> = ({
                       {w.activeMemberships.toLocaleString('en-IN')}
                     </td>
                     <td className="px-3 py-2.5 text-right font-semibold tabular-nums">{w.newToday}</td>
-                    <td className="px-3 py-2.5 text-right text-slate-600 tabular-nums">{w.newYesterday}</td>
                     <td className="px-3 py-2.5 text-right text-slate-600 tabular-nums">{w.newThisWeek}</td>
-                    <td className="px-3 py-2.5 text-right text-slate-600 tabular-nums">{w.newThisMonth}</td>
                     <td className="px-3 py-2.5 text-slate-600 whitespace-nowrap tabular-nums">
                       {formatIsoDateTime(w.latestRegistrationAt)}
                     </td>

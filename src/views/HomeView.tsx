@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { useReducedMotion } from 'motion/react';
 import {
   ArrowRight,
@@ -14,31 +14,32 @@ import {
 } from '../data/dossier/schemesV2';
 import { Lang, RouteId, t } from '../data/dossier/types';
 import { PUBLIC_CIVIC_HELPLINES } from '../data/dossier/jansamparkOffices';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
 
-const OfficeDirectory = lazy(() =>
+const OfficeDirectory = lazyWithRetry(() =>
   import('../components/offices/OfficeDirectory').then((m) => ({ default: m.OfficeDirectory }))
 );
-const ElectionResultsSection = lazy(() =>
+const ElectionResultsSection = lazyWithRetry(() =>
   import('../components/elections/ElectionResultsSection').then((m) => ({
     default: m.ElectionResultsSection
   }))
 );
-const NationalMilestonesTeaser = lazy(() =>
+const NationalMilestonesTeaser = lazyWithRetry(() =>
   import('../components/milestones/NationalMilestonesTeaser').then((m) => ({
     default: m.NationalMilestonesTeaser
   }))
 );
-const DevelopmentTabs = lazy(() =>
+const DevelopmentTabs = lazyWithRetry(() =>
   import('../components/development/DevelopmentTabs').then((m) => ({
     default: m.DevelopmentTabs
   }))
 );
-const BvaMembershipSection = lazy(() =>
+const BvaMembershipSection = lazyWithRetry(() =>
   import('../components/membership/BvaMembershipSection').then((m) => ({
     default: m.BvaMembershipSection
   }))
 );
-const GovernmentSchemesSection = lazy(() =>
+const GovernmentSchemesSection = lazyWithRetry(() =>
   import('../components/schemes/GovernmentSchemesSection').then((m) => ({
     default: m.GovernmentSchemesSection
   }))

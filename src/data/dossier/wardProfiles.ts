@@ -1,7 +1,13 @@
 import type { LocalizedText, OfficeZone } from './types.ts';
+import type { AdminWardCode } from './nagarsevaks2026.ts';
 
 export interface WardGeoProfile {
   wardNumber: number;
+  seatCount: 4 | 3;
+  seatLabels: readonly string[];
+  prabhagSamiti: AdminWardCode;
+  prabhagSamitiName: LocalizedText;
+  geographicBelt: LocalizedText;
   zone: Exclude<OfficeZone, 'Boisar & Palghar'>;
   zoneLabel: LocalizedText;
   constituency: '132-Nalasopara' | '133-Vasai';
@@ -18,18 +24,232 @@ export interface WardGeoProfile {
   localCivicHighlights: LocalizedText[];
 }
 
+export interface PrabhagSamitiSummary {
+  code: AdminWardCode;
+  name: LocalizedText;
+  coverage: LocalizedText;
+  prabhags: readonly number[];
+}
+
+export const VVCMC_MACRO_SUMMARY = {
+  jurisdiction: 'VVCMC',
+  boundaryVersion: 'VVCMC-2026-v1',
+  effectiveDate: '2026-01-17',
+  parliamentaryConstituency: '22 – Palghar (ST)',
+  totalPrabhags: 29,
+  fourMemberPrabhags: 28,
+  threeMemberPrabhags: 1,
+  totalSeats: 115,
+  samitiCount: 9,
+  bjpCorporatorsCount: 43,
+  vidhanSabhas: ['133-Vasai', '132-Nalasopara'] as const
+} as const;
+
+export const PRABHAG_SAMITI_DIRECTORY: readonly PrabhagSamitiSummary[] = [
+  {
+    code: 'A',
+    name: {
+      mr: 'प्रभाग समिती A — बोळींज / विरार पश्चिम उत्तर',
+      en: 'Prabhag Samiti A · Bolinj / Virar West North',
+      hi: 'प्रभाग समिति A · बोलिंज / विरार पश्चिम उत्तर'
+    },
+    coverage: {
+      mr: 'बोळींज, डोंगरपाडा, आगाशी, अर्नाळा, विराट नगर, नारंगी, मरंबळपाडा',
+      en: 'Bolinj, Dongarpada, Agashi, Arnala, Virat Nagar, Narangi, Marambalpada',
+      hi: 'बोलिंज, डोंगरपाडा, आगाशी, अर्नाला, विराट नगर, नारंगी, मरंबलपाडा'
+    },
+    prabhags: [1, 2, 3, 5, 7, 8]
+  },
+  {
+    code: 'B',
+    name: {
+      mr: 'प्रभाग समिती B — विरार पूर्व व नागरी पट्टा',
+      en: 'Prabhag Samiti B · Virar East & Suburban Sectors',
+      hi: 'प्रभाग समिति B · विरार पूर्व एवं उपनगरीय क्षेत्र'
+    },
+    coverage: {
+      mr: 'मनवेलपाडा परिसर, कारगिल नगर, कोपरी, सहकार नगर, नालासोपारा पश्चिम–मध्य',
+      en: 'Virar East station & suburban corridors, Kargil Nagar, Nalasopara West-Central & East pockets',
+      hi: 'विरार पूर्व स्टेशन क्षेत्र, कारगिल नगर, नालासोपारा पश्चिम–मध्य एवं पूर्व भाग'
+    },
+    prabhags: [6, 10, 16]
+  },
+  {
+    code: 'C',
+    name: {
+      mr: 'प्रभाग समिती C — चंदनसार / विरार पूर्व',
+      en: 'Prabhag Samiti C · Chandansar / Virar East',
+      hi: 'प्रभाग समिति C · चंदनसार / विरार पूर्व'
+    },
+    coverage: {
+      mr: 'चंदनसार, गोपचर पाडा, कोपरी, फुलपाडा, पाच पायरी, मनवेलपाडा',
+      en: 'Chandansar, Gopchar Pada, Kopri, Phoolpada, Pach Payri, Manvelpada',
+      hi: 'चंदनसार, गोपचर पाडा, कोपरी, फुलपाडा, पाच पायरी, मनवेलपाडा'
+    },
+    prabhags: [4]
+  },
+  {
+    code: 'D',
+    name: {
+      mr: 'प्रभाग समिती D — आचोळे / नालासोपारा पूर्व',
+      en: 'Prabhag Samiti D · Achole / Nalasopara East',
+      hi: 'प्रभाग समिति D · आचोले / नालासोपारा पूर्व'
+    },
+    coverage: {
+      mr: 'आचोळे, तुळींज, प्रगती नगर, ओसवाल नगरी, नालासोपारा पूर्व व वसई पूर्व मध्य पट्टा',
+      en: 'Achole, Tulinj, Pragati Nagar, Oswal Nagari, central Nalasopara East & Vasai East belt',
+      hi: 'आचोले, तुलिंज, प्रगति नगर, ओसवाल नगरी, नालासोपारा पूर्व व वसई पूर्व मध्य पट्टी'
+    },
+    prabhags: [14, 15, 17, 19, 22]
+  },
+  {
+    code: 'E',
+    name: {
+      mr: 'प्रभाग समिती E — नालासोपारा पश्चिम / किनारपट्टी',
+      en: 'Prabhag Samiti E · Nalasopara West / Central',
+      hi: 'प्रभाग समिति E · नालासोपारा पश्चिम / मध्य'
+    },
+    coverage: {
+      mr: 'नालासोपारा पश्चिम, निळेमोरे, पाटणकर पार्क, चक्रधर नगर, समेळपाडा, गास–राजोडी',
+      en: 'Nalasopara West, Nilemore, Patankar Park, Chakradhar Nagar, Samel Pada, Gass–Rajodi belt',
+      hi: 'नालासोपारा पश्चिम, निलेमोरे, पाटणकर पार्क, चक्रधर नगर, समेलपाडा, गास–राजोडी क्षेत्र'
+    },
+    prabhags: [9, 11, 12, 13]
+  },
+  {
+    code: 'F',
+    name: {
+      mr: 'प्रभाग समिती F — संतोष भुवन / पेल्हार महामार्ग पट्टा',
+      en: 'Prabhag Samiti F · Santosh Bhuvan / Pelhar Belt',
+      hi: 'प्रभाग समिति F · संतोष भुवन / पेल्हार पट्टी'
+    },
+    coverage: {
+      mr: 'संतोष भुवन, नवजीवन, पेल्हार, धनीव बाग, बिलालपाडा, नालासोपारा पूर्व महामार्ग पट्टा',
+      en: 'Santosh Bhuvan, Navjeevan, Pelhar, Dhaniv Baug, Bilalpada & Nalasopara East highway belt',
+      hi: 'संतोष भुवन, नवजीवन, पेल्हार, धनीव बाग, बिलालपाडा एवं नालासोपारा पूर्व हाईवे पट्टी'
+    },
+    prabhags: [18, 20]
+  },
+  {
+    code: 'G',
+    name: {
+      mr: 'प्रभाग समिती G — नायगाव पूर्व / वालीव',
+      en: 'Prabhag Samiti G · Naigaon East / Waliv Corridor',
+      hi: 'प्रभाग समिति G · नायगांव पूर्व / वालीव कॉरिडोर'
+    },
+    coverage: {
+      mr: 'जुचंद्र, कामण नाका, तिवरी, नायगाव पूर्व टाऊनशिप, वालीव–सातीवली–गोखिवरे',
+      en: 'Juchandra, Kaman Naka, Tivri, Naigaon East townships & Waliv–Sativali–Gokhivare belt',
+      hi: 'जुचंद्र, कामन नाका, तिवरी, नायगांव पूर्व टाउनशिप व वालीव–सातीवली–गोखिवरे पट्टी'
+    },
+    prabhags: [21, 29]
+  },
+  {
+    code: 'H',
+    name: {
+      mr: 'प्रभाग समिती H — नायगाव पश्चिम / वसई पूर्व–पश्चिम जोडपट्टा',
+      en: 'Prabhag Samiti H · Naigaon West / Vasai East–West Transit',
+      hi: 'प्रभाग समिति H · नायगांव पश्चिम / वसई पूर्व–पश्चिम ट्रांज़िट'
+    },
+    coverage: {
+      mr: 'नायगाव पश्चिम, उमेळमान, दिवाणमान, एव्हरशाईन–वसंत नगरी, वसई पूर्व–पंचवटी जोडमार्ग',
+      en: 'Naigaon West, Umelman, Diwanman, Evershine–Vasant Nagari & Vasai East/Panchvati transit belt',
+      hi: 'नायगांव पश्चिम, उमेलमान, दिवानमान, एवरशाइन–वसंत नगरी व वसई पूर्व–पंचवटी संपर्क'
+    },
+    prabhags: [23, 24, 28]
+  },
+  {
+    code: 'I',
+    name: {
+      mr: 'प्रभाग समिती I — वसई पश्चिम गावठाण व किल्ला परिसर',
+      en: 'Prabhag Samiti I · Vasai West',
+      hi: 'प्रभाग समिति I · वसई पश्चिम'
+    },
+    coverage: {
+      mr: 'वसई गाव, पापडी, सांडोर, माणिकपूर, कोळीवाडा, किल्ला बंदर, पाचूबंदर',
+      en: 'Vasai Gaon, Papdy, Sandor, Manickpur, Koliwada, Killa Bunder, Pachubunder',
+      hi: 'वसई गांव, पापडी, सांडोर, माणिकपुर, कोलीवाडा, किला बंदर, पाचूबंदर'
+    },
+    prabhags: [25, 26, 27]
+  }
+];
+
+const SAMITI_NAMES: Record<AdminWardCode, LocalizedText> = Object.fromEntries(
+  PRABHAG_SAMITI_DIRECTORY.map((s) => [s.code, s.name])
+) as Record<AdminWardCode, LocalizedText>;
+
+const AC_VASAI: LocalizedText = {
+  mr: '१३३ — वसई विधानसभा मतदारसंघ',
+  en: '133 — Vasai Assembly Constituency',
+  hi: '133 — वसई विधानसभा क्षेत्र'
+};
+
+const AC_NALASOPARA: LocalizedText = {
+  mr: '१३२ — नालासोपारा विधानसभा मतदारसंघ',
+  en: '132 — Nalasopara Assembly Constituency',
+  hi: '132 — नालासोपारा विधानसभा क्षेत्र'
+};
+
+const BELT_VIRAR: LocalizedText = {
+  mr: 'उत्तर व विरार पट्टा (प्रभाग १–८)',
+  en: 'Northern & Virar Belt (Prabhags 1–8)',
+  hi: 'उत्तर एवं विरार पट्टी (प्रभाग 1–8)'
+};
+
+const BELT_NALA_WEST: LocalizedText = {
+  mr: 'नालासोपारा पश्चिम व किनारपट्टी (प्रभाग ९–१३)',
+  en: 'Nalasopara West & Coastal Belt (Prabhags 9–13)',
+  hi: 'नालासोपारा पश्चिम एवं तटीय पट्टी (प्रभाग 9–13)'
+};
+
+const BELT_NALA_EAST: LocalizedText = {
+  mr: 'नालासोपारा पूर्व व पेल्हार पट्टा (प्रभाग १४–२०)',
+  en: 'Nalasopara East & Pelhar Belt (Prabhags 14–20)',
+  hi: 'नालासोपारा पूर्व एवं पेल्हार पट्टी (प्रभाग 14–20)'
+};
+
+const BELT_VASAI_EAST: LocalizedText = {
+  mr: 'वसई पूर्व औद्योगिक व जोडपट्टा (प्रभाग २१–२३)',
+  en: 'Vasai East Industrial & Transit Belt (Prabhags 21–23)',
+  hi: 'वसई पूर्व औद्योगिक एवं ट्रांज़िट पट्टी (प्रभाग 21–23)'
+};
+
+const BELT_VASAI_WEST: LocalizedText = {
+  mr: 'वसई पश्चिम व ऐतिहासिक किल्ला पट्टा (प्रभाग २४–२७)',
+  en: 'Vasai West & Historic Fort Belt (Prabhags 24–27)',
+  hi: 'वसई पश्चिम एवं ऐतिहासिक किला पट्टी (प्रभाग 24–27)'
+};
+
+const BELT_NAIGAON: LocalizedText = {
+  mr: 'नायगाव पश्चिम व पूर्व दक्षिण पट्टा (प्रभाग २८–२९)',
+  en: 'Naigaon West & East Southern Belt (Prabhags 28–29)',
+  hi: 'नायगांव पश्चिम एवं पूर्व दक्षिण पट्टी (प्रभाग 28–29)'
+};
+
+function seatsForWard(wardNumber: number, seatCount: 4 | 3): readonly string[] {
+  return seatCount === 3
+    ? [`${wardNumber}A`, `${wardNumber}B`, `${wardNumber}C`]
+    : [`${wardNumber}A`, `${wardNumber}B`, `${wardNumber}C`, `${wardNumber}D`];
+}
+
 /**
- * Geographic Ward Profiles for all 19 BVA-represented VVCMC Wards (70 Elected Nagarsevaks, Jan 2026 Mandate).
- * Coordinates represent accurate WGS84 centroids across Virar, Nalasopara, Vasai, and Naigaon
- * for browser geolocation matching and nearest Jansampark office calculation.
+ * Geographic & Administrative Ward Profiles for all 29 VVCMC Prabhags (115 Electoral Seats · VVCMC-2026-v1).
+ * Effective 17 January 2026 across 28 four-member Prabhags (1–28) + 1 three-member Prabhag (29),
+ * organized into 9 Prabhag Samitis (A–I), 2 Vidhan Sabha constituencies (133-Vasai & 132-Nalasopara),
+ * and BJP Vasai–Virar civic development priorities.
  */
 export const WARD_GEO_PROFILES: readonly WardGeoProfile[] = [
   {
     wardNumber: 1,
+    seatCount: 4,
+    seatLabels: seatsForWard(1, 4),
+    prabhagSamiti: 'A',
+    prabhagSamitiName: SAMITI_NAMES.A,
+    geographicBelt: BELT_VIRAR,
     zone: 'Virar West',
     zoneLabel: { mr: 'विरार पश्चिम (उत्तर व किनारपट्टी)', en: 'Virar West (North & Coastal Belt)', hi: 'विरार पश्चिम (उत्तर एवं तटीय क्षेत्र)' },
     constituency: '133-Vasai',
-    constituencyLabel: { mr: '१३३ — वसई विधानसभा मतदारसंघ', en: '133 — Vasai Assembly Constituency', hi: '133 — वसई विधानसभा क्षेत्र' },
+    constituencyLabel: AC_VASAI,
     areaTitle: { mr: 'अर्नाळा, आगाशी व विरार पश्चिम उत्तर', en: 'Arnala, Agashi & North Virar West', hi: 'अर्नाला, आगाशी एवं उत्तर विरार पश्चिम' },
     localities: [
       { mr: 'अर्नाळा', en: 'Arnala', hi: 'अर्नाला' },
@@ -56,11 +276,55 @@ export const WARD_GEO_PROFILES: readonly WardGeoProfile[] = [
     ]
   },
   {
+    wardNumber: 2,
+    seatCount: 4,
+    seatLabels: seatsForWard(2, 4),
+    prabhagSamiti: 'A',
+    prabhagSamitiName: SAMITI_NAMES.A,
+    geographicBelt: BELT_VIRAR,
+    zone: 'Virar West',
+    zoneLabel: { mr: 'उत्तर विरार पट्टा', en: 'North Virar Transition Belt', hi: 'उत्तर विरार क्षेत्र' },
+    constituency: '133-Vasai',
+    constituencyLabel: AC_VASAI,
+    areaTitle: {
+      mr: 'उत्तर विरार (विराट नगर, नारंगी व मरंबळपाडा परिसर)',
+      en: 'North Virar Belt (Virat Nagar, Narangi & Marambalpada Corridor)',
+      hi: 'उत्तर विरार (विराट नगर, नारंगी एवं मरंबलपाडा क्षेत्र)'
+    },
+    localities: [
+      { mr: 'विराट नगर', en: 'Virat Nagar', hi: 'विराट नगर' },
+      { mr: 'मरंबळपाडा', en: 'Marambalpada', hi: 'मरंबलपाडा' },
+      { mr: 'नारंगी (विरार पश्चिम)', en: 'Narangi Virar West', hi: 'नारंगी (विरार पश्चिम)' },
+      { mr: 'उत्तर विरार जोडरस्ता', en: 'North Virar Corridor', hi: 'उत्तर विरार कॉरिडोर' }
+    ],
+    pinCodes: ['401303', '401301'],
+    lat: 19.4666,
+    lng: 72.7825,
+    projectIds: ['surya-water-supply', 'roads-bridges-connectivity', 'drainage-flooding-challenges', 'vvcmc-municipal-governance'],
+    localCivicHighlights: [
+      {
+        mr: 'उत्तर विरार रहिवासी संकुलांसाठी नियमित सूर्य पेयजल पुरवठा व दाब संतुलन',
+        en: 'Consistent Surya drinking-water supply and pressure balancing across North Virar housing clusters',
+        hi: 'उत्तर विरार की आवासीय कॉलोनियों के लिए नियमित सूर्य पेयजल आपूर्ति एवं दाब संतुलन'
+      },
+      {
+        mr: 'अंतर्गत रस्ते काँक्रिटीकरण, पावसाळी निचरा नलिका व नागरी स्वच्छता सेवा',
+        en: 'Internal arterial road concretisation, monsoon stormwater drainage, and municipal sanitation',
+        hi: 'आंतरिक सड़कों का कंक्रीटीकरण, मानसून जल निकासी एवं नागरिक स्वच्छता सेवा'
+      }
+    ]
+  },
+  {
     wardNumber: 3,
+    seatCount: 4,
+    seatLabels: seatsForWard(3, 4),
+    prabhagSamiti: 'A',
+    prabhagSamitiName: SAMITI_NAMES.A,
+    geographicBelt: BELT_VIRAR,
     zone: 'Virar West',
     zoneLabel: { mr: 'विरार पश्चिम', en: 'Virar West', hi: 'विरार पश्चिम' },
     constituency: '133-Vasai',
-    constituencyLabel: { mr: '१३३ — वसई विधानसभा मतदारसंघ', en: '133 — Vasai Assembly Constituency', hi: '133 — वसई विधानसभा क्षेत्र' },
+    constituencyLabel: AC_VASAI,
     areaTitle: { mr: 'ग्लोबल सिटी, चिखलडोंगरे व डोंगरपाडा', en: 'Global City, Chikhaldongre & Dongarpada', hi: 'ग्लोबल सिटी, चिखलडोंगरे एवं डोंगरपाडा' },
     localities: [
       { mr: 'ग्लोबल सिटी', en: 'Global City', hi: 'ग्लोबल सिटी' },
@@ -88,10 +352,15 @@ export const WARD_GEO_PROFILES: readonly WardGeoProfile[] = [
   },
   {
     wardNumber: 4,
+    seatCount: 4,
+    seatLabels: seatsForWard(4, 4),
+    prabhagSamiti: 'C',
+    prabhagSamitiName: SAMITI_NAMES.C,
+    geographicBelt: BELT_VIRAR,
     zone: 'Virar East',
     zoneLabel: { mr: 'विरार पूर्व', en: 'Virar East', hi: 'विरार पूर्व' },
     constituency: '132-Nalasopara',
-    constituencyLabel: { mr: '१३२ — नालासोपारा विधानसभा मतदारसंघ', en: '132 — Nalasopara Assembly Constituency', hi: '132 — नालासोपारा विधानसभा क्षेत्र' },
+    constituencyLabel: AC_NALASOPARA,
     areaTitle: { mr: 'मनवेलपाडा, फुलपाडा, जीवदानी रोड व चंदनसार', en: 'Manvelpada, Phoolpada, Jivdani Road & Chandansar', hi: 'मनवेलपाडा, फुलपाडा, जीवदानी रोड एवं चंदनसार' },
     localities: [
       { mr: 'मनवेलपाडा', en: 'Manvelpada', hi: 'मनवेलपाडा' },
@@ -118,11 +387,55 @@ export const WARD_GEO_PROFILES: readonly WardGeoProfile[] = [
     ]
   },
   {
+    wardNumber: 5,
+    seatCount: 4,
+    seatLabels: seatsForWard(5, 4),
+    prabhagSamiti: 'A',
+    prabhagSamitiName: SAMITI_NAMES.A,
+    geographicBelt: BELT_VIRAR,
+    zone: 'Virar East',
+    zoneLabel: { mr: 'विरार पूर्व–मध्य पट्टा', en: 'Virar Central Corridor', hi: 'विरार मध्य क्षेत्र' },
+    constituency: '132-Nalasopara',
+    constituencyLabel: AC_NALASOPARA,
+    areaTitle: {
+      mr: 'विरार पूर्व नागरी पट्टा (राणाळे तलाव, गोपचर पाडा व पाच पायरी परिसर)',
+      en: 'Virar Corridor (Ranale Talav, Gopchar Pada & Pach Payri Belt)',
+      hi: 'विरार पूर्व क्षेत्र (राणाले तालाब, गोपचर पाडा एवं पाच पायरी पट्टी)'
+    },
+    localities: [
+      { mr: 'राणाळे तलाव रोड', en: 'Ranale Talav Road', hi: 'राणाले तालाब रोड' },
+      { mr: 'गोपचर पाडा', en: 'Gopchar Pada', hi: 'गोपचर पाडा' },
+      { mr: 'पाच पायरी', en: 'Pach Payri', hi: 'पाच पायरी' },
+      { mr: 'विरार पूर्व मध्य पट्टा', en: 'Virar Corridor Ward 5', hi: 'विरार मध्य पट्टी (वार्ड 5)' }
+    ],
+    pinCodes: ['401305', '401303'],
+    lat: 19.4568,
+    lng: 72.8178,
+    projectIds: ['surya-water-supply', 'roads-bridges-connectivity', 'public-amenities-environment', 'drainage-flooding-challenges'],
+    localCivicHighlights: [
+      {
+        mr: 'विरार पूर्व नागरी वस्त्यांसाठी नियमित पाणीपुरवठा व तलाव परिसर संवर्धन',
+        en: 'Drinking-water network strengthening and Ranale lakefront civic maintenance',
+        hi: 'विरार पूर्व आवासीय क्षेत्रों हेतु पेयजल नेटवर्क एवं तालाब परिसर संरक्षण'
+      },
+      {
+        mr: 'स्टेशन जोडमार्गांचे काँक्रिटीकरण व पावसाळी पाणी निचरा प्रकल्प',
+        en: 'Feeder road concretisation toward Virar East rail corridor and monsoon drainage',
+        hi: 'विरार पूर्व रेलवे संपर्क सड़कों का कंक्रीटीकरण एवं मानसून जल निकासी'
+      }
+    ]
+  },
+  {
     wardNumber: 6,
+    seatCount: 4,
+    seatLabels: seatsForWard(6, 4),
+    prabhagSamiti: 'B',
+    prabhagSamitiName: SAMITI_NAMES.B,
+    geographicBelt: BELT_VIRAR,
     zone: 'Virar East',
     zoneLabel: { mr: 'विरार पूर्व', en: 'Virar East', hi: 'विरार पूर्व' },
     constituency: '132-Nalasopara',
-    constituencyLabel: { mr: '१३२ — नालासोपारा विधानसभा मतदारसंघ', en: '132 — Nalasopara Assembly Constituency', hi: '132 — नालासोपारा विधानसभा क्षेत्र' },
+    constituencyLabel: AC_NALASOPARA,
     areaTitle: { mr: 'कोपरी, सहकार नगर व विरार पूर्व स्थानक परिसर', en: 'Kopri, Sahakar Nagar & Virar East Station Belt', hi: 'कोपरी, सहकार नगर एवं विरार पूर्व स्टेशन क्षेत्र' },
     localities: [
       { mr: 'कोपरी (विरार पूर्व)', en: 'Kopri Virar East', hi: 'कोपरी (विरार पूर्व)' },
@@ -149,10 +462,15 @@ export const WARD_GEO_PROFILES: readonly WardGeoProfile[] = [
   },
   {
     wardNumber: 7,
+    seatCount: 4,
+    seatLabels: seatsForWard(7, 4),
+    prabhagSamiti: 'A',
+    prabhagSamitiName: SAMITI_NAMES.A,
+    geographicBelt: BELT_VIRAR,
     zone: 'Virar West',
     zoneLabel: { mr: 'विरार पश्चिम', en: 'Virar West', hi: 'विरार पश्चिम' },
     constituency: '133-Vasai',
-    constituencyLabel: { mr: '१३३ — वसई विधानसभा मतदारसंघ', en: '133 — Vasai Assembly Constituency', hi: '133 — वसई विधानसभा क्षेत्र' },
+    constituencyLabel: AC_VASAI,
     areaTitle: { mr: 'बोळींज नाका, विवा कॉलेज रोड व म्हाडा कॉलनी', en: 'Bolinj Naka, VIVA College Road & MHADA Colony', hi: 'बोलिंज नाका, विवा कॉलेज रोड एवं म्हाडा कॉलोनी' },
     localities: [
       { mr: 'बोळींज नाका', en: 'Bolinj Naka', hi: 'बोलिंज नाका' },
@@ -180,10 +498,15 @@ export const WARD_GEO_PROFILES: readonly WardGeoProfile[] = [
   },
   {
     wardNumber: 8,
+    seatCount: 4,
+    seatLabels: seatsForWard(8, 4),
+    prabhagSamiti: 'A',
+    prabhagSamitiName: SAMITI_NAMES.A,
+    geographicBelt: BELT_VIRAR,
     zone: 'Virar West',
     zoneLabel: { mr: 'विरार पश्चिम', en: 'Virar West', hi: 'विरार पश्चिम' },
     constituency: '133-Vasai',
-    constituencyLabel: { mr: '१३३ — वसई विधानसभा मतदारसंघ', en: '133 — Vasai Assembly Constituency', hi: '133 — वसई विधानसभा क्षेत्र' },
+    constituencyLabel: AC_VASAI,
     areaTitle: { mr: 'दत्त मंदिर रोड, वर्तक रोड, गोकुळ टाऊनशिप व यशवंत नगर', en: 'Datta Mandir Road, Vartak Road, Gokul Township & Yashwant Nagar', hi: 'दत्त मंदिर रोड, वर्तक रोड, गोकुल टाउनशिप एवं यशवंत नगर' },
     localities: [
       { mr: 'दत्त मंदिर रोड', en: 'Datta Mandir Road', hi: 'दत्त मंदिर रोड' },
@@ -211,10 +534,15 @@ export const WARD_GEO_PROFILES: readonly WardGeoProfile[] = [
   },
   {
     wardNumber: 9,
+    seatCount: 4,
+    seatLabels: seatsForWard(9, 4),
+    prabhagSamiti: 'E',
+    prabhagSamitiName: SAMITI_NAMES.E,
+    geographicBelt: BELT_NALA_WEST,
     zone: 'Nalasopara West',
     zoneLabel: { mr: 'विरार–नालासोपारा पश्चिम सीमारेषा', en: 'Virar–Nalasopara West Corridor', hi: 'विरार–नालासोपारा पश्चिम कॉरिडोर' },
     constituency: '132-Nalasopara',
-    constituencyLabel: { mr: '१३२ — नालासोपारा विधानसभा मतदारसंघ', en: '132 — Nalasopara Assembly Constituency', hi: '132 — नालासोपारा विधानसभा क्षेत्र' },
+    constituencyLabel: AC_NALASOPARA,
     areaTitle: { mr: 'निळेमोरे, पाटणकर पार्क व सोपारा गाव', en: 'Nilemore, Patankar Park & Sopara Gaon', hi: 'निलेमोरे, पाटणकर पार्क एवं सोपारा गांव' },
     localities: [
       { mr: 'निळेमोरे', en: 'Nilemore', hi: 'निलेमोरे' },
@@ -241,11 +569,94 @@ export const WARD_GEO_PROFILES: readonly WardGeoProfile[] = [
     ]
   },
   {
+    wardNumber: 10,
+    seatCount: 4,
+    seatLabels: seatsForWard(10, 4),
+    prabhagSamiti: 'B',
+    prabhagSamitiName: SAMITI_NAMES.B,
+    geographicBelt: BELT_NALA_WEST,
+    zone: 'Nalasopara West',
+    zoneLabel: { mr: 'नालासोपारा पश्चिम–मध्य पट्टा', en: 'Nalasopara West–Central Belt', hi: 'नालासोपारा पश्चिम–मध्य क्षेत्र' },
+    constituency: '132-Nalasopara',
+    constituencyLabel: AC_NALASOPARA,
+    areaTitle: {
+      mr: 'नालासोपारा पश्चिम–मध्य परिसर (निळेमोरे–समेळपाडा जोडपट्टा)',
+      en: 'Nalasopara West–Central Corridor (Nilemore–Samel Pada Belt)',
+      hi: 'नालासोपारा पश्चिम–मध्य क्षेत्र (निलेमोरे–समेलपाडा पट्टी)'
+    },
+    localities: [
+      { mr: 'नालासोपारा पश्चिम–मध्य पट्टा', en: 'Nalasopara West Central Belt', hi: 'नालासोपारा पश्चिम–मध्य पट्टी' },
+      { mr: 'निळेमोरे–समेळपाडा जोडरस्ता', en: 'Nilemore–Samel Pada Link', hi: 'निलेमोरे–समेलपाडा संपर्क मार्ग' },
+      { mr: 'श्रीप्रस्थ पश्चिम परिसर', en: 'Shreeprastha West Sector', hi: 'श्रीप्रस्थ पश्चिम सेक्टर' },
+      { mr: 'हनुमान नगर उत्तर', en: 'Hanuman Nagar North', hi: 'हनुमान नगर उत्तर' }
+    ],
+    pinCodes: ['401203'],
+    lat: 19.4262,
+    lng: 72.8058,
+    projectIds: ['surya-water-supply', 'drainage-flooding-challenges', 'roads-bridges-connectivity', 'vvcmc-municipal-governance'],
+    localCivicHighlights: [
+      {
+        mr: 'नालासोपारा पश्चिम–मध्य संकुलांसाठी पाणीपुरवठा व सखल भागातील पावसाळी निचरा सुधारणा',
+        en: 'Water distribution upgrades and monsoon stormwater mitigation across Nalasopara West–Central',
+        hi: 'नालासोपारा पश्चिम–मध्य क्षेत्र में पेयजल वितरण व मानसून जल निकासी सुधार'
+      },
+      {
+        mr: 'प्रभाग अंतर्गत काँक्रीट रस्ते व नागरी आरोग्य सुविधा विस्तार',
+        en: 'Internal arterial road concretisation and municipal primary healthcare access',
+        hi: 'प्रभाग की आंतरिक सड़कों का कंक्रीटीकरण एवं प्राथमिक स्वास्थ्य सेवा विस्तार'
+      }
+    ]
+  },
+  {
+    wardNumber: 11,
+    seatCount: 4,
+    seatLabels: seatsForWard(11, 4),
+    prabhagSamiti: 'E',
+    prabhagSamitiName: SAMITI_NAMES.E,
+    geographicBelt: BELT_NALA_WEST,
+    zone: 'Nalasopara West',
+    zoneLabel: { mr: 'नालासोपारा पश्चिम उपनगर पट्टा', en: 'Nalasopara West Suburban Corridor', hi: 'नालासोपारा पश्चिम उपनगरीय क्षेत्र' },
+    constituency: '132-Nalasopara',
+    constituencyLabel: AC_NALASOPARA,
+    areaTitle: {
+      mr: 'नालासोपारा पश्चिम उपनगर (चक्रधर नगर उत्तर व स्थानक जोडरस्ता)',
+      en: 'Nalasopara Corridor (Chakradhar Nagar North & Station Approach)',
+      hi: 'नालासोपारा उपनगरीय क्षेत्र (चक्रधर नगर उत्तर एवं स्टेशन संपर्क)'
+    },
+    localities: [
+      { mr: 'नालासोपारा पश्चिम उपनगर', en: 'Nalasopara West Suburban Pocket', hi: 'नालासोपारा पश्चिम उपनगर' },
+      { mr: 'चक्रधर नगर उत्तर पट्टा', en: 'Chakradhar Nagar North Belt', hi: 'चक्रधर नगर उत्तर पट्टी' },
+      { mr: 'समेळपाडा पश्चिम जोडमार्ग', en: 'Samel Pada West Corridor', hi: 'समेलपाडा पश्चिम कॉरिडोर' },
+      { mr: 'नालासोपारा स्थानक मार्ग (प.)', en: 'Nalasopara Station Approach West', hi: 'नालासोपारा स्टेशन मार्ग पश्चिम' }
+    ],
+    pinCodes: ['401203'],
+    lat: 19.4218,
+    lng: 72.8088,
+    projectIds: ['roads-bridges-connectivity', 'surya-water-supply', 'drainage-flooding-challenges', 'healthcare-infrastructure'],
+    localCivicHighlights: [
+      {
+        mr: 'नालासोपारा स्थानक जोडरस्ते वाहतूक नियोजन व पादचारी मार्ग सुधारणा',
+        en: 'Nalasopara West commuter corridor decongestion and footpath concretisation',
+        hi: 'नालासोपारा पश्चिम स्टेशन संपर्क मार्ग यातायात एवं पैदल पथ सुधार'
+      },
+      {
+        mr: 'उपनगरीय वस्त्यांसाठी सूर्य जलवाहिनी जोडणी व पावसाळी नालेसफाई',
+        en: 'Surya piped water expansion and pre-monsoon drainage cleaning',
+        hi: 'आवासीय बस्तियों हेतु सूर्य पाइपलाइन विस्तार एवं मानसून नाला सफाई'
+      }
+    ]
+  },
+  {
     wardNumber: 12,
+    seatCount: 4,
+    seatLabels: seatsForWard(12, 4),
+    prabhagSamiti: 'E',
+    prabhagSamitiName: SAMITI_NAMES.E,
+    geographicBelt: BELT_NALA_WEST,
     zone: 'Nalasopara West',
     zoneLabel: { mr: 'नालासोपारा पश्चिम', en: 'Nalasopara West', hi: 'नालासोपारा पश्चिम' },
     constituency: '132-Nalasopara',
-    constituencyLabel: { mr: '१३२ — नालासोपारा विधानसभा मतदारसंघ', en: '132 — Nalasopara Assembly Constituency', hi: '132 — नालासोपारा विधानसभा क्षेत्र' },
+    constituencyLabel: AC_NALASOPARA,
     areaTitle: { mr: 'फन फिएस्टा, चक्रधर नगर, समेळपाडा व स्टेशन रोड (प.)', en: 'Fun Fiesta Belt, Chakradhar Nagar & Samel Pada', hi: 'फन फिएस्टा, चक्रधर नगर एवं समेलपाडा' },
     localities: [
       { mr: 'चक्रधर नगर', en: 'Chakradhar Nagar', hi: 'चक्रधर नगर' },
@@ -273,10 +684,15 @@ export const WARD_GEO_PROFILES: readonly WardGeoProfile[] = [
   },
   {
     wardNumber: 13,
+    seatCount: 4,
+    seatLabels: seatsForWard(13, 4),
+    prabhagSamiti: 'E',
+    prabhagSamitiName: SAMITI_NAMES.E,
+    geographicBelt: BELT_NALA_WEST,
     zone: 'Nalasopara West',
     zoneLabel: { mr: 'नालासोपारा पश्चिम (हरित व किनारी पट्टा)', en: 'Nalasopara West (Green & Coastal Belt)', hi: 'नालासोपारा पश्चिम (हरित एवं तटीय पट्टी)' },
     constituency: '133-Vasai',
-    constituencyLabel: { mr: '१३३ — वसई विधानसभा मतदारसंघ', en: '133 — Vasai Assembly Constituency', hi: '133 — वसई विधानसभा क्षेत्र' },
+    constituencyLabel: AC_VASAI,
     areaTitle: { mr: 'गास, उमराळे, कळंब व राजोडी किनारी परिसर', en: 'Gass, Umrale, Kalamb & Rajodi Coastal Belt', hi: 'गास, उमराले, कलंब एवं राजोडी तटीय क्षेत्र' },
     localities: [
       { mr: 'गास गाव', en: 'Gass Village', hi: 'गास गांव' },
@@ -304,10 +720,15 @@ export const WARD_GEO_PROFILES: readonly WardGeoProfile[] = [
   },
   {
     wardNumber: 14,
+    seatCount: 4,
+    seatLabels: seatsForWard(14, 4),
+    prabhagSamiti: 'D',
+    prabhagSamitiName: SAMITI_NAMES.D,
+    geographicBelt: BELT_NALA_EAST,
     zone: 'Nalasopara East',
     zoneLabel: { mr: 'नालासोपारा पूर्व', en: 'Nalasopara East', hi: 'नालासोपारा पूर्व' },
     constituency: '132-Nalasopara',
-    constituencyLabel: { mr: '१३२ — नालासोपारा विधानसभा मतदारसंघ', en: '132 — Nalasopara Assembly Constituency', hi: '132 — नालासोपारा विधानसभा क्षेत्र' },
+    constituencyLabel: AC_NALASOPARA,
     areaTitle: { mr: 'आचोळे रोड, प्रगती नगर व तुळींज', en: 'Achole Road, Pragati Nagar & Tulinj', hi: 'आचोले रोड, प्रगति नगर एवं तुलिंज' },
     localities: [
       { mr: 'आचोळे रोड', en: 'Achole Road', hi: 'आचोले रोड' },
@@ -327,18 +748,179 @@ export const WARD_GEO_PROFILES: readonly WardGeoProfile[] = [
         hi: 'आचोले रोड और तुलिंज में सड़क कंक्रीटीकरण एवं मानसून जल निकासी प्राथमिकता'
       },
       {
-        mr: 'नालासोपारा पूर्व दाट लोकवस्तीसाठी सूर्य पाणीपुरवठा व आरोग्य सुविधा',
-        en: 'Surya water augmentation and municipal health-center coverage for Nalasopara East',
-        hi: 'नालासोपारा पूर्व की घनी आबादी हेतु सूर्य जल आपूर्ति एवं शहरी स्वास्थ्य सेवा'
+        mr: 'नालासोपारा पूर्व दाट लोकवस्तीसाठी सूर्य पाणीपुरवठा व आचोळे ४०० खाटांचे रुग्णालय कॉरिडॉर',
+        en: 'Surya water augmentation and planned 400-bed Achole municipal hospital corridor',
+        hi: 'नालासोपारा पूर्व की घनी आबादी हेतु सूर्य जल आपूर्ति एवं प्रस्तावित 400-बेड आचोले अस्पताल क्षेत्र'
+      }
+    ]
+  },
+  {
+    wardNumber: 15,
+    seatCount: 4,
+    seatLabels: seatsForWard(15, 4),
+    prabhagSamiti: 'D',
+    prabhagSamitiName: SAMITI_NAMES.D,
+    geographicBelt: BELT_NALA_EAST,
+    zone: 'Nalasopara East',
+    zoneLabel: { mr: 'नालासोपारा पूर्व (आचोळे–तुळींज पट्टा)', en: 'Nalasopara East (Central Sector)', hi: 'नालासोपारा पूर्व (मध्य सेक्टर)' },
+    constituency: '132-Nalasopara',
+    constituencyLabel: AC_NALASOPARA,
+    areaTitle: {
+      mr: 'नालासोपारा पूर्व मध्य पट्टा I (प्रगती नगर–आचोळे पूर्व परिसर)',
+      en: 'Nalasopara East Central Belt I (Achole–Pragati Nagar Corridor)',
+      hi: 'नालासोपारा पूर्व मध्य पट्टी I (आचोले–प्रगति नगर क्षेत्र)'
+    },
+    localities: [
+      { mr: 'आचोळे पूर्व नागरी विभाग', en: 'Achole East Urban Pocket', hi: 'आचोले पूर्व शहरी भाग' },
+      { mr: 'प्रगती नगर पूर्व परिसर', en: 'Pragati Nagar East Sector', hi: 'प्रगति नगर पूर्व सेक्टर' },
+      { mr: 'आंबेकर नगर (नालासोपारा पूर्व)', en: 'Ambekar Nagar Nalasopara East', hi: 'अंबेकर नगर (नालासोपारा पूर्व)' },
+      { mr: 'नालासोपारा पूर्व मध्य प्रभाग १५', en: 'Nalasopara East Sector 15', hi: 'नालासोपारा पूर्व सेक्टर 15' }
+    ],
+    pinCodes: ['401209'],
+    lat: 19.4208,
+    lng: 72.8262,
+    projectIds: ['surya-water-supply', 'roads-bridges-connectivity', 'healthcare-infrastructure', 'drainage-flooding-challenges'],
+    localCivicHighlights: [
+      {
+        mr: 'दाट नागरी वस्त्यांसाठी दररोज नियमित सूर्य पेयजल वितरण व्यवस्था',
+        en: 'Expanded Surya piped drinking-water supply for high-density Nalasopara East apartments',
+        hi: 'नालासोपारा पूर्व की घनी आवासीय कॉलोनियों हेतु नियमित सूर्य पेयजल वितरण'
+      },
+      {
+        mr: 'आचोळे ४०० खाटांचे रुग्णालय जोडमार्ग व पावसाळी निचरा नलिका सुधारणा',
+        en: 'Achole 400-bed hospital approach roads and monsoon drainage upgrades',
+        hi: 'आचोले 400-बेड अस्पताल संपर्क मार्ग एवं मानसून नाला सुधार'
+      }
+    ]
+  },
+  {
+    wardNumber: 16,
+    seatCount: 4,
+    seatLabels: seatsForWard(16, 4),
+    prabhagSamiti: 'B',
+    prabhagSamitiName: SAMITI_NAMES.B,
+    geographicBelt: BELT_NALA_EAST,
+    zone: 'Nalasopara East',
+    zoneLabel: { mr: 'नालासोपारा पूर्व मध्य पट्टा II', en: 'Nalasopara East Central Belt II', hi: 'नालासोपारा पूर्व मध्य पट्टी II' },
+    constituency: '132-Nalasopara',
+    constituencyLabel: AC_NALASOPARA,
+    areaTitle: {
+      mr: 'नालासोपारा पूर्व मध्य पट्टा II (तुळींज–नागिनदास पाडा जोडपरिसर)',
+      en: 'Nalasopara East Central Belt II (Tulinj–Nagindas Pada Corridor)',
+      hi: 'नालासोपारा पूर्व मध्य पट्टी II (तुलिंज–नागिनदास पाडा क्षेत्र)'
+    },
+    localities: [
+      { mr: 'तुळींज पूर्व मध्य परिसर', en: 'Tulinj East Central Pocket', hi: 'तुलिंज पूर्व मध्य भाग' },
+      { mr: 'नागिनदास पाडा उत्तर', en: 'Nagindas Pada North', hi: 'नागिनदास पाडा उत्तर' },
+      { mr: 'कॅपिटल मॉल–अचोळे जोडपट्टा', en: 'Capital Mall Achole Link', hi: 'कैपिटल मॉल आचोले संपर्क' },
+      { mr: 'नालासोपारा पूर्व प्रभाग १६', en: 'Nalasopara East Sector 16', hi: 'नालासोपारा पूर्व सेक्टर 16' }
+    ],
+    pinCodes: ['401209'],
+    lat: 19.4224,
+    lng: 72.827,
+    projectIds: ['surya-water-supply', 'roads-bridges-connectivity', 'drainage-flooding-challenges', 'electricity-utilities'],
+    localCivicHighlights: [
+      {
+        mr: 'तुळींज–आचोळे मुख्य रस्त्यांचे काँक्रिटीकरण व वाहतूक सुलभता',
+        en: 'Concretisation of Tulinj–Achole feeder streets and commuter traffic management',
+        hi: 'तुलिंज–आचोले संपर्क सड़कों का कंक्रीटीकरण एवं यातायात सुधार'
+      },
+      {
+        mr: 'भूमिगत वीजवाहिन्या व दाबयुक्त सूर्य पाणीपुरवठा वितरण',
+        en: 'Underground power-utility reliability and pressurized Surya water lines',
+        hi: 'भूमिगत विद्युत प्रणाली एवं उच्च दाब सूर्य पेयजल वितरण'
+      }
+    ]
+  },
+  {
+    wardNumber: 17,
+    seatCount: 4,
+    seatLabels: seatsForWard(17, 4),
+    prabhagSamiti: 'D',
+    prabhagSamitiName: SAMITI_NAMES.D,
+    geographicBelt: BELT_NALA_EAST,
+    zone: 'Nalasopara East',
+    zoneLabel: { mr: 'नालासोपारा पूर्व मध्य पट्टा III', en: 'Nalasopara East Central Belt III', hi: 'नालासोपारा पूर्व मध्य पट्टी III' },
+    constituency: '132-Nalasopara',
+    constituencyLabel: AC_NALASOPARA,
+    areaTitle: {
+      mr: 'नालासोपारा पूर्व मध्य पट्टा III (आचोळे–विजय नगर जोडपरिसर)',
+      en: 'Nalasopara East Central Belt III (Achole–Vijay Nagar Corridor)',
+      hi: 'नालासोपारा पूर्व मध्य पट्टी III (आचोले–विजय नगर क्षेत्र)'
+    },
+    localities: [
+      { mr: 'विजय नगर दक्षिण पट्टा', en: 'Vijay Nagar South Pocket', hi: 'विजय नगर दक्षिण भाग' },
+      { mr: 'मोरेगाव पूर्व जोडरस्ता', en: 'Moregaon East Link Road', hi: 'मोरेगांव पूर्व लिंक रोड' },
+      { mr: 'आल्कापुरी (नालासोपारा पूर्व)', en: 'Alkapuri Nalasopara East', hi: 'अलकापुरी (नालासोपारा पूर्व)' },
+      { mr: 'नालासोपारा पूर्व प्रभाग १७', en: 'Nalasopara East Sector 17', hi: 'नालासोपारा पूर्व सेक्टर 17' }
+    ],
+    pinCodes: ['401209'],
+    lat: 19.424,
+    lng: 72.8276,
+    projectIds: ['surya-water-supply', 'roads-bridges-connectivity', 'public-amenities-environment', 'healthcare-infrastructure'],
+    localCivicHighlights: [
+      {
+        mr: 'विजय नगर व आल्कापुरी संकुलांसाठी नियमित सूर्य पाणीपुरवठा व उद्याने',
+        en: 'Surya drinking-water reach and neighborhood parks for Vijay Nagar & Alkapuri',
+        hi: 'विजय नगर एवं अलकापुरी क्षेत्रों हेतु सूर्य पेयजल आपूर्ति व उद्यान सुविधाएं'
+      },
+      {
+        mr: 'शासकीय आरोग्य सेवा केंद्रे व अंतर्गत रस्ते दुरुस्ती',
+        en: 'Municipal clinic coverage and arterial road resurfacing',
+        hi: 'नगर निगम स्वास्थ्य केंद्र विस्तार एवं आंतरिक सड़क सुधार'
+      }
+    ]
+  },
+  {
+    wardNumber: 18,
+    seatCount: 4,
+    seatLabels: seatsForWard(18, 4),
+    prabhagSamiti: 'F',
+    prabhagSamitiName: SAMITI_NAMES.F,
+    geographicBelt: BELT_NALA_EAST,
+    zone: 'Nalasopara East',
+    zoneLabel: { mr: 'नालासोपारा पूर्व मध्य–महामार्ग पट्टा', en: 'Nalasopara East Central–Highway Belt', hi: 'नालासोपारा पूर्व मध्य–हाईवे पट्टी' },
+    constituency: '132-Nalasopara',
+    constituencyLabel: AC_NALASOPARA,
+    areaTitle: {
+      mr: 'नालासोपारा पूर्व पट्टा IV (नवजीवन–ओसवाल नगरी जोडपरिसर)',
+      en: 'Nalasopara East Belt IV (Navjeevan–Central Park Link Corridor)',
+      hi: 'नालासोपारा पूर्व पट्टी IV (नवजीवन–सेंट्रल पार्क संपर्क क्षेत्र)'
+    },
+    localities: [
+      { mr: 'नवजीवन परिसर (नालासोपारा पूर्व)', en: 'Navjeevan Nalasopara East', hi: 'नवजीवन (नालासोपारा पूर्व)' },
+      { mr: 'नगीनदास–संतोष भुवन पश्चिम पट्टा', en: 'Santosh Bhuvan West Link', hi: 'संतोष भुवन पश्चिम संपर्क' },
+      { mr: 'संकेश्वर नगर पूर्व जोडपट्टा', en: 'Sankheshwar Nagar East Corridor', hi: 'संकेश्वर नगर पूर्व कॉरिडोर' },
+      { mr: 'नालासोपारा पूर्व प्रभाग १८', en: 'Nalasopara East Sector 18', hi: 'नालासोपारा पूर्व सेक्टर 18' }
+    ],
+    pinCodes: ['401209'],
+    lat: 19.4256,
+    lng: 72.828,
+    projectIds: ['surya-water-supply', 'roads-bridges-connectivity', 'drainage-flooding-challenges', 'electricity-utilities'],
+    localCivicHighlights: [
+      {
+        mr: 'नवजीवन व सेंट्रल पार्क जोडमार्गांचे काँक्रिटीकरण व पावसाळी निचरा',
+        en: 'Road concretisation linking Navjeevan and Central Park corridors with stormwater drains',
+        hi: 'नवजीवन व सेंट्रल पार्क संपर्क मार्गों का कंक्रीटीकरण एवं जल निकासी सुधार'
+      },
+      {
+        mr: 'नागरी वस्त्यांसाठी सूर्य पाणीपुरवठा वितरण व वीज उपकेंद्र बळकटीकरण',
+        en: 'Surya piped water augmentation and local power feeder reliability',
+        hi: 'आवासीय क्षेत्रों हेतु सूर्य पेयजल वितरण एवं स्थानीय विद्युत फीडर सुदृढ़ीकरण'
       }
     ]
   },
   {
     wardNumber: 19,
+    seatCount: 4,
+    seatLabels: seatsForWard(19, 4),
+    prabhagSamiti: 'D',
+    prabhagSamitiName: SAMITI_NAMES.D,
+    geographicBelt: BELT_NALA_EAST,
     zone: 'Nalasopara East',
     zoneLabel: { mr: 'नालासोपारा पूर्व', en: 'Nalasopara East', hi: 'नालासोपारा पूर्व' },
     constituency: '132-Nalasopara',
-    constituencyLabel: { mr: '१३२ — नालासोपारा विधानसभा मतदारसंघ', en: '132 — Nalasopara Assembly Constituency', hi: '132 — नालासोपारा विधानसभा क्षेत्र' },
+    constituencyLabel: AC_NALASOPARA,
     areaTitle: { mr: 'ओसवाल नगरी, सेंट्रल पार्क, विजय नगर व मोरेगाव', en: 'Oswal Nagari, Central Park, Vijay Nagar & Moregaon', hi: 'ओसवाल नगरी, सेंट्रल पार्क, विजय नगर एवं मोरेगांव' },
     localities: [
       { mr: 'ओसवाल नगरी', en: 'Oswal Nagari', hi: 'ओसवाल नगरी' },
@@ -366,10 +948,15 @@ export const WARD_GEO_PROFILES: readonly WardGeoProfile[] = [
   },
   {
     wardNumber: 20,
+    seatCount: 4,
+    seatLabels: seatsForWard(20, 4),
+    prabhagSamiti: 'F',
+    prabhagSamitiName: SAMITI_NAMES.F,
+    geographicBelt: BELT_NALA_EAST,
     zone: 'Nalasopara East',
     zoneLabel: { mr: 'नालासोपारा पूर्व (महामार्ग पट्टा)', en: 'Nalasopara East (Highway Belt)', hi: 'नालासोपारा पूर्व (हाईवे पट्टी)' },
     constituency: '132-Nalasopara',
-    constituencyLabel: { mr: '१३२ — नालासोपारा विधानसभा मतदारसंघ', en: '132 — Nalasopara Assembly Constituency', hi: '132 — नालासोपारा विधानसभा क्षेत्र' },
+    constituencyLabel: AC_NALASOPARA,
     areaTitle: { mr: 'पेल्हार, धनीव बाग, बिलालपाडा व संतोष भुवन', en: 'Pelhar, Dhaniv Baug, Bilalpada & Santosh Bhuvan', hi: 'पेल्हार, धनीव बाग, बिलालपाडा एवं संतोष भुवन' },
     localities: [
       { mr: 'पेल्हार', en: 'Pelhar', hi: 'पेल्हार' },
@@ -397,10 +984,15 @@ export const WARD_GEO_PROFILES: readonly WardGeoProfile[] = [
   },
   {
     wardNumber: 21,
+    seatCount: 4,
+    seatLabels: seatsForWard(21, 4),
+    prabhagSamiti: 'G',
+    prabhagSamitiName: SAMITI_NAMES.G,
+    geographicBelt: BELT_VASAI_EAST,
     zone: 'Vasai East',
     zoneLabel: { mr: 'वसई पूर्व', en: 'Vasai East', hi: 'वसई पूर्व' },
     constituency: '132-Nalasopara',
-    constituencyLabel: { mr: '१३२ — नालासोपारा विधानसभा मतदारसंघ', en: '132 — Nalasopara Assembly Constituency', hi: '132 — नालासोपारा विधानसभा क्षेत्र' },
+    constituencyLabel: AC_NALASOPARA,
     areaTitle: { mr: 'वालीव, सातीवली, गोखिवरे व एव्हरशाईन पूर्व', en: 'Waliv, Sativali, Gokhivare & Vasai East Industrial Belt', hi: 'वालीव, सातीवली, गोखिवरे एवं वसई पूर्व औद्योगिक क्षेत्र' },
     localities: [
       { mr: 'वालीव', en: 'Waliv', hi: 'वालीव' },
@@ -427,11 +1019,94 @@ export const WARD_GEO_PROFILES: readonly WardGeoProfile[] = [
     ]
   },
   {
+    wardNumber: 22,
+    seatCount: 4,
+    seatLabels: seatsForWard(22, 4),
+    prabhagSamiti: 'D',
+    prabhagSamitiName: SAMITI_NAMES.D,
+    geographicBelt: BELT_VASAI_EAST,
+    zone: 'Vasai East',
+    zoneLabel: { mr: 'वसई पूर्व–मध्य जोडपट्टा', en: 'Vasai East–Central Transition Belt', hi: 'वसई पूर्व–मध्य क्षेत्र' },
+    constituency: '132-Nalasopara',
+    constituencyLabel: AC_NALASOPARA,
+    areaTitle: {
+      mr: 'वसई पूर्व नागरी पट्टा (गोखिवरे पश्चिम–एव्हरशाईन पूर्व जोडरस्ता)',
+      en: 'Vasai East Central Belt (Gokhivare–Evershine East Transit)',
+      hi: 'वसई पूर्व शहरी क्षेत्र (गोखिवरे–एवरशाइन पूर्व संपर्क)'
+    },
+    localities: [
+      { mr: 'एव्हरशाईन पूर्व पट्टा', en: 'Evershine East Sector', hi: 'एवरशाइन पूर्व सेक्टर' },
+      { mr: 'गोखिवरे तलाव परिसर', en: 'Gokhivare Lakefront Belt', hi: 'गोखिवरे तालाब परिसर' },
+      { mr: 'वसई पूर्व स्थानक जोडरस्ता', en: 'Vasai East Station Link', hi: 'वसई पूर्व स्टेशन संपर्क' },
+      { mr: 'वसई पूर्व प्रभाग २२', en: 'Vasai East Sector 22', hi: 'वसई पूर्व सेक्टर 22' }
+    ],
+    pinCodes: ['401208'],
+    lat: 19.3945,
+    lng: 72.849,
+    projectIds: ['roads-bridges-connectivity', 'surya-water-supply', 'drainage-flooding-challenges', 'vvcmc-municipal-governance'],
+    localCivicHighlights: [
+      {
+        mr: 'वसई पूर्व रहिवासी संकुलांसाठी रस्ते काँक्रिटीकरण व उड्डाणपूल वाहतूक सुलभता',
+        en: 'Road concretisation across Vasai East housing complexes and rail-overbridge access',
+        hi: 'वसई पूर्व आवासीय कॉलोनियों हेतु सड़क कंक्रीटीकरण एवं फ्लाईओवर संपर्क सुधार'
+      },
+      {
+        mr: 'सूर्य पाणीपुरवठा वितरण व पावसाळी निचरा प्रणाली मजबुतीकरण',
+        en: 'Surya piped water augmentation and stormwater drainage strengthening',
+        hi: 'सूर्य पेयजल वितरण विस्तार एवं मानसून जल निकासी सुदृढ़ीकरण'
+      }
+    ]
+  },
+  {
+    wardNumber: 23,
+    seatCount: 4,
+    seatLabels: seatsForWard(23, 4),
+    prabhagSamiti: 'H',
+    prabhagSamitiName: SAMITI_NAMES.H,
+    geographicBelt: BELT_VASAI_EAST,
+    zone: 'Vasai East',
+    zoneLabel: { mr: 'वसई पूर्व–पंचवटी जोडपट्टा', en: 'Vasai East & Panchvati Transit Corridor', hi: 'वसई पूर्व एवं पंचवटी संपर्क क्षेत्र' },
+    constituency: '132-Nalasopara',
+    constituencyLabel: AC_NALASOPARA,
+    areaTitle: {
+      mr: 'वसई पूर्व–पंचवटी पट्टा (नवघर पूर्व–वसंत नगरी जोडपरिसर)',
+      en: 'Vasai East–Central Corridor (Panchvati & Navghar East Belt)',
+      hi: 'वसई पूर्व–मध्य क्षेत्र (पंचवटी एवं नवघर पूर्व पट्टी)'
+    },
+    localities: [
+      { mr: 'पंचवटी नाका (वसई पूर्व)', en: 'Panchvati Vasai East', hi: 'पंचवटी (वसई पूर्व)' },
+      { mr: 'नवघर पूर्व परिसर', en: 'Navghar East Belt', hi: 'नवघर पूर्व क्षेत्र' },
+      { mr: 'वसई पूर्व–पश्चिम उड्डाणपूल मार्ग', en: 'Vasai East Flyover Approach', hi: 'वसई पूर्व फ्लाईओवर मार्ग' },
+      { mr: 'वसई पूर्व प्रभाग २३', en: 'Vasai East Sector 23', hi: 'वसई पूर्व सेक्टर 23' }
+    ],
+    pinCodes: ['401208'],
+    lat: 19.3905,
+    lng: 72.8415,
+    projectIds: ['roads-bridges-connectivity', 'surya-water-supply', 'public-amenities-environment', 'electricity-utilities'],
+    localCivicHighlights: [
+      {
+        mr: 'वसई पूर्व–पंचवटी नाका वाहतूक सुधारणा व प्रवासी सुविधा विकास',
+        en: 'Panchvati junction decongestion and Vasai East–West transit corridor improvements',
+        hi: 'पंचवटी जंक्शन यातायात सुधार एवं वसई पूर्व–पश्चिम संपर्क विकास'
+      },
+      {
+        mr: 'नागरी वस्त्यांसाठी नियमित सूर्य पाणीपुरवठा व सार्वजनिक उद्याने',
+        en: 'Regular Surya drinking-water supply and civic open-space upkeep',
+        hi: 'आवासीय क्षेत्रों हेतु नियमित सूर्य पेयजल आपूर्ति एवं सार्वजनिक उद्यान रखरखाव'
+      }
+    ]
+  },
+  {
     wardNumber: 24,
+    seatCount: 4,
+    seatLabels: seatsForWard(24, 4),
+    prabhagSamiti: 'H',
+    prabhagSamitiName: SAMITI_NAMES.H,
+    geographicBelt: BELT_VASAI_WEST,
     zone: 'Vasai West',
     zoneLabel: { mr: 'वसई पश्चिम (पूर्व–मध्य क्षेत्र)', en: 'Vasai West (Central–East)', hi: 'वसई पश्चिम (मध्य-पूर्व क्षेत्र)' },
     constituency: '133-Vasai',
-    constituencyLabel: { mr: '१३३ — वसई विधानसभा मतदारसंघ', en: '133 — Vasai Assembly Constituency', hi: '133 — वसई विधानसभा क्षेत्र' },
+    constituencyLabel: AC_VASAI,
     areaTitle: { mr: 'एव्हरशाईन सिटी, वसंत नगरी, आंबाडी रोड व मधूबन', en: 'Evershine City, Vasant Nagari, Ambadi Road & Madhuban', hi: 'एवरशाइन सिटी, वसंत नगरी, अंबाडी रोड एवं मधुबन' },
     localities: [
       { mr: 'एव्हरशाईन सिटी', en: 'Evershine City', hi: 'एवरशाइन सिटी' },
@@ -459,10 +1134,15 @@ export const WARD_GEO_PROFILES: readonly WardGeoProfile[] = [
   },
   {
     wardNumber: 25,
+    seatCount: 4,
+    seatLabels: seatsForWard(25, 4),
+    prabhagSamiti: 'I',
+    prabhagSamitiName: SAMITI_NAMES.I,
+    geographicBelt: BELT_VASAI_WEST,
     zone: 'Vasai West',
     zoneLabel: { mr: 'वसई पश्चिम (मध्य)', en: 'Vasai West (Central)', hi: 'वसई पश्चिम (मध्य)' },
     constituency: '133-Vasai',
-    constituencyLabel: { mr: '१३३ — वसई विधानसभा मतदारसंघ', en: '133 — Vasai Assembly Constituency', hi: '133 — वसई विधानसभा क्षेत्र' },
+    constituencyLabel: AC_VASAI,
     areaTitle: { mr: 'माणिकपूर, नवघर, चुळणा व सुयोग नगर', en: 'Manickpur, Navghar, Chulna & Suyog Nagar', hi: 'माणिकपुर, नवघर, चुलना एवं सुयोग नगर' },
     localities: [
       { mr: 'माणिकपूर', en: 'Manickpur', hi: 'माणिकपुर' },
@@ -490,10 +1170,15 @@ export const WARD_GEO_PROFILES: readonly WardGeoProfile[] = [
   },
   {
     wardNumber: 26,
+    seatCount: 4,
+    seatLabels: seatsForWard(26, 4),
+    prabhagSamiti: 'I',
+    prabhagSamitiName: SAMITI_NAMES.I,
+    geographicBelt: BELT_VASAI_WEST,
     zone: 'Vasai West',
     zoneLabel: { mr: 'वसई पश्चिम', en: 'Vasai West', hi: 'वसई पश्चिम' },
     constituency: '133-Vasai',
-    constituencyLabel: { mr: '१३३ — वसई विधानसभा मतदारसंघ', en: '133 — Vasai Assembly Constituency', hi: '133 — वसई विधानसभा क्षेत्र' },
+    constituencyLabel: AC_VASAI,
     areaTitle: { mr: 'आनंद नगर, बारामपूर, पापडी व बंगली', en: 'Anand Nagar, Barampur, Papdy & Bangli', hi: 'आनंद नगर, बारामपुर, पापडी एवं बंगली' },
     localities: [
       { mr: 'आनंद नगर (वसई)', en: 'Anand Nagar Vasai', hi: 'आनंद नगर (वसई)' },
@@ -521,10 +1206,15 @@ export const WARD_GEO_PROFILES: readonly WardGeoProfile[] = [
   },
   {
     wardNumber: 27,
+    seatCount: 4,
+    seatLabels: seatsForWard(27, 4),
+    prabhagSamiti: 'I',
+    prabhagSamitiName: SAMITI_NAMES.I,
+    geographicBelt: BELT_VASAI_WEST,
     zone: 'Vasai West',
     zoneLabel: { mr: 'वसई पश्चिम (ऐतिहासिक किल्ला परिसर)', en: 'Vasai West (Historic Fort Belt)', hi: 'वसई पश्चिम (ऐतिहासिक किला क्षेत्र)' },
     constituency: '133-Vasai',
-    constituencyLabel: { mr: '१३३ — वसई विधानसभा मतदारसंघ', en: '133 — Vasai Assembly Constituency', hi: '133 — वसई विधानसभा क्षेत्र' },
+    constituencyLabel: AC_VASAI,
     areaTitle: { mr: 'सांडोर, पारनाका, वसई गाव व किल्ला बंदर (वसई किल्ला)', en: 'Sandor, Parnaka, Vasai Gaon & Killa Bunder (Vasai Fort)', hi: 'सांडोर, पारनाका, वसई गांव एवं किला बंदर (वसई किला)' },
     localities: [
       { mr: 'सांडोर', en: 'Sandor', hi: 'सांडोर' },
@@ -552,10 +1242,15 @@ export const WARD_GEO_PROFILES: readonly WardGeoProfile[] = [
   },
   {
     wardNumber: 28,
+    seatCount: 4,
+    seatLabels: seatsForWard(28, 4),
+    prabhagSamiti: 'H',
+    prabhagSamitiName: SAMITI_NAMES.H,
+    geographicBelt: BELT_NAIGAON,
     zone: 'Naigaon',
     zoneLabel: { mr: 'वसई पूर्व / नायगाव पश्चिम', en: 'Vasai East & Naigaon West', hi: 'वसई पूर्व एवं नायगांव पश्चिम' },
     constituency: '133-Vasai',
-    constituencyLabel: { mr: '१३३ — वसई विधानसभा मतदारसंघ', en: '133 — Vasai Assembly Constituency', hi: '133 — वसई विधानसभा क्षेत्र' },
+    constituencyLabel: AC_VASAI,
     areaTitle: { mr: 'उमेळमान, दिवाणमान, नायगाव पश्चिम व पाणजू', en: 'Umelman, Diwanman, Naigaon West & Panju', hi: 'उमेलमान, दिवानमान, नायगांव पश्चिम एवं पानजू' },
     localities: [
       { mr: 'नायगाव पश्चिम', en: 'Naigaon West', hi: 'नायगांव पश्चिम' },
@@ -583,10 +1278,15 @@ export const WARD_GEO_PROFILES: readonly WardGeoProfile[] = [
   },
   {
     wardNumber: 29,
+    seatCount: 3,
+    seatLabels: seatsForWard(29, 3),
+    prabhagSamiti: 'G',
+    prabhagSamitiName: SAMITI_NAMES.G,
+    geographicBelt: BELT_NAIGAON,
     zone: 'Naigaon',
-    zoneLabel: { mr: 'नायगाव पूर्व', en: 'Naigaon East', hi: 'नायगांव पूर्व' },
+    zoneLabel: { mr: 'नायगाव पूर्व (३-सदस्यीय प्रभाग)', en: 'Naigaon East (3-Seat Prabhag)', hi: 'नायगांव पूर्व (3-सदस्यीय प्रभाग)' },
     constituency: '133-Vasai',
-    constituencyLabel: { mr: '१३३ — वसई विधानसभा मतदारसंघ', en: '133 — Vasai Assembly Constituency', hi: '133 — वसई विधानसभा क्षेत्र' },
+    constituencyLabel: AC_VASAI,
     areaTitle: { mr: 'जुचंद्र, कामण, तिवरी व नायगाव पूर्व टाऊनशिप', en: 'Juchandra, Kaman, Tivri & Naigaon East Townships', hi: 'जुचंद्र, कामन, तिवरी एवं नायगांव पूर्व टाउनशिप' },
     localities: [
       { mr: 'नायगाव पूर्व', en: 'Naigaon East', hi: 'नायगांव पूर्व' },
@@ -613,3 +1313,12 @@ export const WARD_GEO_PROFILES: readonly WardGeoProfile[] = [
     ]
   }
 ];
+
+const PROFILE_BY_WARD_NUMBER = new Map<number, WardGeoProfile>(
+  WARD_GEO_PROFILES.map((p) => [p.wardNumber, p])
+);
+
+export function getWardGeoProfileByNumber(wardNumber: number | null | undefined): WardGeoProfile | null {
+  if (!wardNumber || !Number.isInteger(wardNumber)) return null;
+  return PROFILE_BY_WARD_NUMBER.get(wardNumber) || null;
+}

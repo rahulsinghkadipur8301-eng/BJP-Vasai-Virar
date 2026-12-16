@@ -1312,8 +1312,72 @@ export type SavedCardLookupQuery =
   | { kind: 'invalid'; normalized: string };
 
 /**
+ * Extracts a raw membership code token from either a bare code or a QR verification URL
+ * (`https://.../?card=BJPVV-XXXXX#bva-membership`, `/?card=...`, `#bva-membership?card=...`).
+ */
+export function extractMembershipCodeFromAnyInput(raw: string): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '';
+
+  if (
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('/?') ||
+    trimmed.startsWith('/#') ||
+    trimmed.startsWith('?card=') ||
+    trimmed.includes('?card=')
+  ) {
+    try {
+      const normalizedUrl =
+        trimmed.startsWith('http://') || trimmed.startsWith('https://')
+          ? trimmed
+          : `https://bva.local${trimmed.startsWith('/') ? '' : '/'}${trimmed}`;
+      const parsed = new URL(normalizedUrl);
+      const extracted = extractCardCodeFromLocation(parsed.search, parsed.hash);
+      if (extracted) {
+        return extracted.trim();
+      }
+    } catch {
+      // Fall through to raw input
+    }
+  }
+
+  return trimmed;
+}
+
+/**
+ * Returns candidate normalized membership codes in lookup priority order.
+ * If the citizen typed an explicit prefix (`BJPVV-...` or `BVA-...`), returns `[normalized]`.
+ * If the citizen omitted the prefix (e.g. `7K9M2`), returns both `BJPVV-7K9M2` and `BVA-7K9M2`
+ * so legacy `BVA-` cards also resolve cleanly.
+ */
+export function getMembershipCodeLookupCandidates(raw: string): string[] {
+  const token = extractMembershipCodeFromAnyInput(raw);
+  const cleaned = token
+    .trim()
+    .toUpperCase()
+    .replace(/[\s\u2010-\u2015_]+/g, '');
+  if (!cleaned) return [];
+
+  const normalized = normalizeMembershipCode(token);
+  if (!isValidMembershipCode(normalized)) return [];
+
+  if (cleaned.startsWith('BJPVV') || cleaned.startsWith('BVA')) {
+    return [normalized];
+  }
+
+  const alternate = normalized.startsWith('BJPVV-')
+    ? `BVA-${normalized.slice(6)}`
+    : normalized.startsWith('BVA-')
+      ? `BJPVV-${normalized.slice(4)}`
+      : null;
+
+  return alternate && isValidMembershipCode(alternate) ? [normalized, alternate] : [normalized];
+}
+
+/**
  * Classifies a citizen's "View Saved Membership Card" lookup input as either:
- * - a valid BVA membership number (`BVA-XXXXX` or legacy 20-char code), or
+ * - a valid membership number (`BJPVV-XXXXX`, `BVA-XXXXX`, legacy 20-char code, or scanned QR URL), or
  * - a valid 10-digit Indian mobile number (accepting optional +91 / 0 / spaces / hyphens).
  */
 export function detectSavedCardLookupInput(raw: string): SavedCardLookupQuery {
@@ -1322,7 +1386,8 @@ export function detectSavedCardLookupInput(raw: string): SavedCardLookupQuery {
     return { kind: 'invalid', normalized: '' };
   }
 
-  const normalizedCode = normalizeMembershipCode(trimmed);
+  const extractedToken = extractMembershipCodeFromAnyInput(trimmed);
+  const normalizedCode = normalizeMembershipCode(extractedToken);
   if (isValidMembershipCode(normalizedCode)) {
     return { kind: 'code', normalized: normalizedCode };
   }

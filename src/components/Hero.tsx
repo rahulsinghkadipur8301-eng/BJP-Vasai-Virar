@@ -321,7 +321,7 @@ export const Hero: React.FC<HeroProps> = ({
             </div>
           </div>
 
-          {/* Lower Pillars (70% Warm White Frosted Glass + Motion Graphics) */}
+          {/* Lower Pillars (Mobile: 0% Transparent at Rest -> 40% Frosted Glass on Interaction) */}
           <div className="shrink-0 space-y-2 pb-1">
             <div className="grid grid-cols-2 gap-2 items-stretch">
               <HeroMotionCard
@@ -406,7 +406,7 @@ export const Hero: React.FC<HeroProps> = ({
 
           {/* Main 3-Zone Editorial Hero Stage */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-center my-auto">
-            {/* LEFT COLUMN (Desktop col 1-3): SABKA SAATH (40% frosted glass + compact size + motion graphics) */}
+            {/* LEFT COLUMN (Desktop col 1-3): SABKA SAATH (Steady 50% frosted glass without cursor effect) */}
             <motion.div
               initial={prefersReduced ? false : { opacity: 0, x: -20 }}
               animate={{ opacity: 1, x: 0 }}
@@ -508,7 +508,7 @@ export const Hero: React.FC<HeroProps> = ({
               </div>
             </motion.div>
 
-            {/* RIGHT COLUMN (Desktop col 10-12): SABKA VIKAS (40% frosted glass + compact size + motion graphics) */}
+            {/* RIGHT COLUMN (Desktop col 10-12): SABKA VIKAS (Steady 50% frosted glass without cursor effect) */}
             <motion.div
               initial={prefersReduced ? false : { opacity: 0, x: 20 }}
               animate={{ opacity: 1, x: 0 }}

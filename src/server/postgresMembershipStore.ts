@@ -34,6 +34,7 @@ import {
   normalizeBloodGroupCode,
   normalizeGenderCode,
   normalizeIndianPinCode,
+  normalizeIsVoterValue,
   normalizeMembershipCode,
   normalizeMobileDigits,
   normalizeMotherTongueCode,
@@ -401,6 +402,7 @@ export class PostgresMembershipStore implements MembershipRepository {
       cleanMotherTongue === 'other'
         ? sanitizeCardText(params.input.motherTongueOther || '').slice(0, 60) || null
         : null;
+    const cleanIsVoter = normalizeIsVoterValue(params.input.isVoter);
     const ipHash = hashClientIp(params.clientIp);
 
     try {
@@ -768,6 +770,7 @@ export class PostgresMembershipStore implements MembershipRepository {
                   genderSelfDescribe: cleanGenderSelfDescribe,
                   motherTongue: cleanMotherTongue,
                   motherTongueOther: cleanMotherTongueOther,
+                  isVoter: cleanIsVoter,
                   cardVersion: 1,
                   cardStatus: 'issued',
                   cardGeneratedAt: new Date(),

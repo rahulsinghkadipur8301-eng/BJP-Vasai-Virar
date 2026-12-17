@@ -182,7 +182,40 @@ test('createVercelApiApp serves direct BVA API on Vercel without CLOUD_RUN_API_U
     const wardsRes = await fetch(`http://127.0.0.1:${port}/api/memberships/wards`);
     assert.equal(wardsRes.status, 200);
     const wardsBody = (await wardsRes.json()) as { wards?: unknown[] };
-    assert.ok(Array.isArray(wardsBody.wards) && wardsBody.wards.length > 0);
+    assert.ok(Array.isArray(wardsBody.wards) && wardsBody.wards.length === 29);
+
+    const locationsRes = await fetch(`http://127.0.0.1:${port}/api/memberships/locations`);
+    assert.equal(locationsRes.status, 200);
+    const locationsBody = (await locationsRes.json()) as {
+      jurisdictions?: unknown[];
+      towns?: unknown[];
+      wards?: unknown[];
+      localities?: unknown[];
+      wardLocalityRelations?: unknown[];
+    };
+    assert.ok(Array.isArray(locationsBody.jurisdictions) && locationsBody.jurisdictions.length === 3);
+    assert.ok(Array.isArray(locationsBody.towns) && locationsBody.towns.length >= 18);
+    assert.ok(Array.isArray(locationsBody.wards) && locationsBody.wards.length === 29);
+    assert.ok(Array.isArray(locationsBody.localities) && locationsBody.localities.length > 50);
+    assert.ok(Array.isArray(locationsBody.wardLocalityRelations) && locationsBody.wardLocalityRelations.length > 50);
+
+    const suggestRes = await fetch(`http://127.0.0.1:${port}/api/memberships/suggest-wards`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        stationTown: 'NALASOPARA',
+        localityText: 'Oswal Nagari',
+        pinCode: '401209'
+      })
+    });
+    assert.equal(suggestRes.status, 200);
+    const suggestBody = (await suggestRes.json()) as {
+      suggestions?: Array<{ wardNumber?: number; wardId?: string; matchType?: string }>;
+    };
+    assert.ok(Array.isArray(suggestBody.suggestions) && suggestBody.suggestions.length >= 1);
+    assert.equal(suggestBody.suggestions[0]?.wardNumber, 19);
+    assert.equal(suggestBody.suggestions[0]?.wardId, 'VVCMC-W19');
+    assert.equal(suggestBody.suggestions[0]?.matchType, 'primary');
 
     const sysHealthRes = await fetch(`http://127.0.0.1:${port}/api/health`);
     assert.equal(sysHealthRes.status, 200);

@@ -1165,6 +1165,16 @@ export const OpsStaffAndAuditPanel: React.FC<{
       {error && <div className="rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-xs font-semibold text-rose-800">{error}</div>}
       {feedback && <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-xs font-semibold text-emerald-800">{feedback}</div>}
 
+      <div className="rounded-xl bg-[#F4F7FC] border border-[#DCE3EE] px-4 py-3 flex items-start gap-2.5 text-xs text-[#10285D]">
+        <Info className="w-4 h-4 text-[#073997] shrink-0 mt-0.5" />
+        <p className="leading-relaxed">
+          <strong>Operations Centre Staff vs. Event Portal Logins:</strong> Staff accounts provisioned below access{' '}
+          <span className="font-mono">/ops</span> with mandatory TOTP Authenticator 2FA. For password-only Event Portal logins (Gmail / User ID + Password, zero authenticator) at{' '}
+          <span className="font-mono">/event/login</span>, manage accounts under{' '}
+          <strong>Events &amp; Attendance → Event Portal Logins</strong>.
+        </p>
+      </div>
+
       {canManageStaff && (
         <form
           onSubmit={handleProvisionStaff}

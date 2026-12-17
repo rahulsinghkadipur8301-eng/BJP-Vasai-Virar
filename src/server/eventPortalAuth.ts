@@ -7,7 +7,7 @@ export const EVENT_SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 export const EVENT_CSRF_HEADER_NAME = 'x-requested-with';
 export const EVENT_CSRF_HEADER_VALUE = 'BVA-Event-Portal';
 
-const USERNAME_REGEX = /^[a-z0-9._@-]{3,48}$/;
+const USERNAME_REGEX = /^[a-z0-9._+%@-]{3,120}$/;
 
 export function normalizeEventUsername(raw: unknown): string {
   if (typeof raw !== 'string') return '';

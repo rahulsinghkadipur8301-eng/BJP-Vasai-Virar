@@ -46,7 +46,7 @@ const RAW_BJP_NAGARSEVAKS_2026: ReadonlyArray<
   [21, '15B', 'D', 'Ritu Sachin Chaubey', 'रितू सचिन चौबे', 'रितु सचिन चौबे'],
   [22, '15C', 'D', 'Yogesh Suresh Prasad Singh', 'योगेश सुरेश प्रसाद सिंग', 'योगेश सुरेश प्रसाद सिंह'],
   [23, '15D', 'D', 'Chandrakant Yashwant Gorivale', 'चंद्रकांत यशवंत गोरीवले', 'चंद्रकांत यशवंत गोरीवले'],
-  [24, '16A', 'B', 'Nimesh Ramesh Chaudhary', 'निमेश रमेश चौधरी', 'निमेश रमेश चौधरी'],
+  [24, '16A', 'B', 'Nilesh Ramesh Chaudhary', 'निलेश रमेश चौधरी', 'निलेश रमेश चौधरी'],
   [25, '16B', 'B', 'Meera Nikam', 'मीरा निकम', 'मीरा निकम'],
   [26, '16C', 'B', 'Bunty Tiwari', 'बंटी तिवारी', 'बंटी तिवारी'],
   [27, '16D', 'B', 'Jayprakash Singh (J. P. Singh)', 'जयप्रकाश सिंग (जे. पी. सिंग)', 'जयप्रकाश सिंह (जे. पी. सिंह)'],

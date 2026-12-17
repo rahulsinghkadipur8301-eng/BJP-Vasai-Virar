@@ -64,6 +64,7 @@ import {
   REGIONAL_STATION_TOWNS,
   SavedMembershipCardRecord,
   VIDHAN_SABHA_CONSTITUENCIES,
+  VOTER_STATUS_OPTIONS,
   buildMembershipCardModel,
   detectSavedCardLookupInput,
   extractCardCodeFromLocation,
@@ -91,6 +92,7 @@ import {
   createMembershipRecord,
   fetchLocationReferenceBundle,
   fetchMembershipRecordByCode,
+  fetchVerifiedWards,
   inlinePhotoForOfflineStorage,
   lookupMembershipRecordsByMobile,
   renderFittedPortraitDataUrl,
@@ -106,6 +108,7 @@ import {
   computeWardSuggestions,
   filterContextualLocalities
 } from '../../utils/wardSuggestionRules';
+import { getStaticLocationReferenceBundle } from '../../utils/staticLocationBundle';
 import {
   exportCombinedMembershipCardPngBlob,
   exportMembershipCardPdfBlob,
@@ -173,7 +176,8 @@ const INITIAL_DRAFT: MembershipDraftInput = {
   gender: '',
   genderSelfDescribe: '',
   motherTongue: '',
-  motherTongueOther: ''
+  motherTongueOther: '',
+  isVoter: null
 };
 
 export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
@@ -397,8 +401,10 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
     [showToast, tr]
   );
 
-  // Location & Verified VVCMC Ward Reference Bundle
-  const [locationBundle, setLocationBundle] = useState<LocationReferenceBundle | null>(null);
+  // Location & Verified VVCMC Ward Reference Bundle (seeded synchronously from client bundle, then refreshed from API)
+  const [locationBundle, setLocationBundle] = useState<LocationReferenceBundle | null>(() =>
+    getStaticLocationReferenceBundle()
+  );
   const [selectedPlaceId, setSelectedPlaceId] = useState<string>('');
   const [selectedTownId, setSelectedTownId] = useState<string>('');
   const [manualLocationMode, setManualLocationMode] = useState<boolean>(false);
@@ -410,9 +416,40 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchLocationReferenceBundle(controller.signal).then((bundle) => {
+    fetchLocationReferenceBundle(controller.signal).then(async (bundle) => {
+      if (controller.signal.aborted) return;
       if (bundle) {
-        setLocationBundle(bundle);
+        if (bundle.wards.length >= 29) {
+          setLocationBundle(bundle);
+          return;
+        }
+        const liveWards = await fetchVerifiedWards(controller.signal);
+        if (controller.signal.aborted) return;
+        const staticBundle = getStaticLocationReferenceBundle();
+        const staticByNumber = new Map(
+          staticBundle.wards.map((ward) => [ward.wardNumber, ward])
+        );
+        const normalizedLiveWards = liveWards.map((live) => {
+          const fallback = staticByNumber.get(live.wardNumber);
+          return {
+            ...(fallback || {}),
+            ...live,
+            effectiveDate: fallback?.effectiveDate || '2026-01-17',
+            sourceDocument:
+              fallback?.sourceDocument ||
+              'VVCMC Official Ward Delimitation & Jan 2026 Municipal Gazette',
+            verificationStatus: fallback?.verificationStatus || 'verified'
+          };
+        });
+        const mergedWards =
+          normalizedLiveWards.length >= bundle.wards.length
+            ? normalizedLiveWards
+            : bundle.wards;
+        setLocationBundle({
+          ...staticBundle,
+          ...bundle,
+          wards: mergedWards.length >= 29 ? mergedWards : staticBundle.wards
+        });
       }
     });
     return () => controller.abort();
@@ -1586,13 +1623,14 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                           </button>
                         </div>
 
-                        <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white p-1">
+                        <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 notranslate" translate="no">
                           {(['mr', 'en', 'hi'] as CardLanguage[]).map((lng) => (
                             <button
                               key={lng}
                               type="button"
+                              translate="no"
                               onClick={() => setIssuedDisplayLang(lng)}
-                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                              className={`notranslate px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
                                 issuedDisplayLang === lng
                                   ? 'bg-[#B44300] text-white'
                                   : 'text-slate-600 hover:bg-orange-50'
@@ -2654,7 +2692,10 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                                         const matchedRegional = REGIONAL_STATION_TOWNS.find(
                                           (r) => r.townId === loc.townId
                                         );
-                                        if (matchedRegional && !selectedPlaceId) {
+                                        const autoSelectingPlace = Boolean(
+                                          matchedRegional && !selectedPlaceId
+                                        );
+                                        if (autoSelectingPlace && matchedRegional) {
                                           setSelectedPlaceId(matchedRegional.placeId);
                                           setSelectedTownId(matchedRegional.townId);
                                         }
@@ -2663,14 +2704,16 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                                           ...p,
                                           localityId: loc.localityId,
                                           locality: loc.nameEn,
-                                          stationTown:
-                                            p.stationTown ||
-                                            matchedRegional?.cardDisplayLabel ||
-                                            p.stationTown,
-                                          assemblyConstituency:
-                                            p.assemblyConstituency ||
-                                            matchedRegional?.constituencyCode ||
-                                            p.assemblyConstituency,
+                                          stationTown: autoSelectingPlace && matchedRegional
+                                            ? matchedRegional.cardDisplayLabel
+                                            : p.stationTown ||
+                                              matchedRegional?.cardDisplayLabel ||
+                                              p.stationTown,
+                                          assemblyConstituency: autoSelectingPlace && matchedRegional
+                                            ? matchedRegional.constituencyCode
+                                            : p.assemblyConstituency ||
+                                              matchedRegional?.constituencyCode ||
+                                              p.assemblyConstituency,
                                           wardJurisdiction: 'VVCMC',
                                           pinCode: loc.pinCodes[0] || p.pinCode || '',
                                           residentialWardId:
@@ -3085,9 +3128,14 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                                   return;
                                 }
                                 const matched = jurisdictionWards.find((w) => w.wardNumber === num);
+                                const inferredAc = matched?.assemblyConstituency
+                                  ? findVidhanSabhaOption(matched.assemblyConstituency)?.code
+                                  : undefined;
                                 setDraft((p) => ({
                                   ...p,
                                   wardJurisdiction: 'VVCMC',
+                                  assemblyConstituency:
+                                    p.assemblyConstituency || inferredAc || p.assemblyConstituency,
                                   residentialWardId:
                                     matched?.wardId ||
                                     `VVCMC-W${String(num).padStart(2, '0')}`,
@@ -3095,6 +3143,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                                 }));
                                 setFormErrors((er) => ({
                                   ...er,
+                                  assemblyConstituency: undefined,
                                   residentialWard: undefined
                                 }));
                               }}
@@ -3496,6 +3545,44 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                           )}
                         </div>
                       </div>
+
+                      {/* 13A. Registered Voter Status (Optional · Private) */}
+                      <div className="space-y-2 pt-2 border-t border-slate-200/70" data-testid="membership-voter-section">
+                        <span className="block text-xs font-bold text-slate-800">
+                          {tr(
+                            '13A. Registered Voter Status (Optional · Private)',
+                            '१३अ. नोंदणीकृत मतदार स्थिती (ऐच्छिक · गोपनीय)',
+                            '13A. पंजीकृत मतदाता स्थिति (वैकल्पिक · गोपनीय)'
+                          )}
+                        </span>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          {VOTER_STATUS_OPTIONS.map((opt) => {
+                            const mappedVal =
+                              opt.value === 'yes' ? true : opt.value === 'no' ? false : null;
+                            const isSelected =
+                              opt.value === 'yes'
+                                ? draft.isVoter === true
+                                : opt.value === 'no'
+                                  ? draft.isVoter === false
+                                  : draft.isVoter === null || draft.isVoter === undefined;
+                            return (
+                              <button
+                                key={opt.value}
+                                type="button"
+                                data-testid={`membership-voter-${opt.value}`}
+                                onClick={() => setDraft((p) => ({ ...p, isVoter: mappedVal }))}
+                                className={`min-h-[40px] px-3 py-2 rounded-xl border text-xs font-bold text-center transition-colors cursor-pointer ${
+                                  isSelected
+                                    ? 'bg-[#073997] border-[#073997] text-white shadow-xs'
+                                    : 'bg-white border-slate-300 text-slate-700 hover:border-[#073997]'
+                                }`}
+                              >
+                                {opt[currentLang]}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
                     </div>
 
                     {/* 14. Card Language */}
@@ -3503,7 +3590,7 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                       <span className="block text-xs font-extrabold text-slate-800">
                         {tr('14. Card Language *', '१४. ओळखपत्राची भाषा *', '14. कार्ड की भाषा *')}
                       </span>
-                      <div className="grid grid-cols-3 gap-2">
+                      <div className="grid grid-cols-3 gap-2 notranslate" translate="no">
                         {(
                           [
                             { code: 'mr', label: 'मराठी (Marathi)' },
@@ -3514,10 +3601,11 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                           <button
                             key={item.code}
                             type="button"
+                            translate="no"
                             onClick={() =>
                               setDraft((p) => ({ ...p, cardLanguage: item.code }))
                             }
-                            className={`px-3 py-2.5 min-h-[42px] rounded-xl text-xs font-extrabold border transition-colors cursor-pointer ${
+                            className={`notranslate px-3 py-2.5 min-h-[42px] rounded-xl text-xs font-extrabold border transition-colors cursor-pointer ${
                               draft.cardLanguage === item.code
                                 ? 'bg-[#B44300] text-white border-[#B44300]'
                                 : 'bg-white text-slate-700 border-slate-300 hover:border-[#FF6B00]'
@@ -4044,13 +4132,14 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                         </button>
                       </div>
 
-                      <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white p-1">
+                      <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 notranslate" translate="no">
                         {(['mr', 'en', 'hi'] as CardLanguage[]).map((lng) => (
                           <button
                             key={lng}
                             type="button"
+                            translate="no"
                             onClick={() => setLookupDisplayLang(lng)}
-                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                            className={`notranslate px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
                               lookupDisplayLang === lng
                                 ? 'bg-[#B44300] text-white'
                                 : 'text-slate-600 hover:bg-orange-50'

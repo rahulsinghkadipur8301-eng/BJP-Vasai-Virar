@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useId, useRef } from 'react';
 import {
+  AnimatePresence,
   motion,
   MotionValue,
   useMotionValue,
@@ -7,6 +8,7 @@ import {
   useSpring,
   useTransform
 } from 'motion/react';
+import { ChevronDown } from 'lucide-react';
 import {
   computeAmbientCardTilt,
   computeCardTilt3D,
@@ -27,6 +29,11 @@ export interface HeroMotionCardProps {
   align?: 'left' | 'right';
   ambientPointerX?: MotionValue<number>;
   ambientPointerY?: MotionValue<number>;
+  isExpanded?: boolean;
+  onToggleExpand?: () => void;
+  expandLabel?: string;
+  collapseLabel?: string;
+  expandedContent?: React.ReactNode;
   children?: React.ReactNode;
 }
 
@@ -38,7 +45,8 @@ const SPRING_SCALE_CONFIG = { stiffness: 260, damping: 24, mass: 0.55 };
  * Broadcast-grade mouse-tracking 3D glass motion card:
  * - Mobile (`--mobile`): rests at 0% transparent glass (`rgba(255,253,248,0)`) and smoothly
  *   transitions to 40% frosted glass on touch/hover, keeping all text 100% opaque.
- * - Desktop (`--desktop`): steady 50% frosted glass (`rgba(255,253,248,0.5)`) without cursor effect.
+ * - Desktop (`--desktop`): steady 50% frosted glass (`rgba(255,253,248,0.5)`) with smooth scale
+ *   animation, 3D tilt, and interactive glowing perimeter border on hover.
  * - Tracks both direct pointer coordinates and ambient hero-stage cursor motion via GPU springs
  *   with zero 60Hz React state updates.
  * - Drives cursor-tracked 1.5px prismatic rim lighting, directional glass specular sheen,
@@ -58,11 +66,18 @@ export const HeroMotionCard: React.FC<HeroMotionCardProps> = ({
   align = 'left',
   ambientPointerX,
   ambientPointerY,
+  isExpanded = false,
+  onToggleExpand,
+  expandLabel,
+  collapseLabel,
+  expandedContent,
   children
 }) => {
   const prefersReduced = Boolean(useReducedMotion());
   const cardRef = useRef<HTMLDivElement | null>(null);
   const isHoveredRef = useRef(false);
+  const accordionPanelId = useId();
+  const hasAccordion = Boolean(onToggleExpand && expandedContent);
 
   const isDesktop = variant === 'desktop';
   const maxTilt = isDesktop ? 9.5 : 5.5;
@@ -102,9 +117,9 @@ export const HeroMotionCard: React.FC<HeroMotionCardProps> = ({
     return `${sx}px ${sy}px 38px -18px rgba(21, 25, 29, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.32)`;
   });
 
-  // Subscribe to ambient coordinates only when cursor motion effect is active
+  // Subscribe to hero-level ambient mouse coordinates on desktop so cards respond smoothly
   useEffect(() => {
-    if (prefersReduced || isDesktop || !ambientPointerX || !ambientPointerY) return;
+    if (prefersReduced || !isDesktop || !ambientPointerX || !ambientPointerY) return;
 
     const applyAmbient = () => {
       if (isHoveredRef.current) return;
@@ -148,7 +163,7 @@ export const HeroMotionCard: React.FC<HeroMotionCardProps> = ({
   const updatePointerVisuals = useCallback(
     (clientX: number, clientY: number) => {
       const el = cardRef.current;
-      if (!el || prefersReduced || isDesktop) return;
+      if (!el || prefersReduced) return;
 
       const rect = el.getBoundingClientRect();
       const ptr = computePointerNormalized(clientX, clientY, rect);
@@ -160,7 +175,7 @@ export const HeroMotionCard: React.FC<HeroMotionCardProps> = ({
       rawRotateY.set(tilt.rotateY);
       rawTranslateX.set(tilt.translateX);
       rawTranslateY.set(tilt.translateY);
-      rawScale.set(isDesktop ? 1.024 : 1.015);
+      rawScale.set(isDesktop ? 1.03 : 1.018);
 
       rawHeadlineX.set(headParallax.x);
       rawHeadlineY.set(headParallax.y);
@@ -197,21 +212,19 @@ export const HeroMotionCard: React.FC<HeroMotionCardProps> = ({
 
   const handlePointerEnter = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
-      if (isDesktop) return;
       isHoveredRef.current = true;
       cardRef.current?.setAttribute('data-tilt-active', 'true');
       updatePointerVisuals(e.clientX, e.clientY);
     },
-    [isDesktop, updatePointerVisuals]
+    [updatePointerVisuals]
   );
 
   const handlePointerMove = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
-      if (isDesktop) return;
       isHoveredRef.current = true;
       updatePointerVisuals(e.clientX, e.clientY);
     },
-    [isDesktop, updatePointerVisuals]
+    [updatePointerVisuals]
   );
 
   const handlePointerLeave = useCallback(() => {
@@ -275,12 +288,22 @@ export const HeroMotionCard: React.FC<HeroMotionCardProps> = ({
         ref={cardRef}
         data-testid={testId}
         data-tilt-active="false"
+        data-expanded={isExpanded ? 'true' : 'false'}
         onPointerEnter={handlePointerEnter}
         onPointerMove={handlePointerMove}
         onPointerLeave={handlePointerLeave}
         onPointerCancel={handlePointerLeave}
+        onClick={
+          hasAccordion
+            ? (e) => {
+                const target = e.target as HTMLElement | null;
+                if (target?.closest('button, a, [data-accordion-ignore="true"]')) return;
+                onToggleExpand?.();
+              }
+            : undefined
+        }
         style={
-          prefersReduced || isDesktop
+          prefersReduced
             ? undefined
             : {
                 rotateX,
@@ -292,6 +315,8 @@ export const HeroMotionCard: React.FC<HeroMotionCardProps> = ({
               }
         }
         className={`bjp-motion-card-shell group relative h-full flex flex-col overflow-hidden ${
+          hasAccordion ? 'cursor-pointer' : ''
+        } ${
           isDesktop
             ? 'bjp-motion-card-shell--desktop rounded-[24px] p-[20px] xl:p-[22px] shadow-[0_18px_42px_-18px_rgba(21,25,29,0.16),0_6px_18px_-10px_rgba(21,25,29,0.08),inset_0_1px_0_rgba(255,255,255,0.68)]'
             : 'bjp-motion-card-shell--mobile rounded-[18px] p-2.5 shadow-[0_10px_26px_-15px_rgba(21,25,29,0.12),inset_0_1px_0_rgba(255,255,255,0.38)]'
@@ -300,17 +325,19 @@ export const HeroMotionCard: React.FC<HeroMotionCardProps> = ({
         {/* 1. Ambient Architectural Rim Sweep */}
         {!prefersReduced && <div aria-hidden="true" className="bjp-motion-card-rim-ambient" />}
 
-        {/* 2. Cursor-Tracked Prismatic 1.5px Perimeter Rim Light */}
+        {/* 2. Cursor-Tracked Prismatic 2px Perimeter Rim Light & Interactive Hover Glow */}
         <div aria-hidden="true" className="bjp-motion-card-rim" />
+        <div aria-hidden="true" className="bjp-motion-card-outer-glow" />
 
-        {/* 3. Directional Specular Optical Glass Glint & Caustic Spotlight */}
+        {/* 3. Saffron-to-Emerald Color Shift Tint + Directional Specular Optical Glass Glint */}
+        <div aria-hidden="true" className="bjp-motion-card-color-tint" />
         <div aria-hidden="true" className="bjp-motion-card-specular" />
 
-        {/* 4. Subtle L-Shaped Architectural Accents: 1.5px thick, 45% opaque */}
+        {/* 4. Subtle L-Shaped Architectural Accents: 1.5px thick, bright glowing on hover */}
         <span
           aria-hidden="true"
           data-testid={`${testId}-accent-tl`}
-          className={`pointer-events-none absolute border-t-[1.5px] border-l-[1.5px] border-[#FF9933] opacity-45 group-hover:opacity-75 rounded-tl-[2px] transition-opacity duration-200 ${
+          className={`pointer-events-none absolute border-t-[1.5px] border-l-[1.5px] border-[#FF9933] opacity-50 group-hover:opacity-100 group-hover:drop-shadow-[0_0_6px_rgba(255,153,51,0.75)] rounded-tl-[2px] transition-all duration-200 ${
             isDesktop
               ? 'top-[12px] left-[12px] w-[18px] h-[18px]'
               : 'top-[7px] left-[7px] w-[12px] h-[12px]'
@@ -319,7 +346,7 @@ export const HeroMotionCard: React.FC<HeroMotionCardProps> = ({
         <span
           aria-hidden="true"
           data-testid={`${testId}-accent-br`}
-          className={`pointer-events-none absolute border-b-[1.5px] border-r-[1.5px] border-[#126B45] opacity-45 group-hover:opacity-75 rounded-br-[2px] transition-opacity duration-200 ${
+          className={`pointer-events-none absolute border-b-[1.5px] border-r-[1.5px] border-[#126B45] opacity-50 group-hover:opacity-100 group-hover:drop-shadow-[0_0_6px_rgba(18,107,69,0.7)] rounded-br-[2px] transition-all duration-200 ${
             isDesktop
               ? 'bottom-[12px] right-[12px] w-[18px] h-[18px]'
               : 'bottom-[7px] right-[7px] w-[12px] h-[12px]'
@@ -331,7 +358,7 @@ export const HeroMotionCard: React.FC<HeroMotionCardProps> = ({
           <div>
             {/* Eyebrow Layer */}
             <motion.div
-              style={prefersReduced || isDesktop ? undefined : { x: textX, y: textY, translateZ: 18 }}
+              style={prefersReduced ? undefined : { x: textX, y: textY, translateZ: 18 }}
               className={`inline-flex items-center gap-1.5 ${
                 isRightAligned ? 'lg:justify-end lg:w-full' : ''
               }`}
@@ -349,7 +376,7 @@ export const HeroMotionCard: React.FC<HeroMotionCardProps> = ({
 
             {/* Headline Layer with Dual-Pass Cursor-Tracked Luminous Highlight + Idle Editorial Sheen */}
             <motion.div
-              style={prefersReduced || isDesktop ? undefined : { x: headlineX, y: headlineY, translateZ: 34 }}
+              style={prefersReduced ? undefined : { x: headlineX, y: headlineY, translateZ: 34 }}
               className="relative"
             >
               <h2
@@ -391,7 +418,7 @@ export const HeroMotionCard: React.FC<HeroMotionCardProps> = ({
             <motion.div
               aria-hidden="true"
               style={
-                prefersReduced || isDesktop
+                prefersReduced
                   ? undefined
                   : {
                       scaleX: barScaleX,
@@ -412,11 +439,11 @@ export const HeroMotionCard: React.FC<HeroMotionCardProps> = ({
 
             {/* Body Text Layer with Cursor-Proximity Optical Focus Highlight */}
             <motion.p
-              style={prefersReduced || isDesktop ? undefined : { x: textX, y: textY, translateZ: 14 }}
+              style={prefersReduced ? undefined : { x: textX, y: textY, translateZ: 14 }}
               className={`relative font-semibold text-[#182026] ${
                 isDesktop
                   ? 'mt-2 text-[12.5px] leading-[1.5]'
-                  : 'mt-1 text-[9.5px] leading-snug line-clamp-2 min-[390px]:line-clamp-3'
+                  : `mt-1 text-[9.5px] leading-snug ${isExpanded ? '' : 'line-clamp-2 min-[390px]:line-clamp-3'}`
               }`}
             >
               <span className="relative z-0 [text-shadow:0_1px_8px_rgba(255,253,248,0.98),0_0_3px_rgba(255,253,248,0.95)]">
@@ -431,13 +458,72 @@ export const HeroMotionCard: React.FC<HeroMotionCardProps> = ({
                 </span>
               )}
             </motion.p>
+
+            {/* Accessible Accordion Expand-on-Click Trigger + Smooth Reveal Panel */}
+            {hasAccordion && (
+              <>
+                <div
+                  className={`relative z-20 flex ${
+                    isDesktop ? 'mt-2.5' : 'mt-1.5'
+                  } ${isRightAligned && isDesktop ? 'lg:justify-end' : 'justify-start'}`}
+                >
+                  <button
+                    type="button"
+                    data-testid={`${testId}-accordion-toggle`}
+                    aria-expanded={Boolean(isExpanded)}
+                    aria-controls={accordionPanelId}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onToggleExpand?.();
+                    }}
+                    className={`inline-flex items-center gap-1 rounded-full border font-extrabold transition-all cursor-pointer ${
+                      isExpanded
+                        ? 'bg-gradient-to-r from-[#FF9933]/25 to-[#126B45]/20 border-[#FF9933]/65 text-[#15191D]'
+                        : 'bg-[#FFFDF8]/82 hover:bg-[#FFFDF8] border-[#D7C7AE] hover:border-[#FF9933]/75 text-[#8F3A04]'
+                    } ${
+                      isDesktop
+                        ? 'px-2.5 py-1 text-[10.5px] min-h-[28px]'
+                        : 'px-2 py-0.5 text-[9px] min-h-[24px]'
+                    }`}
+                  >
+                    <span>{isExpanded ? collapseLabel : expandLabel}</span>
+                    <ChevronDown
+                      aria-hidden="true"
+                      className={`transition-transform duration-300 ${
+                        isDesktop ? 'w-3.5 h-3.5' : 'w-3 h-3'
+                      } ${isExpanded ? 'rotate-180 text-[#0E5E3B]' : 'rotate-0 text-[#B8520A]'}`}
+                    />
+                  </button>
+                </div>
+
+                <AnimatePresence initial={false}>
+                  {isExpanded && (
+                    <motion.div
+                      id={accordionPanelId}
+                      data-testid={`${testId}-accordion-panel`}
+                      data-accordion-ignore="true"
+                      initial={prefersReduced ? false : { height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={prefersReduced ? { opacity: 0 } : { height: 0, opacity: 0 }}
+                      transition={{
+                        duration: prefersReduced ? 0 : 0.34,
+                        ease: [0.22, 1, 0.36, 1]
+                      }}
+                      className="relative z-20 overflow-hidden"
+                    >
+                      <div className={isDesktop ? 'pt-2.5' : 'pt-2'}>{expandedContent}</div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </>
+            )}
           </div>
 
           {/* Interactive Actions Layer (Tight bottom-aligned across both cards) */}
           {children && (
             <motion.div
               style={prefersReduced ? undefined : { translateZ: 28 }}
-              className="relative z-20 mt-auto pt-3.5"
+              className={`relative z-20 mt-auto ${isExpanded ? 'pt-2' : 'pt-3.5'}`}
             >
               {children}
             </motion.div>

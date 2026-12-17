@@ -165,6 +165,7 @@ export const OpsMemberCardsPanel: React.FC<OpsMemberCardsPanelProps> = ({
   // Data state
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [errorStatus, setErrorStatus] = useState<number | null>(null);
   const [data, setData] = useState<MemberCardsBatchesResponse | null>(null);
 
   // Download / generation state
@@ -182,6 +183,7 @@ export const OpsMemberCardsPanel: React.FC<OpsMemberCardsPanelProps> = ({
   const fetchBatches = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setErrorStatus(null);
     const res = await opsFetch<MemberCardsBatchesResponse>('/v7/member-cards/batches', {
       method: 'POST',
       token,
@@ -199,6 +201,8 @@ export const OpsMemberCardsPanel: React.FC<OpsMemberCardsPanelProps> = ({
     });
     setLoading(false);
     if (!res.ok || !res.data) {
+      setData(null);
+      setErrorStatus(res.status || null);
       setError(res.message || tr('Unable to load member card batches.', 'सदस्य कार्ड बॅच लोड करता आले नाहीत.'));
       return;
     }
@@ -824,16 +828,16 @@ export const OpsMemberCardsPanel: React.FC<OpsMemberCardsPanelProps> = ({
         </div>
         <div className="px-4 py-3.5">
           <p className="text-xs font-medium text-slate-500">{tr('Men / Women Breakdown', 'पुरुष / महिला संख्या')}</p>
-          <p className="text-sm font-bold text-[#111827] tabular-nums mt-2">
-            {loading
+          <p className="text-sm font-bold text-[#111827] tabular-nums mt-2" data-testid="summary-gender-breakdown">
+            {loading || !data
               ? '—'
-              : data?.summary.piiAuthorized
+              : data.summary.piiAuthorized
                 ? `${(data.summary.maleCount ?? 0).toLocaleString('en-IN')} ${tr('Men', 'पुरुष')} · ${(data.summary.femaleCount ?? 0).toLocaleString('en-IN')} ${tr('Women', 'महिला')}${
                     (data.summary.otherCount ?? 0) > 0
                       ? ` · ${data.summary.otherCount} ${tr('Other', 'इतर')}`
                       : ''
                   }`
-                : tr('PII role required', 'अधिकृत भूमिका आवश्यक')}
+                : tr('Restricted (PII role required)', 'अधिकृत भूमिका आवश्यक')}
           </p>
         </div>
       </div>
@@ -912,20 +916,34 @@ export const OpsMemberCardsPanel: React.FC<OpsMemberCardsPanelProps> = ({
       {(downloadError || error) && (
         <div
           role="alert"
+          data-testid="member-cards-error-banner"
           className="bg-rose-50 border border-rose-200 rounded-xl px-4 py-3 flex items-start justify-between gap-3 text-xs sm:text-sm text-rose-900"
         >
-          <div className="flex items-start gap-2.5">
+          <div className="flex items-start gap-2.5 min-w-0">
             <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-            <span className="font-medium">{downloadError || error}</span>
+            <div className="space-y-1 min-w-0">
+              <p className="font-semibold">{downloadError || error}</p>
+              {(errorStatus === 404 ||
+                (error || '').toLowerCase().includes('api route not found') ||
+                (downloadError || '').toLowerCase().includes('api route not found')) && (
+                <p className="text-xs text-rose-800/90 leading-relaxed">
+                  {tr(
+                    'Deployment mismatch: Vercel is proxying requests to a backend revision (CLOUD_RUN_API_URL) that does not yet have /api/ops/v7/member-cards/batches deployed. Redeploy the Cloud Run backend service from the latest commit to resolve this HTTP 404.',
+                    'सर्व्हर आवृत्ती जुळत नाही: Vercel प्रॉक्सी जुन्या Cloud Run सर्व्हरकडे जात आहे. कृपया नवीनतम कोडसह Cloud Run सर्व्हिस पुन्हा डिप्लॉय करा.'
+                  )}
+                </p>
+              )}
+            </div>
           </div>
           <button
             type="button"
             onClick={() => {
               setDownloadError(null);
               setError(null);
+              setErrorStatus(null);
             }}
             aria-label="Dismiss error"
-            className="text-rose-700 hover:text-rose-950 cursor-pointer"
+            className="text-rose-700 hover:text-rose-950 cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>

@@ -60,6 +60,8 @@ interface MemberProfileResponse {
     motherTongue: string | null;
     motherTongueOther: string | null;
     motherTongueDisplay: string;
+    isVoter?: boolean | null;
+    isVoterDisplay?: string;
     address: string;
     pinCode: string;
     stationTown: string;
@@ -225,6 +227,7 @@ export const OpsMemberProfileDrawer: React.FC<OpsMemberProfileDrawerProps> = ({
     genderSelfDescribe: '',
     motherTongue: '',
     motherTongueOther: '',
+    isVoter: '',
     address: '',
     pinCode: '',
     locality: '',
@@ -316,6 +319,7 @@ export const OpsMemberProfileDrawer: React.FC<OpsMemberProfileDrawerProps> = ({
       genderSelfDescribe: p.genderSelfDescribe || '',
       motherTongue: p.motherTongue || '',
       motherTongueOther: p.motherTongueOther || '',
+      isVoter: p.isVoter === true ? 'yes' : p.isVoter === false ? 'no' : '',
       address: p.piiAuthorized ? p.address : '',
       pinCode: p.pinCode || '',
       locality: p.locality || '',
@@ -379,6 +383,8 @@ export const OpsMemberProfileDrawer: React.FC<OpsMemberProfileDrawerProps> = ({
       payload.genderSelfDescribe = editForm.gender === 'self_describe' ? editForm.genderSelfDescribe : null;
       payload.motherTongue = editForm.motherTongue || null;
       payload.motherTongueOther = editForm.motherTongue === 'other' ? editForm.motherTongueOther : null;
+      payload.isVoter =
+        editForm.isVoter === 'yes' ? true : editForm.isVoter === 'no' ? false : null;
     }
     if (canCancel && editForm.recordStatus !== profile.personal.recordStatus) {
       payload.recordStatus = editForm.recordStatus;
@@ -741,6 +747,17 @@ export const OpsMemberProfileDrawer: React.FC<OpsMemberProfileDrawerProps> = ({
                       <div>
                         <p className="text-[10px] font-bold uppercase text-slate-400">Mother Tongue (Private / Never on Card)</p>
                         <p className="font-semibold text-slate-800">{profile.personal.motherTongueDisplay}</p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] font-bold uppercase text-slate-400">Registered Voter (Private / Never on Card)</p>
+                        <p className="font-semibold text-slate-800">
+                          {profile.personal.isVoterDisplay ||
+                            (profile.personal.isVoter === true
+                              ? 'Voter (Yes)'
+                              : profile.personal.isVoter === false
+                                ? 'Non-Voter (No)'
+                                : 'Not provided')}
+                        </p>
                       </div>
                       <div>
                         <p className="text-[10px] font-bold uppercase text-slate-400">Ward Assignment</p>
@@ -1307,6 +1324,19 @@ export const OpsMemberProfileDrawer: React.FC<OpsMemberProfileDrawerProps> = ({
                           {m.en}
                         </option>
                       ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-600 mb-1">Registered Voter Status (Optional / Private)</label>
+                    <select
+                      value={editForm.isVoter}
+                      onChange={(e) => setEditForm((f) => ({ ...f, isVoter: e.target.value }))}
+                      className="w-full h-9 px-2.5 rounded-lg border border-slate-300 bg-white"
+                    >
+                      <option value="">Prefer not to say / Not provided</option>
+                      <option value="yes">Registered Voter (Yes)</option>
+                      <option value="no">Non-Voter (No)</option>
                     </select>
                   </div>
                 </>

@@ -25,12 +25,14 @@ import {
   formatBloodGroupLabel,
   formatGenderLabel,
   formatMotherTongueLabel,
+  formatVoterStatusLabel,
   isValidIndianMobileFormat,
   isValidIndianPinCode,
   isValidMembershipCode,
   normalizeBloodGroupCode,
   normalizeGenderCode,
   normalizeIndianPinCode,
+  normalizeIsVoterValue,
   normalizeMembershipCode,
   normalizeMobileDigits,
   normalizeMotherTongueCode,
@@ -78,6 +80,7 @@ export const MEMBER_EXPORT_COLUMNS: Record<string, { label: string; requiresPii?
   bloodGroup: { label: 'Blood Group' },
   gender: { label: 'Gender', requiresPii: true },
   motherTongue: { label: 'Mother Tongue', requiresPii: true },
+  isVoter: { label: 'Registered Voter', requiresPii: true },
   address: { label: 'Address', requiresPii: true },
   pinCode: { label: 'PIN Code' },
   wardNumber: { label: 'Ward No.' },
@@ -154,10 +157,14 @@ export function createOpsMembersV7Router(deps: OpsV7Dependencies): express.Route
       const sortDir = body.sortDir === 'asc' ? 'asc' : 'desc';
       const filterTree = (body.filterTree || null) as FilterGroup | null;
 
-      // Validate filter tree strictly under operational scope (blocks demographic outreach list queries!)
-      const validation = validateFilterTree(filterTree, 'operational');
+      const canSeePii = hasPermission(staff.role, 'members:reveal_pii');
+
+      // Validate filter tree: PII-authorized staff may filter by voter/gender/age/motherTongue
+      const validation = validateFilterTree(filterTree, 'operational', {
+        allowDemographicFields: canSeePii
+      });
       if (!validation.valid) {
-        return res.status(400).json({
+        return res.status(validation.containsDemographicFields ? 403 : 400).json({
           code: validation.containsDemographicFields
             ? 'DEMOGRAPHIC_FILTER_RESTRICTED'
             : 'INVALID_FILTER_QUERY',
@@ -208,8 +215,6 @@ export function createOpsMembersV7Router(deps: OpsV7Dependencies): express.Route
         sortColumnMap[sortBy as keyof typeof sortColumnMap] || bvaMemberships.issuedAt;
       const orderExpr = sortDir === 'asc' ? asc(sortCol) : desc(sortCol);
 
-      const canSeePii = hasPermission(staff.role, 'members:reveal_pii');
-
       try {
         const [totalRows, rows, allWards] = await Promise.all([
           db.select({ total: count() }).from(bvaMemberships).where(whereClause),
@@ -225,6 +230,7 @@ export function createOpsMembersV7Router(deps: OpsV7Dependencies): express.Route
               genderSelfDescribe: bvaMemberships.genderSelfDescribe,
               motherTongue: bvaMemberships.motherTongue,
               motherTongueOther: bvaMemberships.motherTongueOther,
+              isVoter: bvaMemberships.isVoter,
               address: bvaMemberships.address,
               pinCode: bvaMemberships.pinCode,
               stationTown: bvaMemberships.stationTown,
@@ -285,6 +291,8 @@ export function createOpsMembersV7Router(deps: OpsV7Dependencies): express.Route
             motherTongueDisplay: canSeePii
               ? formatMotherTongueLabel(r.motherTongue, r.motherTongueOther, 'en')
               : 'Restricted',
+            isVoter: canSeePii ? r.isVoter : null,
+            isVoterDisplay: canSeePii ? formatVoterStatusLabel(r.isVoter, 'en') : 'Restricted',
             address: canSeePii ? r.address : maskAddress(r.address),
             pinCode: r.pinCode || '',
             wardId: r.residentialWardId,
@@ -489,6 +497,8 @@ export function createOpsMembersV7Router(deps: OpsV7Dependencies): express.Route
             motherTongueDisplay: canSeePii
               ? formatMotherTongueLabel(member.motherTongue, member.motherTongueOther, 'en')
               : 'Restricted',
+            isVoter: canSeePii ? member.isVoter : null,
+            isVoterDisplay: canSeePii ? formatVoterStatusLabel(member.isVoter, 'en') : 'Restricted',
             address: canSeePii ? member.address : maskAddress(member.address),
             pinCode: member.pinCode || '',
             stationTown: member.stationTown || member.locality,
@@ -846,6 +856,33 @@ export function createOpsMembersV7Router(deps: OpsV7Dependencies): express.Route
             prevDiff.motherTongue = current.motherTongue;
             nextDiff.motherTongue = nextMt;
             changedFields.push('motherTongue');
+          }
+        }
+
+        // Optional Registered Voter Status
+        if (body.isVoter !== undefined) {
+          let nextIsVoter: boolean | null;
+          if (
+            body.isVoter === '' ||
+            body.isVoter === null ||
+            body.isVoter === 'prefer_not_to_say'
+          ) {
+            nextIsVoter = null;
+          } else {
+            const parsedVoter = normalizeIsVoterValue(body.isVoter);
+            if (parsedVoter === null) {
+              return res.status(400).json({
+                code: 'VALIDATION_ERROR',
+                message: 'Invalid registered voter status option.'
+              });
+            }
+            nextIsVoter = parsedVoter;
+          }
+          if (nextIsVoter !== (current.isVoter ?? null)) {
+            updates.isVoter = nextIsVoter;
+            prevDiff.isVoter = current.isVoter ?? null;
+            nextDiff.isVoter = nextIsVoter;
+            changedFields.push('isVoter');
           }
         }
 
@@ -1231,9 +1268,11 @@ export function createOpsMembersV7Router(deps: OpsV7Dependencies): express.Route
             'cardStatus'
           ];
 
-      const validation = validateFilterTree(filterTree, 'operational');
+      const validation = validateFilterTree(filterTree, 'operational', {
+        allowDemographicFields: canSeePii
+      });
       if (!validation.valid) {
-        return res.status(400).json({
+        return res.status(validation.containsDemographicFields ? 403 : 400).json({
           code: validation.containsDemographicFields
             ? 'DEMOGRAPHIC_FILTER_RESTRICTED'
             : 'INVALID_FILTER_QUERY',
@@ -1325,6 +1364,7 @@ export function createOpsMembersV7Router(deps: OpsV7Dependencies): express.Route
             motherTongue: canSeePii
               ? formatMotherTongueLabel(r.motherTongue, r.motherTongueOther, 'en')
               : '',
+            isVoter: canSeePii ? formatVoterStatusLabel(r.isVoter, 'en') : '',
             address: canSeePii ? r.address : maskAddress(r.address),
             pinCode: r.pinCode || '',
             wardNumber: r.residentialWardNumber ?? '',
@@ -1480,7 +1520,10 @@ export function createOpsMembersV7Router(deps: OpsV7Dependencies): express.Route
       if (name.length < 2) {
         return res.status(400).json({ code: 'INVALID_NAME', message: 'Provide a name for this filter view.' });
       }
-      const validation = validateFilterTree(filterTree, scope === 'demographics' ? 'demographic' : 'operational');
+      const canSeePii = hasPermission(staff.role, 'members:reveal_pii');
+      const validation = validateFilterTree(filterTree, scope === 'demographics' ? 'demographic' : 'operational', {
+        allowDemographicFields: canSeePii
+      });
       if (!validation.valid) {
         return res.status(400).json({
           code: 'INVALID_FILTER_QUERY',

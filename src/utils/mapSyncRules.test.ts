@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   computeDestinationZoom,
+  computeGlideDurationMs,
   computeMapTransitionDurationMs,
   easeInOutCubic,
   getCategoryPinStyle,
@@ -15,6 +16,7 @@ test('computeMapTransitionDurationMs scales smoothly between 420ms and 850ms by 
   const virarJivdani = { lat: 19.4559, lng: 72.8256 };
   const kelvaFar = { lat: 19.6152, lng: 72.7318 };
 
+  assert.equal(computeGlideDurationMs, computeMapTransitionDurationMs);
   assert.equal(computeMapTransitionDurationMs(null, vasaiFort), 480);
   assert.equal(computeMapTransitionDurationMs(vasaiFort, nearbyFort), 420);
 

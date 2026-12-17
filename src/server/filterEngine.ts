@@ -6,7 +6,8 @@ import {
   GENDER_OPTIONS,
   MOTHER_TONGUE_OPTIONS,
   calculateAgeFromDob,
-  classifyAgeBand
+  classifyAgeBand,
+  normalizeIsVoterValue
 } from '../utils/membershipRules.ts';
 import { SMALL_LOCALITY_PRIVACY_THRESHOLD } from './opsRbac.ts';
 
@@ -46,7 +47,8 @@ export type DemographicFieldKey =
   | 'gender'
   | 'motherTongue'
   | 'ageBand'
-  | 'age';
+  | 'age'
+  | 'isVoter';
 
 export type FilterFieldKey = OperationalFieldKey | DemographicFieldKey;
 
@@ -90,7 +92,8 @@ export const DEMOGRAPHIC_FIELDS: ReadonlySet<string> = new Set<DemographicFieldK
   'gender',
   'motherTongue',
   'ageBand',
-  'age'
+  'age',
+  'isVoter'
 ]);
 
 const MAX_DEPTH = 4;
@@ -121,7 +124,8 @@ function validateNode(
   node: unknown,
   scope: 'operational' | 'demographic',
   depth: number,
-  state: { count: number; errors: string[]; hasDemographic: boolean }
+  state: { count: number; errors: string[]; hasDemographic: boolean },
+  allowDemographicFields = false
 ): string {
   if (!node || typeof node !== 'object') {
     state.errors.push('Filter node must be a valid object.');
@@ -208,7 +212,7 @@ function validateNode(
     }
 
     const childSummaries = children
-      .map((child) => validateNode(child, scope, depth + 1, state))
+      .map((child) => validateNode(child, scope, depth + 1, state, allowDemographicFields))
       .filter(Boolean);
 
     if (childSummaries.length === 0) return '';
@@ -238,9 +242,9 @@ function validateNode(
 
   if (isDemo) {
     state.hasDemographic = true;
-    if (scope === 'operational') {
+    if (scope === 'operational' && !allowDemographicFields) {
       state.errors.push(
-        `Privacy safeguard: demographic field "${field}" cannot be used to retrieve individual member lists. Use Aggregate Demographic Analytics instead.`
+        `Privacy safeguard: demographic field "${field}" cannot be used to retrieve individual member lists without PII authorization. Use Aggregate Demographic Analytics instead.`
       );
       return '';
     }
@@ -343,7 +347,8 @@ function validateNode(
 
 export function validateFilterTree(
   tree: FilterGroup | null | undefined,
-  scope: 'operational' | 'demographic'
+  scope: 'operational' | 'demographic',
+  options?: { allowDemographicFields?: boolean }
 ): FilterValidationResult {
   if (!tree || !Array.isArray(tree.children) || tree.children.length === 0) {
     return {
@@ -355,8 +360,9 @@ export function validateFilterTree(
     };
   }
 
+  const allowDemographicFields = Boolean(options?.allowDemographicFields);
   const state = { count: 0, errors: [] as string[], hasDemographic: false };
-  const humanSummary = validateNode(tree, scope, 0, state) || 'All records';
+  const humanSummary = validateNode(tree, scope, 0, state, allowDemographicFields) || 'All records';
   return {
     valid: state.errors.length === 0,
     errors: state.errors,
@@ -542,6 +548,175 @@ function compileOperationalCondition(cond: FilterCondition): SQL | undefined {
       )`;
       return op === 'neq' ? not(existsSubquery) : existsSubquery;
     }
+    case 'gender': {
+      if (op === 'is_empty') return or(isNull(bvaMemberships.gender), eq(bvaMemberships.gender, ''));
+      if (op === 'is_not_empty') return and(isNotNull(bvaMemberships.gender), ne(bvaMemberships.gender, ''));
+      if ((op === 'in' || op === 'not_in') && Array.isArray(val)) {
+        const vals = val.map((v) => String(v).trim().toLowerCase()).filter(Boolean);
+        const wantsEmpty = vals.includes('not_provided');
+        const concrete = vals.filter((v) => v !== 'not_provided');
+        const parts: SQL[] = [];
+        if (concrete.length > 0) parts.push(inArray(bvaMemberships.gender, concrete));
+        if (wantsEmpty) parts.push(isNull(bvaMemberships.gender));
+        if (parts.length === 0) return undefined;
+        const matchExpr = parts.length === 1 ? parts[0] : or(...parts);
+        if (op === 'not_in') {
+          if (!wantsEmpty) {
+            return or(isNull(bvaMemberships.gender), notInArray(bvaMemberships.gender, concrete));
+          }
+          return concrete.length > 0
+            ? and(isNotNull(bvaMemberships.gender), notInArray(bvaMemberships.gender, concrete))
+            : isNotNull(bvaMemberships.gender);
+        }
+        return matchExpr;
+      }
+      const s = String(val || '').trim().toLowerCase();
+      if (s === 'not_provided') {
+        return op === 'neq' ? isNotNull(bvaMemberships.gender) : isNull(bvaMemberships.gender);
+      }
+      if (op === 'neq') {
+        return or(isNull(bvaMemberships.gender), ne(bvaMemberships.gender, s));
+      }
+      return eq(bvaMemberships.gender, s);
+    }
+    case 'motherTongue': {
+      if (op === 'is_empty') return or(isNull(bvaMemberships.motherTongue), eq(bvaMemberships.motherTongue, ''));
+      if (op === 'is_not_empty') return and(isNotNull(bvaMemberships.motherTongue), ne(bvaMemberships.motherTongue, ''));
+      if ((op === 'in' || op === 'not_in') && Array.isArray(val)) {
+        const vals = val.map((v) => String(v).trim().toLowerCase()).filter(Boolean);
+        const wantsEmpty = vals.includes('not_provided');
+        const concrete = vals.filter((v) => v !== 'not_provided');
+        const parts: SQL[] = [];
+        if (concrete.length > 0) parts.push(inArray(bvaMemberships.motherTongue, concrete));
+        if (wantsEmpty) parts.push(isNull(bvaMemberships.motherTongue));
+        if (parts.length === 0) return undefined;
+        const matchExpr = parts.length === 1 ? parts[0] : or(...parts);
+        if (op === 'not_in') {
+          if (!wantsEmpty) {
+            return or(isNull(bvaMemberships.motherTongue), notInArray(bvaMemberships.motherTongue, concrete));
+          }
+          return concrete.length > 0
+            ? and(isNotNull(bvaMemberships.motherTongue), notInArray(bvaMemberships.motherTongue, concrete))
+            : isNotNull(bvaMemberships.motherTongue);
+        }
+        return matchExpr;
+      }
+      const s = String(val || '').trim().toLowerCase();
+      if (s === 'not_provided') {
+        return op === 'neq' ? isNotNull(bvaMemberships.motherTongue) : isNull(bvaMemberships.motherTongue);
+      }
+      if (op === 'neq') {
+        return or(isNull(bvaMemberships.motherTongue), ne(bvaMemberships.motherTongue, s));
+      }
+      return eq(bvaMemberships.motherTongue, s);
+    }
+    case 'isVoter': {
+      if (op === 'is_empty') return isNull(bvaMemberships.isVoter);
+      if (op === 'is_not_empty') return isNotNull(bvaMemberships.isVoter);
+      if ((op === 'in' || op === 'not_in') && Array.isArray(val)) {
+        const bools: boolean[] = [];
+        let wantsEmpty = false;
+        for (const item of val) {
+          const norm = normalizeIsVoterValue(item);
+          if (norm === true) {
+            if (!bools.includes(true)) bools.push(true);
+          } else if (norm === false) {
+            if (!bools.includes(false)) bools.push(false);
+          } else {
+            wantsEmpty = true;
+          }
+        }
+        const parts: SQL[] = [];
+        if (bools.length > 0) parts.push(inArray(bvaMemberships.isVoter, bools));
+        if (wantsEmpty) parts.push(isNull(bvaMemberships.isVoter));
+        if (parts.length === 0) return undefined;
+        const matchExpr = parts.length === 1 ? parts[0] : or(...parts);
+        if (op === 'not_in') {
+          if (!wantsEmpty) {
+            return or(isNull(bvaMemberships.isVoter), notInArray(bvaMemberships.isVoter, bools));
+          }
+          return bools.length > 0
+            ? and(isNotNull(bvaMemberships.isVoter), notInArray(bvaMemberships.isVoter, bools))
+            : isNotNull(bvaMemberships.isVoter);
+        }
+        return matchExpr;
+      }
+      const s = String(val || '').trim().toLowerCase();
+      if (s === 'not_provided' || s === 'prefer_not_to_say' || s === 'unknown') {
+        return op === 'neq' ? isNotNull(bvaMemberships.isVoter) : isNull(bvaMemberships.isVoter);
+      }
+      const boolVal = normalizeIsVoterValue(val);
+      if (boolVal === null) return undefined;
+      if (op === 'neq') {
+        return or(isNull(bvaMemberships.isVoter), ne(bvaMemberships.isVoter, boolVal));
+      }
+      return eq(bvaMemberships.isVoter, boolVal);
+    }
+    case 'age': {
+      const validDobCond = sql`${bvaMemberships.dateOfBirth} ~ '^\\d{4}-\\d{2}-\\d{2}$'`;
+      const istAgeExpr = sql<number>`(
+        EXTRACT(YEAR FROM (NOW() AT TIME ZONE 'Asia/Kolkata')::date)::int
+        - SUBSTRING(${bvaMemberships.dateOfBirth}, 1, 4)::int
+        - CASE WHEN TO_CHAR((NOW() AT TIME ZONE 'Asia/Kolkata')::date, 'MM-DD') < SUBSTRING(${bvaMemberships.dateOfBirth}, 6, 5) THEN 1 ELSE 0 END
+      )`;
+      if (op === 'is_empty') {
+        return or(isNull(bvaMemberships.dateOfBirth), not(validDobCond));
+      }
+      if (op === 'is_not_empty') {
+        return and(isNotNull(bvaMemberships.dateOfBirth), validDobCond);
+      }
+      if (op === 'between' && Array.isArray(val) && val.length === 2) {
+        const lo = Number(val[0]);
+        const hi = Number(val[1]);
+        return and(validDobCond, sql`${istAgeExpr} >= ${lo} AND ${istAgeExpr} <= ${hi}`);
+      }
+      const target = Number(val);
+      if (op === 'gte') return and(validDobCond, sql`${istAgeExpr} >= ${target}`);
+      if (op === 'lte') return and(validDobCond, sql`${istAgeExpr} <= ${target}`);
+      if (op === 'neq') return and(validDobCond, sql`${istAgeExpr} != ${target}`);
+      return and(validDobCond, sql`${istAgeExpr} = ${target}`);
+    }
+    case 'ageBand': {
+      const validDobCond = sql`${bvaMemberships.dateOfBirth} ~ '^\\d{4}-\\d{2}-\\d{2}$'`;
+      const istAgeExpr = sql<number>`(
+        EXTRACT(YEAR FROM (NOW() AT TIME ZONE 'Asia/Kolkata')::date)::int
+        - SUBSTRING(${bvaMemberships.dateOfBirth}, 1, 4)::int
+        - CASE WHEN TO_CHAR((NOW() AT TIME ZONE 'Asia/Kolkata')::date, 'MM-DD') < SUBSTRING(${bvaMemberships.dateOfBirth}, 6, 5) THEN 1 ELSE 0 END
+      )`;
+      const bandToSql = (band: string): SQL | undefined => {
+        switch (band) {
+          case 'under_18':
+            return and(validDobCond, sql`${istAgeExpr} >= 0 AND ${istAgeExpr} < 18`);
+          case '18_25':
+            return and(validDobCond, sql`${istAgeExpr} >= 18 AND ${istAgeExpr} <= 25`);
+          case '26_35':
+            return and(validDobCond, sql`${istAgeExpr} >= 26 AND ${istAgeExpr} <= 35`);
+          case '36_45':
+            return and(validDobCond, sql`${istAgeExpr} >= 36 AND ${istAgeExpr} <= 45`);
+          case '46_60':
+            return and(validDobCond, sql`${istAgeExpr} >= 46 AND ${istAgeExpr} <= 60`);
+          case 'over_60':
+            return and(validDobCond, sql`${istAgeExpr} > 60 AND ${istAgeExpr} <= 125`);
+          case 'unknown':
+            return or(
+              isNull(bvaMemberships.dateOfBirth),
+              not(validDobCond),
+              sql`${istAgeExpr} < 0 OR ${istAgeExpr} > 125`
+            );
+          default:
+            return undefined;
+        }
+      };
+      if ((op === 'in' || op === 'not_in') && Array.isArray(val)) {
+        const sub = val.map((v) => bandToSql(String(v))).filter((x): x is SQL => Boolean(x));
+        if (sub.length === 0) return undefined;
+        const combined = sub.length === 1 ? sub[0] : or(...sub);
+        return op === 'not_in' ? not(combined!) : combined;
+      }
+      const single = bandToSql(String(val || ''));
+      if (!single) return undefined;
+      return op === 'neq' ? not(single) : single;
+    }
     default:
       return undefined;
   }
@@ -586,6 +761,7 @@ export interface FilterableMemberSnapshot {
   bloodGroup?: string | null;
   gender: string | null;
   motherTongue: string | null;
+  isVoter?: boolean | null;
   attendedEventIds?: ReadonlySet<string>;
 }
 
@@ -639,6 +815,30 @@ function evaluateConditionOnSnapshot(
     if (op === 'not_in' && Array.isArray(val)) return !val.map(String).includes(mt);
     if (op === 'neq') return mt !== String(val);
     return mt === String(val);
+  }
+
+  if (cond.field === 'isVoter') {
+    const actual = rec.isVoter === true ? 'true' : rec.isVoter === false ? 'false' : 'not_provided';
+    if (op === 'is_empty') return rec.isVoter === null || rec.isVoter === undefined;
+    if (op === 'is_not_empty') return rec.isVoter === true || rec.isVoter === false;
+    const normList = (arr: unknown[]) =>
+      arr.map((item) => {
+        const b = normalizeIsVoterValue(item);
+        return b === true ? 'true' : b === false ? 'false' : 'not_provided';
+      });
+    if (op === 'in' && Array.isArray(val)) return normList(val).includes(actual);
+    if (op === 'not_in' && Array.isArray(val)) return !normList(val).includes(actual);
+    const s = String(val || '').trim().toLowerCase();
+    const target =
+      s === 'not_provided' || s === 'prefer_not_to_say' || s === 'unknown'
+        ? 'not_provided'
+        : normalizeIsVoterValue(val) === true
+          ? 'true'
+          : normalizeIsVoterValue(val) === false
+            ? 'false'
+            : '__invalid__';
+    if (op === 'neq') return actual !== target;
+    return actual === target;
   }
 
   if (cond.field === 'issuedDate') {

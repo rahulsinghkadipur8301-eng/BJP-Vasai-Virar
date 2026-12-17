@@ -14,6 +14,7 @@ import {
 } from '../data/dossier/schemesV2';
 import { Lang, RouteId, t } from '../data/dossier/types';
 import { PUBLIC_CIVIC_HELPLINES } from '../data/dossier/jansamparkOffices';
+import { VASAI_VIRAR_DESTINATIONS } from '../data/destinations';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
 
 const OfficeDirectory = lazyWithRetry(() =>
@@ -42,6 +43,11 @@ const BvaMembershipSection = lazyWithRetry(() =>
 const GovernmentSchemesSection = lazyWithRetry(() =>
   import('../components/schemes/GovernmentSchemesSection').then((m) => ({
     default: m.GovernmentSchemesSection
+  }))
+);
+const DiscoverVasaiVirarExplorer = lazyWithRetry(() =>
+  import('../components/explore/DiscoverVasaiVirarExplorer').then((m) => ({
+    default: m.DiscoverVasaiVirarExplorer
   }))
 );
 
@@ -449,6 +455,70 @@ export const HomeView: React.FC<HomeViewProps> = ({ currentLang, onNavigate }) =
               </div>
             ))}
           </div>
+        </div>
+      </section>
+
+      {/* ============================================================
+          11 · DISCOVER VASAI–VIRAR · 63 DESTINATIONS · GOOGLE MAPS
+         ============================================================ */}
+      <section
+        id="home-explore"
+        data-testid="home-explore"
+        aria-labelledby="heading-discover-vasai-virar"
+        className="bva-section bg-[#FAF9F6]/90 border-t border-[#E6DFD3]/85 scroll-mt-24"
+      >
+        <div className="bva-container space-y-8">
+          <header className="bva-section-header">
+            <p className="bva-section-eyebrow">
+              {t(
+                {
+                  mr: `वसई–विरार शोधा · ${VASAI_VIRAR_DESTINATIONS.length} पर्यटन स्थळे · GOOGLE MAPS`,
+                  en: `DISCOVER VASAI–VIRAR · ${VASAI_VIRAR_DESTINATIONS.length} DESTINATIONS · GOOGLE MAPS`,
+                  hi: `वसई–विरार खोजें · ${VASAI_VIRAR_DESTINATIONS.length} पर्यटन स्थल · GOOGLE MAPS`
+                },
+                currentLang
+              )}
+            </p>
+            <h2
+              id="heading-discover-vasai-virar"
+              className="bva-section-title mt-1.5"
+            >
+              {t(
+                {
+                  mr: 'मंदिरे, सागरी किल्ले, समुद्रकिनारे व वन्यजीवनाचा वेध',
+                  en: 'Explore Temples, Coastal Forts, Beaches & Wildlife',
+                  hi: 'मंदिर, तटीय किले, समुद्र तट और वन्यजीवन की खोज'
+                },
+                currentLang
+              )}
+            </h2>
+            <p className="bva-section-summary mt-2.5">
+              {(() => {
+                const verifiedCount = VASAI_VIRAR_DESTINATIONS.filter(
+                  (d) => d.coordinateStatus === 'verified'
+                ).length;
+                const nearbyCount = VASAI_VIRAR_DESTINATIONS.filter(
+                  (d) => d.outsideMunicipalLimits
+                ).length;
+                return t(
+                  {
+                    mr: `${verifiedCount} प्रमाणित नकाशा पिन · ${nearbyCount} नजीकची स्थळे (VVCMC बाहेर)`,
+                    en: `${verifiedCount} Verified Map Pins · ${nearbyCount} Nearby (Outside VVCMC)`,
+                    hi: `${verifiedCount} सत्यापित मानचित्र पिन · ${nearbyCount} निकटवर्ती स्थल (VVCMC बाहर)`
+                  },
+                  currentLang
+                );
+              })()}
+            </p>
+          </header>
+
+          <Suspense fallback={sectionFallback}>
+            <DiscoverVasaiVirarExplorer
+              currentLang={currentLang}
+              mode="embedded"
+              onOpenFullPage={() => onNavigate('explore', undefined, 'home-explore')}
+            />
+          </Suspense>
         </div>
       </section>
       </div>

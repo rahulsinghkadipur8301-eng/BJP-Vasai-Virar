@@ -764,40 +764,69 @@ html[lang="hi"] .bva-body-text {
 
 .bjp-motion-card-shell--mobile:hover,
 .bjp-motion-card-shell--mobile:active,
-.bjp-motion-card-shell--mobile[data-tilt-active='true'] {
+.bjp-motion-card-shell--mobile[data-tilt-active='true'],
+.bjp-motion-card-shell--mobile[data-expanded='true'] {
   background-color: rgba(255, 253, 248, 0.4);
   backdrop-filter: blur(14px) saturate(1.32);
   -webkit-backdrop-filter: blur(14px) saturate(1.32);
-  border-color: rgba(255, 255, 255, 0.58);
+  border-color: rgba(255, 162, 68, 0.68);
 }
 
-.bjp-motion-card-shell--desktop,
-.bjp-motion-card-shell--desktop:hover,
-.bjp-motion-card-shell--desktop[data-tilt-active='true'] {
+.bjp-motion-card-shell--desktop {
   background-color: rgba(255, 253, 248, 0.5);
   backdrop-filter: blur(16px) saturate(1.32);
   -webkit-backdrop-filter: blur(16px) saturate(1.32);
   border: 1px solid rgba(255, 255, 255, 0.55);
+  transition:
+    border-color 240ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 260ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.bjp-motion-card-shell--desktop .bjp-motion-card-specular {
+.bjp-motion-card-shell--desktop:hover,
+.bjp-motion-card-shell--desktop[data-tilt-active='true'],
+.bjp-motion-card-shell--desktop[data-expanded='true'] {
+  background-color: rgba(255, 253, 248, 0.5);
+  backdrop-filter: blur(16px) saturate(1.42);
+  -webkit-backdrop-filter: blur(16px) saturate(1.42);
+  border-color: rgba(255, 153, 51, 0.8);
+}
+
+/* Smooth saffron-amber-emerald color wash on hover/active/expanded */
+.bjp-motion-card-color-tint {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 148, 42, 0.22) 0%,
+    rgba(255, 228, 184, 0.1) 46%,
+    rgba(18, 107, 69, 0.18) 100%
+  );
   opacity: 0;
+  transition: opacity 260ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Razor-sharp 1.5px masked perimeter rim light that tracks cursor coordinates */
+.bjp-motion-card-shell:hover .bjp-motion-card-color-tint,
+.bjp-motion-card-shell[data-tilt-active='true'] .bjp-motion-card-color-tint,
+.bjp-motion-card-shell[data-expanded='true'] .bjp-motion-card-color-tint {
+  opacity: 1;
+}
+
+/* Interactive glowing perimeter rim light that tracks cursor coordinates & glows on hover */
 .bjp-motion-card-rim {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  padding: 1.5px;
+  padding: 2px;
   pointer-events: none;
   background: radial-gradient(
-    260px circle at var(--mx) var(--my),
-    rgba(255, 145, 36, 0.92) 0%,
-    rgba(255, 214, 138, 0.85) 28%,
-    rgba(18, 107, 69, 0.76) 58%,
-    rgba(255, 255, 255, 0.35) 84%,
-    rgba(255, 255, 255, 0.1) 100%
+    280px circle at var(--mx) var(--my),
+    rgba(255, 145, 36, 1) 0%,
+    rgba(255, 214, 138, 0.94) 30%,
+    rgba(18, 107, 69, 0.88) 62%,
+    rgba(255, 165, 64, 0.55) 86%,
+    rgba(255, 255, 255, 0.28) 100%
   );
   -webkit-mask:
     linear-gradient(#000 0 0) content-box,
@@ -807,8 +836,33 @@ html[lang="hi"] .bva-body-text {
     linear-gradient(#000 0 0) content-box,
     linear-gradient(#000 0 0);
   mask-composite: exclude;
-  opacity: calc(0.22 + var(--spot-alpha) * 0.78);
+  opacity: calc(0.24 + var(--spot-alpha) * 0.76);
+  transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.bjp-motion-card-shell:hover .bjp-motion-card-rim,
+.bjp-motion-card-shell[data-tilt-active='true'] .bjp-motion-card-rim,
+.bjp-motion-card-shell[data-expanded='true'] .bjp-motion-card-rim {
+  opacity: 1;
+}
+
+.bjp-motion-card-outer-glow {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 1.5px rgba(255, 153, 51, 0.78),
+    inset 0 0 20px rgba(255, 153, 51, 0.28),
+    inset 0 0 12px rgba(18, 107, 69, 0.18);
+  opacity: 0;
   transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.bjp-motion-card-shell:hover .bjp-motion-card-outer-glow,
+.bjp-motion-card-shell[data-tilt-active='true'] .bjp-motion-card-outer-glow,
+.bjp-motion-card-shell[data-expanded='true'] .bjp-motion-card-outer-glow {
+  opacity: 1;
 }
 
 /* Subtle continuous orbiting architectural rim glint */
@@ -848,7 +902,7 @@ html[lang="hi"] .bva-body-text {
   will-change: transform;
 }
 
-/* Specular optical frosted-glass sweep + cursor caustic highlight */
+/* Specular optical frosted-glass sweep + cursor caustic saffron-emerald highlight */
 .bjp-motion-card-specular {
   position: absolute;
   inset: 0;
@@ -857,20 +911,25 @@ html[lang="hi"] .bva-body-text {
   background:
     radial-gradient(
       270px circle at var(--mx) var(--my),
-      rgba(255, 255, 255, 0.52) 0%,
-      rgba(255, 168, 76, 0.14) 34%,
-      rgba(18, 107, 69, 0.06) 62%,
-      transparent 80%
+      rgba(255, 255, 255, 0.48) 0%,
+      rgba(255, 162, 64, 0.22) 34%,
+      rgba(18, 107, 69, 0.12) 64%,
+      transparent 82%
     ),
     linear-gradient(
       var(--glare-angle),
-      rgba(255, 255, 255, 0) 22%,
-      rgba(255, 255, 255, 0.34) 48%,
-      rgba(255, 196, 120, 0.1) 54%,
-      rgba(255, 255, 255, 0) 76%
+      rgba(255, 255, 255, 0) 20%,
+      rgba(255, 245, 230, 0.32) 48%,
+      rgba(255, 168, 76, 0.16) 55%,
+      rgba(255, 255, 255, 0) 78%
     );
-  opacity: calc(var(--spot-alpha) * 0.65);
+  opacity: calc(var(--spot-alpha) * 0.78);
   transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.bjp-motion-card-shell:hover .bjp-motion-card-specular,
+.bjp-motion-card-shell[data-tilt-active='true'] .bjp-motion-card-specular {
+  opacity: calc(0.32 + var(--spot-alpha) * 0.56);
 }
 
 /* Cursor-tracked radiant headline text highlight overlay (high-contrast Saffron -> Deep Amber -> Emerald, never pale white) */

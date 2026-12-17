@@ -1,10 +1,12 @@
 import crypto from 'node:crypto';
 import express from 'express';
-import { and, count, desc, eq, ne, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, isNull, ne, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
   bvaAttendanceCorrections,
   bvaEventAttendance,
+  bvaEventOrganizerAccounts,
+  bvaEventOrganizerSessions,
   bvaEventScanEvents,
   bvaEventStaffAssignments,
   bvaEvents,
@@ -17,9 +19,17 @@ import {
 import {
   getIstDateKey,
   isValidMembershipCode,
-  normalizeMembershipCode
+  normalizeMembershipCode,
+  sanitizeCardText
 } from '../utils/membershipRules.ts';
 import { buildSignedPhotoRouteUrl } from './membershipSecurity.ts';
+import {
+  hashEventPassword,
+  isValidEventUsername,
+  normalizeEventUsername,
+  readEnvEventOrganizer,
+  validateEventPasswordStrength
+} from './eventPortalAuth.ts';
 import { safeErrorMessage } from './logRedactor.ts';
 import { decryptMemberMobile, generateEntityId, maskMobileLast4 } from './opsCrypto.ts';
 import { hasPermission } from './opsRbac.ts';
@@ -1100,6 +1110,366 @@ export function createOpsEventsV7Router(deps: OpsV7Dependencies): express.Router
       } catch (err) {
         console.error('POST /v7/events/:eventId/export failed:', err);
         return res.status(503).json({ code: 'EVENT_EXPORT_FAILED', message: 'Unable to export event attendance.' });
+      }
+    }
+  );
+
+  // ============================================================================
+  // 8. ADMIN-MANAGED EVENT PORTAL LOGINS (PASSWORD ONLY — ZERO AUTHENTICATOR)
+  // ============================================================================
+  const requireEventLoginManager: express.RequestHandler = (req: OpsRequest, res, next) => {
+    const staff = req.staff;
+    if (!staff) {
+      return res.status(401).json({ code: 'UNAUTHORIZED', message: 'Staff authentication required.' });
+    }
+    if (!hasPermission(staff.role, 'events:manage') && !hasPermission(staff.role, 'staff:manage')) {
+      return res.status(403).json({
+        code: 'FORBIDDEN',
+        message: 'Requires events:manage or staff:manage permission to manage Event Portal logins.'
+      });
+    }
+    return next();
+  };
+
+  router.get(
+    '/event-organizers',
+    deps.requireVerifiedStaff,
+    requireEventLoginManager,
+    async (_req: OpsRequest, res) => {
+      try {
+        const now = new Date();
+        const [accounts, sessionCounts] = await Promise.all([
+          db
+            .select({
+              id: bvaEventOrganizerAccounts.id,
+              username: bvaEventOrganizerAccounts.username,
+              displayName: bvaEventOrganizerAccounts.displayName,
+              credentialVersion: bvaEventOrganizerAccounts.credentialVersion,
+              status: bvaEventOrganizerAccounts.status,
+              createdByStaffEmail: bvaEventOrganizerAccounts.createdByStaffEmail,
+              lastLoginAt: bvaEventOrganizerAccounts.lastLoginAt,
+              rotatedAt: bvaEventOrganizerAccounts.rotatedAt,
+              createdAt: bvaEventOrganizerAccounts.createdAt,
+              updatedAt: bvaEventOrganizerAccounts.updatedAt
+            })
+            .from(bvaEventOrganizerAccounts)
+            .orderBy(desc(bvaEventOrganizerAccounts.createdAt)),
+          db
+            .select({
+              accountId: bvaEventOrganizerSessions.accountId,
+              activeSessions: count()
+            })
+            .from(bvaEventOrganizerSessions)
+            .where(
+              and(
+                isNull(bvaEventOrganizerSessions.revokedAt),
+                gt(bvaEventOrganizerSessions.expiresAt, now)
+              )
+            )
+            .groupBy(bvaEventOrganizerSessions.accountId)
+        ]);
+
+        const sessMap = new Map<number, number>();
+        for (const row of sessionCounts) {
+          if (row.accountId !== null) sessMap.set(row.accountId, Number(row.activeSessions ?? 0));
+        }
+
+        const envOrg = readEnvEventOrganizer();
+
+        return res.status(200).json({
+          accounts: accounts.map((a) => ({
+            id: a.id,
+            username: a.username,
+            displayName: a.displayName,
+            status: a.status,
+            credentialVersion: a.credentialVersion,
+            createdByStaffEmail: a.createdByStaffEmail || null,
+            activeSessions: sessMap.get(a.id) ?? 0,
+            lastLoginAt: a.lastLoginAt ? a.lastLoginAt.toISOString() : null,
+            lastLoginAtIst: a.lastLoginAt ? formatIstTimestamp(a.lastLoginAt) : null,
+            rotatedAt: a.rotatedAt ? a.rotatedAt.toISOString() : null,
+            createdAt: a.createdAt.toISOString(),
+            createdAtIst: formatIstTimestamp(a.createdAt)
+          })),
+          envFallbackConfigured: Boolean(envOrg),
+          envFallbackUsername: envOrg ? envOrg.username : null
+        });
+      } catch (err) {
+        console.error('GET /v7/event-organizers failed:', safeErrorMessage(err));
+        return res.status(503).json({
+          code: 'ORGANIZER_LIST_FAILED',
+          message: 'Unable to load Event Portal organizer accounts right now.'
+        });
+      }
+    }
+  );
+
+  router.post(
+    '/event-organizers',
+    express.json({ limit: '16kb' }),
+    deps.requireVerifiedStaff,
+    requireEventLoginManager,
+    async (req: OpsRequest, res) => {
+      const staff = req.staff!;
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const username = normalizeEventUsername(body.username);
+      const displayName =
+        typeof body.displayName === 'string' && body.displayName.trim()
+          ? sanitizeCardText(body.displayName).slice(0, 80)
+          : 'BVA Event Organizer';
+      const password = typeof body.password === 'string' ? body.password : '';
+
+      if (!isValidEventUsername(username)) {
+        return res.status(400).json({
+          code: 'INVALID_USERNAME',
+          message:
+            'Enter a valid Gmail/Email address or User ID (3 to 120 characters: letters, numbers, ., _, +, -, @).'
+        });
+      }
+      const pwCheck = validateEventPasswordStrength(password);
+      if (!pwCheck.valid) {
+        return res.status(400).json({
+          code: 'WEAK_PASSWORD',
+          message: pwCheck.reason || 'Choose a stronger password.'
+        });
+      }
+
+      try {
+        const existing = await db
+          .select({ id: bvaEventOrganizerAccounts.id })
+          .from(bvaEventOrganizerAccounts)
+          .where(eq(bvaEventOrganizerAccounts.username, username))
+          .limit(1);
+        if (existing[0]) {
+          return res.status(409).json({
+            code: 'USERNAME_ALREADY_EXISTS',
+            message: 'An Event Portal login with this Gmail / User ID already exists.'
+          });
+        }
+
+        const { hash, salt } = hashEventPassword(password);
+        const inserted = await db
+          .insert(bvaEventOrganizerAccounts)
+          .values({
+            username,
+            displayName,
+            passwordHash: hash,
+            passwordSalt: salt,
+            credentialVersion: 1,
+            status: 'active',
+            createdByStaffEmail: staff.email
+          })
+          .returning();
+
+        const acc = inserted[0];
+        await deps.writeAuditLog({
+          staffEmail: staff.email,
+          staffRole: staff.role,
+          actionType: 'EVENT_ORGANIZER_CREATED',
+          targetRef: acc.username,
+          outcome: 'allowed',
+          metadata: { accountId: acc.id, displayName: acc.displayName, mfaRequired: false },
+          clientIp: deps.getClientIp(req)
+        });
+
+        return res.status(201).json({
+          account: {
+            id: acc.id,
+            username: acc.username,
+            displayName: acc.displayName,
+            status: acc.status,
+            credentialVersion: acc.credentialVersion,
+            createdByStaffEmail: acc.createdByStaffEmail,
+            activeSessions: 0,
+            lastLoginAt: null,
+            lastLoginAtIst: null,
+            createdAt: acc.createdAt.toISOString(),
+            createdAtIst: formatIstTimestamp(acc.createdAt)
+          }
+        });
+      } catch (err) {
+        console.error('POST /v7/event-organizers failed:', safeErrorMessage(err));
+        return res.status(503).json({
+          code: 'ORGANIZER_CREATE_FAILED',
+          message: 'Unable to create Event Portal login right now.'
+        });
+      }
+    }
+  );
+
+  router.patch(
+    '/event-organizers/:id',
+    express.json({ limit: '16kb' }),
+    deps.requireVerifiedStaff,
+    requireEventLoginManager,
+    async (req: OpsRequest, res) => {
+      const staff = req.staff!;
+      const accountId = Number(req.params.id);
+      if (!Number.isInteger(accountId) || accountId <= 0) {
+        return res.status(400).json({ code: 'INVALID_ACCOUNT_ID', message: 'Invalid organizer ID.' });
+      }
+
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const newPassword = typeof body.newPassword === 'string' ? body.newPassword : '';
+      const newStatus =
+        body.status === 'active' || body.status === 'suspended' ? body.status : undefined;
+      const newDisplayName =
+        typeof body.displayName === 'string' && body.displayName.trim()
+          ? sanitizeCardText(body.displayName).slice(0, 80)
+          : undefined;
+
+      if (!newPassword && !newStatus && !newDisplayName) {
+        return res.status(400).json({
+          code: 'NO_CHANGES',
+          message: 'Provide a new password, status change, or display name.'
+        });
+      }
+
+      if (newPassword) {
+        const pwCheck = validateEventPasswordStrength(newPassword);
+        if (!pwCheck.valid) {
+          return res.status(400).json({
+            code: 'WEAK_PASSWORD',
+            message: pwCheck.reason || 'Choose a stronger password.'
+          });
+        }
+      }
+
+      try {
+        const existingRows = await db
+          .select()
+          .from(bvaEventOrganizerAccounts)
+          .where(eq(bvaEventOrganizerAccounts.id, accountId))
+          .limit(1);
+        const current = existingRows[0];
+        if (!current) {
+          return res.status(404).json({ code: 'NOT_FOUND', message: 'Event Portal login not found.' });
+        }
+
+        const now = new Date();
+        const updates: Partial<typeof bvaEventOrganizerAccounts.$inferInsert> = {
+          updatedAt: now
+        };
+        let revokeSessions = false;
+
+        if (newDisplayName) updates.displayName = newDisplayName;
+        if (newStatus) {
+          updates.status = newStatus;
+          if (newStatus === 'suspended') revokeSessions = true;
+        }
+        if (newPassword) {
+          const { hash, salt } = hashEventPassword(newPassword);
+          updates.passwordHash = hash;
+          updates.passwordSalt = salt;
+          updates.credentialVersion = current.credentialVersion + 1;
+          updates.rotatedAt = now;
+          revokeSessions = true;
+        }
+
+        const [updated] = await db
+          .update(bvaEventOrganizerAccounts)
+          .set(updates)
+          .where(eq(bvaEventOrganizerAccounts.id, accountId))
+          .returning();
+
+        if (revokeSessions) {
+          await db
+            .update(bvaEventOrganizerSessions)
+            .set({ revokedAt: now })
+            .where(
+              and(
+                eq(bvaEventOrganizerSessions.accountId, accountId),
+                isNull(bvaEventOrganizerSessions.revokedAt)
+              )
+            );
+        }
+
+        await deps.writeAuditLog({
+          staffEmail: staff.email,
+          staffRole: staff.role,
+          actionType: 'EVENT_ORGANIZER_UPDATED',
+          targetRef: updated.username,
+          outcome: 'allowed',
+          metadata: {
+            accountId,
+            passwordReset: Boolean(newPassword),
+            statusChanged: newStatus || null,
+            sessionsRevoked: revokeSessions
+          },
+          clientIp: deps.getClientIp(req)
+        });
+
+        return res.status(200).json({
+          account: {
+            id: updated.id,
+            username: updated.username,
+            displayName: updated.displayName,
+            status: updated.status,
+            credentialVersion: updated.credentialVersion,
+            createdByStaffEmail: updated.createdByStaffEmail || null,
+            lastLoginAt: updated.lastLoginAt ? updated.lastLoginAt.toISOString() : null,
+            lastLoginAtIst: updated.lastLoginAt ? formatIstTimestamp(updated.lastLoginAt) : null,
+            rotatedAt: updated.rotatedAt ? updated.rotatedAt.toISOString() : null
+          }
+        });
+      } catch (err) {
+        console.error('PATCH /v7/event-organizers/:id failed:', safeErrorMessage(err));
+        return res.status(503).json({
+          code: 'ORGANIZER_UPDATE_FAILED',
+          message: 'Unable to update Event Portal login right now.'
+        });
+      }
+    }
+  );
+
+  router.post(
+    '/event-organizers/:id/revoke-sessions',
+    deps.requireVerifiedStaff,
+    requireEventLoginManager,
+    async (req: OpsRequest, res) => {
+      const staff = req.staff!;
+      const accountId = Number(req.params.id);
+      if (!Number.isInteger(accountId) || accountId <= 0) {
+        return res.status(400).json({ code: 'INVALID_ACCOUNT_ID', message: 'Invalid organizer ID.' });
+      }
+      try {
+        const rows = await db
+          .select({ id: bvaEventOrganizerAccounts.id, username: bvaEventOrganizerAccounts.username })
+          .from(bvaEventOrganizerAccounts)
+          .where(eq(bvaEventOrganizerAccounts.id, accountId))
+          .limit(1);
+        if (!rows[0]) {
+          return res.status(404).json({ code: 'NOT_FOUND', message: 'Event Portal login not found.' });
+        }
+
+        const now = new Date();
+        await db
+          .update(bvaEventOrganizerSessions)
+          .set({ revokedAt: now })
+          .where(
+            and(
+              eq(bvaEventOrganizerSessions.accountId, accountId),
+              isNull(bvaEventOrganizerSessions.revokedAt)
+            )
+          );
+
+        await deps.writeAuditLog({
+          staffEmail: staff.email,
+          staffRole: staff.role,
+          actionType: 'EVENT_ORGANIZER_SESSIONS_REVOKED',
+          targetRef: rows[0].username,
+          outcome: 'allowed',
+          metadata: { accountId },
+          clientIp: deps.getClientIp(req)
+        });
+
+        return res.status(200).json({ revoked: true, accountId });
+      } catch (err) {
+        console.error('POST /v7/event-organizers/:id/revoke-sessions failed:', safeErrorMessage(err));
+        return res.status(503).json({
+          code: 'REVOKE_FAILED',
+          message: 'Unable to revoke Event Portal sessions right now.'
+        });
       }
     }
   );

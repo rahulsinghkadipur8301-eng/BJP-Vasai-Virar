@@ -46,7 +46,6 @@ if (typeof window !== 'undefined') {
 
   (window as unknown as { gm_authFailure?: () => void }).gm_authFailure = () => {
     markSessionMapConfigFailed();
-    window.dispatchEvent(new CustomEvent(GOOGLE_MAPS_QUOTA_EXCEEDED_EVENT));
     window.dispatchEvent(
       new CustomEvent(GOOGLE_MAPS_CONFIG_FAILED_EVENT, { detail: { category: 'auth' } })
     );

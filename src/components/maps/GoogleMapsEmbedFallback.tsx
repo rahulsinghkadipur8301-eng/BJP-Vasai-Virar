@@ -46,7 +46,7 @@ export const GoogleMapsEmbedFallback: React.FC<GoogleMapsEmbedFallbackProps> = (
   return (
     <div
       data-testid="live-google-map-embed"
-      className="relative w-full h-full bg-[#FAF9F5]"
+      className="relative w-full h-full bg-[#FAF9F6]"
     >
       <iframe
         key={`${lat.toFixed(5)}-${lng.toFixed(5)}-${zoom}-${mapMode}-${lang}`}
@@ -64,9 +64,9 @@ export const GoogleMapsEmbedFallback: React.FC<GoogleMapsEmbedFallbackProps> = (
             href={directionsUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="pointer-events-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/95 hover:bg-[#FFF033] text-[#0A1B42] border border-[#0A1B42]/20 shadow-md text-[11px] font-extrabold transition-colors max-w-full"
+            className="pointer-events-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FFFDF8]/95 hover:bg-[#FFF4E8] text-[#15191D] border border-[#E6DFD3] hover:border-[#E87722] shadow-md text-[11px] font-extrabold transition-colors max-w-full"
           >
-            <Navigation className="w-3.5 h-3.5 text-[#073997] shrink-0" />
+            <Navigation className="w-3.5 h-3.5 text-[#126B45] shrink-0" />
             <span className="truncate font-marathi">{title}</span>
             <ExternalLink className="w-3 h-3 shrink-0 opacity-70" />
           </a>

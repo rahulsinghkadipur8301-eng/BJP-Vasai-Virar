@@ -122,10 +122,11 @@ export function createOpsAnalyticsV7Router(deps: OpsV7Dependencies): express.Rou
           db.select().from(bvaWards),
           db
             .select({
-              issuedAt: bvaMemberships.issuedAt,
-              recordStatus: bvaMemberships.recordStatus
+              istDate: sql<string>`TO_CHAR((${bvaMemberships.issuedAt} AT TIME ZONE 'Asia/Kolkata'), 'YYYY-MM-DD')`,
+              total: sql<number>`COUNT(*)::int`
             })
-            .from(bvaMemberships),
+            .from(bvaMemberships)
+            .groupBy(sql`TO_CHAR((${bvaMemberships.issuedAt} AT TIME ZONE 'Asia/Kolkata'), 'YYYY-MM-DD')`),
           db
             .select({
               totalIssuances: sql<number>`COUNT(*)::int`,
@@ -187,12 +188,14 @@ export function createOpsAnalyticsV7Router(deps: OpsV7Dependencies): express.Rou
         }
 
         for (const row of dailyRows) {
-          const istDate = getIstDateKey(row.issuedAt);
-          dailyMap.set(istDate, (dailyMap.get(istDate) || 0) + 1);
+          const istDate = row.istDate;
+          if (!istDate) continue;
+          const cnt = Number(row.total ?? 0);
+          dailyMap.set(istDate, (dailyMap.get(istDate) || 0) + cnt);
           const wk = getIsoWeekKey(istDate);
-          weeklyMap.set(wk, (weeklyMap.get(wk) || 0) + 1);
+          weeklyMap.set(wk, (weeklyMap.get(wk) || 0) + cnt);
           const mo = istDate.slice(0, 7);
-          monthlyMap.set(mo, (monthlyMap.get(mo) || 0) + 1);
+          monthlyMap.set(mo, (monthlyMap.get(mo) || 0) + cnt);
         }
 
         const dailySeries = Array.from(dailyMap.entries())
@@ -310,7 +313,8 @@ export function createOpsAnalyticsV7Router(deps: OpsV7Dependencies): express.Rou
               dateOfBirth: bvaMemberships.dateOfBirth,
               bloodGroup: bvaMemberships.bloodGroup,
               gender: bvaMemberships.gender,
-              motherTongue: bvaMemberships.motherTongue
+              motherTongue: bvaMemberships.motherTongue,
+              isVoter: bvaMemberships.isVoter
             })
             .from(bvaMemberships)
             .where(eq(bvaMemberships.residentialWardId, wardIdFilter))
@@ -331,7 +335,8 @@ export function createOpsAnalyticsV7Router(deps: OpsV7Dependencies): express.Rou
               dateOfBirth: bvaMemberships.dateOfBirth,
               bloodGroup: bvaMemberships.bloodGroup,
               gender: bvaMemberships.gender,
-              motherTongue: bvaMemberships.motherTongue
+              motherTongue: bvaMemberships.motherTongue,
+              isVoter: bvaMemberships.isVoter
             })
             .from(bvaMemberships),
       db.select({ wardId: bvaWards.wardId, wardNumber: bvaWards.wardNumber }).from(bvaWards),
@@ -370,6 +375,7 @@ export function createOpsAnalyticsV7Router(deps: OpsV7Dependencies): express.Rou
       bloodGroup: m.bloodGroup,
       gender: m.gender,
       motherTongue: m.motherTongue,
+      isVoter: m.isVoter ?? null,
       attendedEventIds: attendanceMap.get(m.membershipCode)
     }));
   }

@@ -884,6 +884,53 @@ export function formatMotherTongueLabel(
   return opt[lang];
 }
 
+export type VoterStatusCode = 'yes' | 'no' | 'prefer_not_to_say';
+
+export const VOTER_STATUS_OPTIONS: readonly LocalizedOption<VoterStatusCode>[] = [
+  { value: 'yes', en: 'Registered Voter (Yes)', mr: 'नोंदणीकृत मतदार (होय)', hi: 'पंजीकृत मतदाता (हाँ)' },
+  { value: 'no', en: 'Non-Voter (No)', mr: 'मतदार नाही (नाही)', hi: 'गैर-मतदाता (नहीं)' },
+  {
+    value: 'prefer_not_to_say',
+    en: 'Prefer not to say',
+    mr: 'सांगू इच्छित नाही',
+    hi: 'नहीं बताना चाहते'
+  }
+] as const;
+
+export function normalizeIsVoterValue(raw: unknown): boolean | null {
+  if (raw === true) return true;
+  if (raw === false) return false;
+  if (typeof raw === 'string') {
+    const cleaned = raw.trim().toLowerCase();
+    if (cleaned === 'true' || cleaned === 'yes' || cleaned === '1' || cleaned === 'voter') {
+      return true;
+    }
+    if (
+      cleaned === 'false' ||
+      cleaned === 'no' ||
+      cleaned === '0' ||
+      cleaned === 'non_voter' ||
+      cleaned === 'non-voter'
+    ) {
+      return false;
+    }
+  }
+  return null;
+}
+
+export function formatVoterStatusLabel(
+  val: boolean | null | undefined,
+  lang: CardLanguage = 'en'
+): string {
+  if (val === true) {
+    return lang === 'mr' ? 'नोंदणीकृत मतदार (होय)' : lang === 'hi' ? 'पंजीकृत मतदाता (हाँ)' : 'Voter (Yes)';
+  }
+  if (val === false) {
+    return lang === 'mr' ? 'मतदार नाही (नाही)' : lang === 'hi' ? 'गैर-मतदाता (नहीं)' : 'Non-Voter (No)';
+  }
+  return lang === 'mr' ? 'नमूद नाही' : lang === 'hi' ? 'उपलब्ध नहीं' : 'Not provided';
+}
+
 export type AgeBandKey = 'under_18' | '18_25' | '26_35' | '36_45' | '46_60' | 'over_60' | 'unknown';
 
 export const AGE_BAND_LABELS: Record<AgeBandKey, string> = {
@@ -978,6 +1025,7 @@ export interface MembershipDraftInput {
   genderSelfDescribe?: string;
   motherTongue?: MotherTongueCode | '' | null;
   motherTongueOther?: string;
+  isVoter?: boolean | null;
 }
 
 export type MembershipRecordStatus = 'active' | 'cancelled' | 'revoked';

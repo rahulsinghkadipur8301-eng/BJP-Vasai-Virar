@@ -331,6 +331,7 @@ export const bvaMemberships = pgTable(
     genderSelfDescribe: text('gender_self_describe'),
     motherTongue: text('mother_tongue'), // marathi | hindi | gujarati | ... | other | prefer_not_to_say | null (NEVER shown on card or public QR)
     motherTongueOther: text('mother_tongue_other'),
+    isVoter: boolean('is_voter'),
     cardVersion: integer('card_version').notNull().default(1),
     cardStatus: text('card_status').notNull().default('issued'), // issued | regenerated | pending | revoked
     cardGeneratedAt: timestamp('card_generated_at', { withTimezone: true }),
@@ -355,6 +356,7 @@ export const bvaMemberships = pgTable(
     index('idx_bva_memberships_ref_named').on(table.referrerNamedOwnerId),
     index('idx_bva_memberships_gender').on(table.gender),
     index('idx_bva_memberships_mother_tongue').on(table.motherTongue),
+    index('idx_bva_memberships_is_voter').on(table.isVoter),
     index('idx_bva_memberships_blood_group').on(table.bloodGroup),
     index('idx_bva_memberships_constituency').on(table.assemblyConstituency),
     index('idx_bva_memberships_card_status').on(table.cardStatus),
@@ -777,6 +779,7 @@ export const bvaEventOrganizerAccounts = pgTable(
     passwordSalt: text('password_salt').notNull(),
     credentialVersion: integer('credential_version').notNull().default(1),
     status: text('status').notNull().default('active'), // active | suspended
+    createdByStaffEmail: text('created_by_staff_email'),
     lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
     rotatedAt: timestamp('rotated_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),

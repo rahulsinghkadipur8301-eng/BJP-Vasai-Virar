@@ -17,7 +17,8 @@ export const HOME_SECTION_ANCHORS: HomeSectionAnchor[] = [
   { route: 'development', sectionId: 'home-development' },
   { route: 'membership', sectionId: 'home-membership' },
   { route: 'work', sectionId: 'home-national-schemes' },
-  { route: 'contact', sectionId: 'home-contacts' }
+  { route: 'contact', sectionId: 'home-contacts' },
+  { route: 'explore', sectionId: 'home-explore' }
 ];
 
 export function getHomeSectionIdForRoute(route: RouteId): string | null {

@@ -126,6 +126,7 @@ export async function fetchVerifiedWards(
     const res = await fetch(apiUrl('/api/memberships/wards'), {
       method: 'GET',
       headers: { Accept: 'application/json' },
+      cache: 'no-cache',
       signal
     });
     if (!res.ok) return [];
@@ -145,11 +146,20 @@ export async function fetchLocationReferenceBundle(
     const res = await fetch(apiUrl('/api/memberships/locations'), {
       method: 'GET',
       headers: { Accept: 'application/json' },
+      cache: 'no-cache',
       signal
     });
     if (!res.ok) return null;
     const data = (await res.json().catch(() => null)) as LocationReferenceBundle | null;
-    if (!data || !Array.isArray(data.jurisdictions) || !Array.isArray(data.towns)) {
+    if (
+      !data ||
+      !Array.isArray(data.jurisdictions) ||
+      !Array.isArray(data.towns) ||
+      !Array.isArray(data.wards) ||
+      data.wards.length === 0 ||
+      !Array.isArray(data.localities) ||
+      data.localities.length === 0
+    ) {
       return null;
     }
     return data;

@@ -40,8 +40,8 @@ export default defineConfig(({mode}) => {
           short_name: 'BJP VVP',
           description:
             'Explore BJP Vasai Virar Palghar — leadership, organisational information, election records, regional infrastructure, public schemes, and civic resources.',
-          theme_color: '#FF6B00',
-          background_color: '#FAF9F5',
+          theme_color: '#FF9933',
+          background_color: '#FAF9F6',
           display: 'standalone',
           start_url: '/',
           scope: '/',
@@ -127,9 +127,10 @@ export default defineConfig(({mode}) => {
             },
             {
               urlPattern: /\/api\/memberships\/(wards|locations)(\?.*)?$/i,
-              handler: 'StaleWhileRevalidate',
+              handler: 'NetworkFirst',
               options: {
                 cacheName: 'bjp-vvp-reference-api-cache',
+                networkTimeoutSeconds: 4,
                 expiration: {
                   maxEntries: 20,
                   maxAgeSeconds: 60 * 60 * 24,

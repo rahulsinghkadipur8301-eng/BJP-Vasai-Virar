@@ -1,6 +1,5 @@
-import React from 'react';
+import React, { useLayoutEffect } from 'react';
 import { DiscoverVasaiVirarExplorer } from '../components/explore/DiscoverVasaiVirarExplorer';
-import { SectionHeader } from '../components/common/SectionHeader';
 import { AmbientMotionBackdrop } from '../components/AmbientMotionBackdrop';
 import { Lang, t } from '../data/dossier/types';
 import { VASAI_VIRAR_DESTINATIONS } from '../data/destinations';
@@ -11,45 +10,60 @@ interface ExploreRegionViewProps {
 }
 
 export const ExploreRegionView: React.FC<ExploreRegionViewProps> = ({ currentLang }) => {
+  useLayoutEffect(() => {
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+    }
+  }, []);
+
   const verifiedPinCount = VASAI_VIRAR_DESTINATIONS.filter(
     (d) => d.coordinateStatus === 'verified'
   ).length;
   const nearbyCount = VASAI_VIRAR_DESTINATIONS.filter((d) => d.outsideMunicipalLimits).length;
 
   return (
-    <div className="w-full bg-[#FAF9F5]/60">
-      <section className="relative overflow-hidden w-full bg-[#FAF9F5] text-[#111827] border-b border-[#E5E7EB] bva-section">
+    <div className="w-full bg-[#FAF9F6]">
+      <section className="relative overflow-hidden w-full bg-[#F5F2EB]/60 text-[#15191D] border-b border-[#E6DFD3] bva-section">
         <AmbientMotionBackdrop variant="warm" />
         <div className="bva-container relative z-10 space-y-5">
-          <SectionHeader
-            as="h1"
-            eyebrow={
-              currentLang === 'mr'
-                ? `वसई–विरार–पालघर पर्यटन व वारसा शोधक · ${VASAI_VIRAR_DESTINATIONS.length} स्थळे · GOOGLE MAPS`
+          <div className="bva-section-header space-y-2.5">
+            <p className="bva-section-eyebrow">
+              {currentLang === 'mr'
+                ? `वसई–विरार शोधा · ${VASAI_VIRAR_DESTINATIONS.length} पर्यटन स्थळे · GOOGLE MAPS`
                 : currentLang === 'hi'
-                ? `वसई–विरार–पालघर पर्यटन एवं विरासत एक्सप्लोरर · ${VASAI_VIRAR_DESTINATIONS.length} स्थल`
-                : `EXPLORE VASAI–VIRAR–PALGHAR · ${VASAI_VIRAR_DESTINATIONS.length} DESTINATIONS · GOOGLE MAPS`
-            }
-            title={
-              currentLang === 'mr'
-                ? 'मंदिरे, समुद्रकिनारे, ऐतिहासिक किल्ले, निसर्ग व पालघर जिल्हा'
+                ? `वसई–विरार खोजें · ${VASAI_VIRAR_DESTINATIONS.length} पर्यटन स्थल · GOOGLE MAPS`
+                : `DISCOVER VASAI–VIRAR · ${VASAI_VIRAR_DESTINATIONS.length} DESTINATIONS · GOOGLE MAPS`}
+            </p>
+            <h1 className="bva-section-title">
+              {currentLang === 'mr'
+                ? 'मंदिरे, सागरी किल्ले, समुद्रकिनारे व वन्यजीवनाचा वेध'
                 : currentLang === 'hi'
-                ? 'मंदिर, समुद्र तट, ऐतिहासिक किले, प्रकृति और पालघर जिला'
-                : 'Temples, Beaches, Coastal Forts, Wildlife & Palghar District'
-            }
-            summary={`${verifiedPinCount} ${
-              currentLang === 'mr' ? 'प्रमाणित पिन' : 'Verified Map Pins'
-            } · ${nearbyCount} ${
-              currentLang === 'mr' ? 'नजीकची स्थळे (VVCMC बाहेर)' : 'Nearby (Outside VVCMC)'
-            } · 8 ${currentLang === 'mr' ? 'पालघर तालुके' : 'Palghar Talukas'}`}
-            className="!pb-0"
-          />
+                ? 'मंदिर, तटीय किले, समुद्र तट और वन्यजीवन की खोज'
+                : 'Explore Temples, Coastal Forts, Beaches & Wildlife'}
+            </h1>
+            <p className="bva-section-summary">
+              {verifiedPinCount}{' '}
+              {currentLang === 'mr'
+                ? 'प्रमाणित नकाशा पिन'
+                : currentLang === 'hi'
+                ? 'सत्यापित मानचित्र पिन'
+                : 'Verified Map Pins'}{' '}
+              · {nearbyCount}{' '}
+              {currentLang === 'mr'
+                ? 'नजीकची स्थळे (VVCMC बाहेर)'
+                : currentLang === 'hi'
+                ? 'निकटवर्ती स्थल (VVCMC बाहर)'
+                : 'Nearby (Outside VVCMC)'}
+            </p>
+          </div>
 
           <div className="flex flex-wrap items-center justify-center gap-2">
             {PALGHAR_EIGHT_TALUKAS.map((taluka, idx) => (
               <span
                 key={idx}
-                className="px-3 py-1 rounded-lg bg-white border border-[#FF6B00]/25 text-xs font-bold text-[#111827] font-marathi"
+                className="bjp-glass-card px-3 py-1 rounded-lg text-xs font-bold text-[#15191D] font-marathi"
               >
                 {t(taluka, currentLang)}
               </span>
@@ -58,7 +72,7 @@ export const ExploreRegionView: React.FC<ExploreRegionViewProps> = ({ currentLan
         </div>
       </section>
 
-      <section className="py-8 lg:py-10">
+      <section className="py-8 lg:py-10 pb-24 lg:pb-12 bg-[#FAF9F6]">
         <div className="bva-container">
           <DiscoverVasaiVirarExplorer currentLang={currentLang} mode="fullpage" />
         </div>

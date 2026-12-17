@@ -36,7 +36,7 @@ export const EventPortalLogin: React.FC<EventPortalLoginProps> = ({
 
     const cleanUser = username.trim();
     if (!cleanUser || !password) {
-      setErrorMsg('Enter both your username and password to continue.');
+      setErrorMsg('Enter both your Gmail / User ID and password to continue.');
       return;
     }
 
@@ -132,8 +132,21 @@ export const EventPortalLogin: React.FC<EventPortalLoginProps> = ({
             <p className="text-sm text-[#475569] leading-relaxed">
               {needsSetup
                 ? 'Set up the organizer account for the BJP Vasai Virar Palghar Event Information Portal.'
-                : 'Sign in to manage event scheduling, live QR attendance check-ins, and attendance reporting.'}
+                : 'Sign in with your admin-issued Gmail / User ID and password to manage events, QR check-ins, and attendance reporting.'}
             </p>
+          </div>
+
+          <div
+            data-testid="event-login-no-authenticator-notice"
+            className="rounded-xl bg-[#F4F7FC] border border-[#DCE3EE] px-3.5 py-2.5 text-xs text-[#0A1B42] flex items-start gap-2.5"
+          >
+            <ShieldCheck className="w-4 h-4 text-[#073997] shrink-0 mt-0.5" aria-hidden="true" />
+            <div>
+              <p className="font-bold">Password Login Only · No Authenticator Required</p>
+              <p className="text-[11px] text-[#475569] mt-0.5 leading-snug">
+                No Google Authenticator / 2FA code is needed here. If you forgot your password, an Operations Centre admin can issue or reset a Gmail / User ID login under Events &amp; Attendance.
+              </p>
+            </div>
           </div>
 
           {sessionMessage && (
@@ -181,13 +194,13 @@ export const EventPortalLogin: React.FC<EventPortalLoginProps> = ({
                 htmlFor="event-username"
                 className="block text-xs font-bold uppercase tracking-wider text-[#0A1B42] mb-1.5"
               >
-                Username
+                Gmail / Email or User ID
               </label>
               <input
                 id="event-username"
                 name="username"
                 type="text"
-                inputMode="text"
+                inputMode="email"
                 autoComplete="username"
                 autoCapitalize="none"
                 autoCorrect="off"
@@ -196,7 +209,7 @@ export const EventPortalLogin: React.FC<EventPortalLoginProps> = ({
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="Enter organizer username"
+                placeholder="e.g. coordinator@gmail.com or event-desk"
                 className="w-full min-h-[48px] px-3.5 rounded-xl border border-slate-300 bg-white text-base text-[#0A1B42] focus:outline-none focus:ring-2 focus:ring-[#073997] focus:border-[#073997]"
               />
             </div>

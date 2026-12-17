@@ -16,7 +16,12 @@ import {
   getNextHeroTrioIndex
 } from '../utils/heroConfig';
 import { computePointerNormalized } from '../utils/heroMotionMath';
+import {
+  REGIONAL_GROWTH_ACCORDION_LABELS,
+  pickLocalizedText
+} from '../utils/regionalGrowthMetrics';
 import { HeroMotionCard } from './HeroMotionCard';
+import { RegionalGrowthAccordionBody } from './RegionalGrowthAccordionBody';
 
 interface HeroProps {
   currentLang: Lang;
@@ -48,6 +53,7 @@ export const Hero: React.FC<HeroProps> = ({
   const sectionRef = useRef<HTMLElement | null>(null);
   const videoRefs = useRef<Array<HTMLVideoElement | null>>([]);
   const [activeTrioIndex, setActiveTrioIndex] = useState(0);
+  const [isRegionalGrowthExpanded, setIsRegionalGrowthExpanded] = useState(false);
   const [isDesktopViewport, setIsDesktopViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 768 : true
   );
@@ -258,7 +264,9 @@ export const Hero: React.FC<HeroProps> = ({
       {!isDesktopViewport && (
         <div
           data-testid="mobile-fullscreen-hero"
-          className="md:hidden bva-container relative z-10 flex-1 min-h-0 h-full w-full py-2 flex flex-col justify-between gap-1.5 overflow-hidden"
+          className={`md:hidden bva-container relative z-10 flex-1 min-h-0 w-full py-2 flex flex-col justify-between gap-1.5 ${
+            isRegionalGrowthExpanded ? 'min-h-full h-auto overflow-y-auto' : 'h-full overflow-hidden'
+          }`}
         >
           <div className="flex flex-col items-center text-center shrink-0">
             <div className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#FFFDF8]/92 border border-[#FF9933]/35 text-[9.5px] font-extrabold uppercase tracking-[0.14em] text-[#B8520A] shadow-xs">
@@ -278,7 +286,9 @@ export const Hero: React.FC<HeroProps> = ({
           <div
             data-testid="hero-trio-stage-mobile"
             data-active-trio-slide={activeTrioIndex}
-            className="relative w-full max-w-[356px] mx-auto flex-1 min-h-0 flex flex-col items-center justify-end overflow-hidden"
+            className={`relative w-full max-w-[356px] mx-auto flex-1 flex flex-col items-center justify-end overflow-hidden ${
+              isRegionalGrowthExpanded ? 'min-h-[168px]' : 'min-h-0'
+            }`}
           >
             <div className="relative flex-1 min-h-0 w-full h-full overflow-hidden">
               {HERO_COPY.heroTrioSlides.map((slide, idx) => {
@@ -324,27 +334,44 @@ export const Hero: React.FC<HeroProps> = ({
           {/* Lower Pillars (Mobile: 0% Transparent at Rest -> 40% Frosted Glass on Interaction) */}
           <div className="shrink-0 space-y-2 pb-1">
             <div className="grid grid-cols-2 gap-2 items-stretch">
-              <HeroMotionCard
-                testId="mobile-hero-card-sabka-saath"
-                side="left"
-                variant="mobile"
-                eyebrow={getLocalizedHeroText(HERO_COPY.sabkaSaath.eyebrow, currentLang)}
-                headline={getLocalizedHeroText(HERO_COPY.sabkaSaath.headline, currentLang)}
-                body={getLocalizedHeroText(HERO_COPY.sabkaSaath.body, currentLang)}
-                eyebrowColorClass="text-[#0A4D30]"
-                barGradientClass="bg-gradient-to-r from-[#FF9933] to-[#126B45]"
-              />
+              <div className={isRegionalGrowthExpanded ? 'col-span-2' : ''}>
+                <HeroMotionCard
+                  testId="mobile-hero-card-sabka-saath"
+                  side="left"
+                  variant="mobile"
+                  eyebrow={getLocalizedHeroText(HERO_COPY.sabkaSaath.eyebrow, currentLang)}
+                  headline={getLocalizedHeroText(HERO_COPY.sabkaSaath.headline, currentLang)}
+                  body={getLocalizedHeroText(HERO_COPY.sabkaSaath.body, currentLang)}
+                  eyebrowColorClass="text-[#0A4D30]"
+                  barGradientClass="bg-gradient-to-r from-[#FF9933] to-[#126B45]"
+                />
+              </div>
 
-              <HeroMotionCard
-                testId="mobile-hero-card-sabka-vikas"
-                side="right"
-                variant="mobile"
-                eyebrow={getLocalizedHeroText(HERO_COPY.sabkaVikas.eyebrow, currentLang)}
-                headline={getLocalizedHeroText(HERO_COPY.sabkaVikas.headline, currentLang)}
-                body={getLocalizedHeroText(HERO_COPY.sabkaVikas.body, currentLang)}
-                eyebrowColorClass="text-[#8F3A04]"
-                barGradientClass="bg-gradient-to-r from-[#126B45] to-[#FF9933]"
-              />
+              <div className={isRegionalGrowthExpanded ? 'col-span-2' : ''}>
+                <HeroMotionCard
+                  testId="mobile-hero-card-sabka-vikas"
+                  side="right"
+                  variant="mobile"
+                  eyebrow={getLocalizedHeroText(HERO_COPY.sabkaVikas.eyebrow, currentLang)}
+                  headline={getLocalizedHeroText(HERO_COPY.sabkaVikas.headline, currentLang)}
+                  body={getLocalizedHeroText(HERO_COPY.sabkaVikas.body, currentLang)}
+                  eyebrowColorClass="text-[#8F3A04]"
+                  barGradientClass="bg-gradient-to-r from-[#126B45] to-[#FF9933]"
+                  isExpanded={isRegionalGrowthExpanded}
+                  onToggleExpand={() => setIsRegionalGrowthExpanded((prev) => !prev)}
+                  expandLabel={pickLocalizedText(
+                    REGIONAL_GROWTH_ACCORDION_LABELS.toggleExpand,
+                    currentLang
+                  )}
+                  collapseLabel={pickLocalizedText(
+                    REGIONAL_GROWTH_ACCORDION_LABELS.toggleCollapse,
+                    currentLang
+                  )}
+                  expandedContent={
+                    <RegionalGrowthAccordionBody currentLang={currentLang} variant="mobile" />
+                  }
+                />
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-2">
@@ -388,7 +415,11 @@ export const Hero: React.FC<HeroProps> = ({
           DESKTOP & TABLET 3-ZONE EDITORIAL HERO STAGE (md+)
          ================================================================ */}
       {isDesktopViewport && (
-        <div className="hidden md:flex bva-container relative z-10 pt-6 pb-8 lg:min-h-[calc(100svh-84px)] lg:max-h-[820px] lg:py-7 flex-col justify-between">
+        <div
+          className={`hidden md:flex bva-container relative z-10 pt-6 pb-8 lg:min-h-[calc(100svh-84px)] lg:py-7 flex-col justify-between ${
+            isRegionalGrowthExpanded ? '' : 'lg:max-h-[820px]'
+          }`}
+        >
           {/* Regional BJP Branding & Location Line */}
           <motion.div
             initial={prefersReduced ? false : { opacity: 0, y: 10 }}
@@ -406,7 +437,7 @@ export const Hero: React.FC<HeroProps> = ({
 
           {/* Main 3-Zone Editorial Hero Stage */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-center my-auto">
-            {/* LEFT COLUMN (Desktop col 1-3): SABKA SAATH (Steady 50% frosted glass without cursor effect) */}
+            {/* LEFT COLUMN (Desktop col 1-3): SABKA SAATH (Steady 50% frosted glass + scale & glowing border on hover) */}
             <motion.div
               initial={prefersReduced ? false : { opacity: 0, x: -20 }}
               animate={{ opacity: 1, x: 0 }}
@@ -508,12 +539,14 @@ export const Hero: React.FC<HeroProps> = ({
               </div>
             </motion.div>
 
-            {/* RIGHT COLUMN (Desktop col 10-12): SABKA VIKAS (Steady 50% frosted glass without cursor effect) */}
+            {/* RIGHT COLUMN (Desktop col 10-12): SABKA VIKAS (Steady 50% frosted glass + scale, color shift, glowing border & accordion) */}
             <motion.div
               initial={prefersReduced ? false : { opacity: 0, x: 20 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ duration: 0.55, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
-              className="order-3 lg:order-3 lg:col-span-3 text-left lg:text-right flex flex-col justify-center lg:max-w-[258px] lg:ml-auto w-full"
+              className={`order-3 lg:order-3 lg:col-span-3 text-left lg:text-right flex flex-col justify-center lg:ml-auto w-full transition-[max-width] duration-300 ${
+                isRegionalGrowthExpanded ? 'lg:max-w-[300px]' : 'lg:max-w-[258px]'
+              }`}
             >
               <HeroMotionCard
                 testId="hero-card-sabka-vikas"
@@ -528,6 +561,19 @@ export const Hero: React.FC<HeroProps> = ({
                 barGradientClass="bg-gradient-to-r from-[#126B45] via-[#E87722] to-[#FF9933]"
                 ambientPointerX={heroPointerX}
                 ambientPointerY={heroPointerY}
+                isExpanded={isRegionalGrowthExpanded}
+                onToggleExpand={() => setIsRegionalGrowthExpanded((prev) => !prev)}
+                expandLabel={pickLocalizedText(
+                  REGIONAL_GROWTH_ACCORDION_LABELS.toggleExpand,
+                  currentLang
+                )}
+                collapseLabel={pickLocalizedText(
+                  REGIONAL_GROWTH_ACCORDION_LABELS.toggleCollapse,
+                  currentLang
+                )}
+                expandedContent={
+                  <RegionalGrowthAccordionBody currentLang={currentLang} variant="desktop" />
+                }
               >
                 <div className="hidden lg:flex flex-col gap-2">
                   <button

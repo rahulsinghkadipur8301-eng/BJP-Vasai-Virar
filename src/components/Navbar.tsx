@@ -130,8 +130,8 @@ const NAVBAR_NATIONAL_PORTRAITS = [
 
 const LANG_OPTIONS: ReadonlyArray<{ code: Lang; compact: string; full: string }> = [
   { code: 'en', compact: 'EN', full: 'English' },
-  { code: 'mr', compact: 'मर', full: 'मराठी' },
-  { code: 'hi', compact: 'हिं', full: 'हिंदी' }
+  { code: 'mr', compact: 'MR', full: 'मराठी' },
+  { code: 'hi', compact: 'HI', full: 'हिंदी' }
 ];
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -485,19 +485,22 @@ export const Navbar: React.FC<NavbarProps> = ({
             {/* Compact Mobile Language Toggle (Visibly Highlighted Active State) */}
             <button
               type="button"
+              translate="no"
               onClick={cycleLanguage}
-              aria-label={`Switch language (current: ${currentLangCompact})`}
+              title={LANG_OPTIONS.find((o) => o.code === currentLang)?.full || 'Language'}
+              aria-label={`Switch language (current: ${LANG_OPTIONS.find((o) => o.code === currentLang)?.full || currentLangCompact})`}
               aria-pressed="true"
               data-active-lang={currentLang}
               data-testid="mobile-header-lang-toggle"
-              className="sm:hidden inline-flex items-center justify-center px-2 min-h-[34px] min-w-[36px] rounded-lg border border-[#126B45] bg-[#126B45] text-[#FFFDF8] text-[11px] font-extrabold tracking-wide shadow-xs cursor-pointer shrink-0"
+              className="notranslate sm:hidden inline-flex items-center justify-center px-2 min-h-[34px] min-w-[36px] rounded-lg border border-[#126B45] bg-[#126B45] text-[#FFFDF8] text-[11px] font-extrabold tracking-wide shadow-xs cursor-pointer shrink-0"
             >
               {currentLangCompact}
             </button>
 
             {/* Desktop Segmented Language Switcher */}
             <div
-              className="hidden sm:flex items-center p-0.5 rounded-xl border border-[#DDD5C7] bg-[#F5F2EB]/90"
+              translate="no"
+              className="notranslate hidden sm:flex items-center p-0.5 rounded-xl border border-[#DDD5C7] bg-[#F5F2EB]/90"
               role="group"
               aria-label="Language Switcher"
             >
@@ -507,10 +510,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <button
                     key={opt.code}
                     type="button"
+                    translate="no"
+                    title={opt.full}
+                    aria-label={opt.full}
                     data-testid={`header-lang-${opt.code}`}
                     onClick={() => onSelectLang(opt.code)}
                     aria-pressed={selected}
-                    className={`px-2 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap min-h-[32px] ${
+                    className={`notranslate px-2 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap min-h-[32px] ${
                       selected
                         ? 'bg-[#126B45] text-[#FFFDF8] shadow-xs'
                         : 'text-[#3B444B] hover:text-[#15191D]'
@@ -625,7 +631,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                       : 'Language · भाषा'}
                   </p>
                   <div
-                    className="grid grid-cols-3 gap-2 p-1 rounded-xl bg-[#EBE4D8]/65 border border-[#E6DFD3]"
+                    translate="no"
+                    className="notranslate grid grid-cols-3 gap-2 p-1 rounded-xl bg-[#EBE4D8]/65 border border-[#E6DFD3]"
                     role="group"
                     aria-label="Mobile Menu Language Switcher"
                   >
@@ -635,10 +642,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                         <button
                           key={opt.code}
                           type="button"
+                          translate="no"
                           data-testid={`mobile-overlay-lang-${opt.code}`}
                           onClick={() => onSelectLang(opt.code)}
                           aria-pressed={selected}
-                          className={`min-h-[44px] rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                          className={`notranslate min-h-[44px] rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                             selected
                               ? 'bg-[#126B45] text-[#FFFDF8]'
                               : 'bg-[#FFFDF8] text-[#15191D]'

@@ -36,6 +36,7 @@ const REQUIRED_MEMBERSHIP_COLUMNS = [
   'card_status',
   'gender',
   'mother_tongue',
+  'is_voter',
   'blood_group'
 ] as const;
 
@@ -286,6 +287,7 @@ export const POSTGRES_SCHEMA_COMPAT_STATEMENTS: readonly string[] = [
     gender_self_describe TEXT,
     mother_tongue TEXT,
     mother_tongue_other TEXT,
+    is_voter BOOLEAN,
     card_version INTEGER NOT NULL DEFAULT 1,
     card_status TEXT NOT NULL DEFAULT 'issued',
     card_generated_at TIMESTAMPTZ,
@@ -322,6 +324,7 @@ export const POSTGRES_SCHEMA_COMPAT_STATEMENTS: readonly string[] = [
     ADD COLUMN IF NOT EXISTS gender_self_describe TEXT,
     ADD COLUMN IF NOT EXISTS mother_tongue TEXT,
     ADD COLUMN IF NOT EXISTS mother_tongue_other TEXT,
+    ADD COLUMN IF NOT EXISTS is_voter BOOLEAN,
     ADD COLUMN IF NOT EXISTS blood_group TEXT,
     ADD COLUMN IF NOT EXISTS card_version INTEGER NOT NULL DEFAULT 1,
     ADD COLUMN IF NOT EXISTS card_status TEXT NOT NULL DEFAULT 'issued',
@@ -349,6 +352,7 @@ export const POSTGRES_SCHEMA_COMPAT_STATEMENTS: readonly string[] = [
   `CREATE INDEX IF NOT EXISTS idx_bva_memberships_jurisdiction_ward_status ON bva_memberships (ward_jurisdiction, residential_ward_number, record_status)`,
   `CREATE INDEX IF NOT EXISTS idx_bva_memberships_constituency_status ON bva_memberships (assembly_constituency, record_status)`,
   `CREATE INDEX IF NOT EXISTS idx_bva_memberships_pin_status ON bva_memberships (pin_code, record_status)`,
+  `CREATE INDEX IF NOT EXISTS idx_bva_memberships_is_voter ON bva_memberships (is_voter)`,
 
   // Operational & audit tables
   `CREATE TABLE IF NOT EXISTS bva_ward_corrections (
@@ -586,11 +590,14 @@ export const POSTGRES_SCHEMA_COMPAT_STATEMENTS: readonly string[] = [
     password_salt TEXT NOT NULL,
     credential_version INTEGER NOT NULL DEFAULT 1,
     status TEXT NOT NULL DEFAULT 'active',
+    created_by_staff_email TEXT,
     last_login_at TIMESTAMPTZ,
     rotated_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`,
+  `ALTER TABLE bva_event_organizer_accounts
+    ADD COLUMN IF NOT EXISTS created_by_staff_email TEXT`,
   `CREATE TABLE IF NOT EXISTS bva_event_organizer_sessions (
     session_id TEXT PRIMARY KEY,
     account_id INTEGER REFERENCES bva_event_organizer_accounts(id) ON DELETE CASCADE,
@@ -649,6 +656,7 @@ async function inspectExistingSchema(): Promise<{
   const presentTables = new Set<string>();
   const membershipColumns = new Set<string>();
   const photoColumns = new Set<string>();
+  const organizerColumns = new Set<string>();
 
   for (const row of rows) {
     if (row.table_name) {
@@ -659,6 +667,9 @@ async function inspectExistingSchema(): Promise<{
       if (row.table_name === 'bva_member_photos' && row.column_name) {
         photoColumns.add(row.column_name);
       }
+      if (row.table_name === 'bva_event_organizer_accounts' && row.column_name) {
+        organizerColumns.add(row.column_name);
+      }
     }
   }
 
@@ -666,7 +677,8 @@ async function inspectExistingSchema(): Promise<{
   const allColsPresent =
     REQUIRED_MEMBERSHIP_COLUMNS.every((c) => membershipColumns.has(c)) &&
     photoColumns.has('storage_provider') &&
-    photoColumns.has('gcs_object_path');
+    photoColumns.has('gcs_object_path') &&
+    organizerColumns.has('created_by_staff_email');
 
   return {
     allPresent: allTablesPresent && allColsPresent,

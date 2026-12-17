@@ -243,12 +243,14 @@ const DEMOGRAPHIC_FIELD_DEFS: FieldOptionDef[] = [
   },
   {
     key: 'gender',
-    label: 'Gender (Aggregate Only)',
+    label: 'Gender',
     kind: 'select',
     demographicOnly: true,
     operators: [
       { value: 'eq', label: 'is' },
+      { value: 'in', label: 'is any of' },
       { value: 'neq', label: 'is not' },
+      { value: 'not_in', label: 'is none of' },
       { value: 'is_empty', label: 'not provided' }
     ],
     options: [
@@ -258,17 +260,36 @@ const DEMOGRAPHIC_FIELD_DEFS: FieldOptionDef[] = [
   },
   {
     key: 'motherTongue',
-    label: 'Mother Tongue (Aggregate Only)',
+    label: 'Mother Tongue',
     kind: 'select',
     demographicOnly: true,
     operators: [
       { value: 'eq', label: 'is' },
+      { value: 'in', label: 'is any of' },
       { value: 'neq', label: 'is not' },
+      { value: 'not_in', label: 'is none of' },
       { value: 'is_empty', label: 'not provided' }
     ],
     options: [
       ...MOTHER_TONGUE_OPTIONS.map((m) => ({ value: m.value, label: m.en })),
       { value: 'not_provided', label: 'Not provided' }
+    ]
+  },
+  {
+    key: 'isVoter',
+    label: 'Registered Voter Status',
+    kind: 'select',
+    demographicOnly: true,
+    operators: [
+      { value: 'eq', label: 'is' },
+      { value: 'neq', label: 'is not' },
+      { value: 'in', label: 'is any of' },
+      { value: 'is_empty', label: 'not provided' }
+    ],
+    options: [
+      { value: 'true', label: 'Registered Voter (Yes)' },
+      { value: 'false', label: 'Non-Voter (No)' },
+      { value: 'not_provided', label: 'Prefer not to say / Not provided' }
     ]
   }
 ];
@@ -328,6 +349,18 @@ export function serializeFilterTreeForApi(group: UiFilterGroup): Record<string, 
             value: child.field === 'age' || child.field === 'wardNumber' ? [Number(v0), Number(v1)] : [v0, v1]
           };
         }
+        if (child.operator === 'in' || child.operator === 'not_in') {
+          const arr = (Array.isArray(child.value) ? child.value : [String(child.value || '')])
+            .map((v) => String(v).trim())
+            .filter(Boolean);
+          if (arr.length === 0) return null;
+          return {
+            type: 'condition',
+            field: child.field,
+            operator: child.operator,
+            value: arr
+          };
+        }
         const strVal = Array.isArray(child.value) ? child.value[0] || '' : String(child.value || '').trim();
         if (!strVal) return null;
         return {
@@ -353,6 +386,7 @@ interface OpsFilterBuilderProps {
   token: string;
   lang: OpsLang;
   mode: FilterMode;
+  allowDemographicFields?: boolean;
   scope: 'members' | 'ward' | 'demographics';
   value: UiFilterGroup;
   onChange: (next: UiFilterGroup) => void;
@@ -367,6 +401,7 @@ export const OpsFilterBuilder: React.FC<OpsFilterBuilderProps> = ({
   token,
   lang,
   mode,
+  allowDemographicFields = false,
   scope,
   value,
   onChange,
@@ -378,7 +413,7 @@ export const OpsFilterBuilder: React.FC<OpsFilterBuilderProps> = ({
 }) => {
   const tr = (en: string, mr: string) => (lang === 'mr' ? mr : en);
   const availableFields =
-    mode === 'demographic'
+    mode === 'demographic' || allowDemographicFields
       ? [...DEMOGRAPHIC_FIELD_DEFS, ...OPERATIONAL_FIELD_DEFS]
       : OPERATIONAL_FIELD_DEFS;
 
@@ -600,11 +635,18 @@ export const OpsFilterBuilder: React.FC<OpsFilterBuilderProps> = ({
                     value={child.operator}
                     onChange={(e) => {
                       const op = e.target.value;
+                      const isMulti = op === 'in' || op === 'not_in';
                       updateCond({
                         operator: op,
                         value:
                           op === 'between'
                             ? ['', '']
+                            : isMulti
+                            ? Array.isArray(child.value)
+                              ? child.value
+                              : child.value
+                              ? [String(child.value)]
+                              : []
                             : Array.isArray(child.value)
                             ? child.value[0] || ''
                             : child.value
@@ -647,7 +689,43 @@ export const OpsFilterBuilder: React.FC<OpsFilterBuilderProps> = ({
                     </div>
                   )}
 
-                  {!isNoValueOp && !isBetween && fieldDef.kind === 'select' && fieldDef.options && (
+                  {!isNoValueOp &&
+                    !isBetween &&
+                    (child.operator === 'in' || child.operator === 'not_in') &&
+                    fieldDef.options && (
+                      <div className="flex flex-wrap items-center gap-1">
+                        {fieldDef.options.map((opt) => {
+                          const selected = Array.isArray(child.value) && child.value.includes(opt.value);
+                          return (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              onClick={() => {
+                                const cur = Array.isArray(child.value) ? child.value : [];
+                                const next = selected
+                                  ? cur.filter((v) => v !== opt.value)
+                                  : [...cur, opt.value];
+                                updateCond({ value: next });
+                              }}
+                              className={`px-2 py-1 rounded-md border text-[11px] font-semibold cursor-pointer ${
+                                selected
+                                  ? 'border-[#073997] bg-[#073997] text-white'
+                                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                  {!isNoValueOp &&
+                    !isBetween &&
+                    child.operator !== 'in' &&
+                    child.operator !== 'not_in' &&
+                    fieldDef.kind === 'select' &&
+                    fieldDef.options && (
                     <select
                       value={Array.isArray(child.value) ? child.value[0] || '' : child.value}
                       onChange={(e) => updateCond({ value: e.target.value })}

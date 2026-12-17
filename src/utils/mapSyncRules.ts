@@ -11,50 +11,50 @@ export interface CategoryPinStyle {
 const CATEGORY_PIN_STYLES: Record<DestinationCategory, CategoryPinStyle> = {
   temples: {
     category: 'temples',
-    colorHex: '#C2410C',
-    bgTintHex: '#FFF7ED',
+    colorHex: '#B8520A',
+    bgTintHex: '#FFF4E8',
     symbolKey: 'temple',
     glyph: 'ॐ'
   },
   beaches: {
     category: 'beaches',
-    colorHex: '#0284C7',
-    bgTintHex: '#F0F9FF',
+    colorHex: '#0F628A',
+    bgTintHex: '#EEF7FB',
     symbolKey: 'beach',
     glyph: '≈'
   },
   heritage: {
     category: 'heritage',
-    colorHex: '#92400E',
-    bgTintHex: '#FEF3C7',
+    colorHex: '#8C6A36',
+    bgTintHex: '#F7F1E5',
     symbolKey: 'fort',
     glyph: '♜'
   },
   nature: {
     category: 'nature',
-    colorHex: '#15803D',
-    bgTintHex: '#F0FDF4',
+    colorHex: '#126B45',
+    bgTintHex: '#ECF6F1',
     symbolKey: 'nature',
     glyph: '♣'
   },
   waterfalls: {
     category: 'waterfalls',
-    colorHex: '#0F766E',
-    bgTintHex: '#F0FDFA',
+    colorHex: '#0D7366',
+    bgTintHex: '#ECF8F6',
     symbolKey: 'waterfall',
     glyph: '⇣'
   },
   entertainment: {
     category: 'entertainment',
-    colorHex: '#7C3AED',
-    bgTintHex: '#F5F3FF',
+    colorHex: '#6D4C9C',
+    bgTintHex: '#F4F0FA',
     symbolKey: 'park',
     glyph: '★'
   },
   nearby: {
     category: 'nearby',
-    colorHex: '#B59238',
-    bgTintHex: '#FEFCE8',
+    colorHex: '#8C6A36',
+    bgTintHex: '#F7F1E5',
     symbolKey: 'nearby',
     glyph: '◈'
   }
@@ -79,6 +79,8 @@ export function computeMapTransitionDurationMs(
   const ratio = (km - 1) / (25 - 1);
   return Math.round(420 + ratio * (850 - 420));
 }
+
+export const computeGlideDurationMs = computeMapTransitionDurationMs;
 
 /**
  * Selects an optimal readable zoom level for the active destination without jarring jumps.

@@ -12,6 +12,7 @@ import {
   Search,
   SlidersHorizontal
 } from 'lucide-react';
+import { MOTHER_TONGUE_OPTIONS } from '../../utils/membershipRules';
 import { OpsLang, StaffProfile, formatIsoDateTime, opsDownloadFile, opsFetch } from './opsApi';
 import {
   OpsFilterBuilder,
@@ -33,6 +34,8 @@ interface MemberTableRow {
   bloodGroup?: string | null;
   gender: string;
   motherTongue: string;
+  isVoter?: boolean | null;
+  isVoterDisplay?: string;
   address: string;
   pinCode: string;
   wardId: string | null;
@@ -65,7 +68,13 @@ interface QueryResponse {
   databaseProvider?: string;
 }
 
-const ALL_TABLE_COLUMNS: Array<{ key: string; label: string; sortKey?: string; defaultOn?: boolean }> = [
+const ALL_TABLE_COLUMNS: Array<{
+  key: string;
+  label: string;
+  sortKey?: string;
+  defaultOn?: boolean;
+  piiOnly?: boolean;
+}> = [
   { key: 'photo', label: 'Photo', defaultOn: true },
   { key: 'membershipCode', label: 'Membership ID', sortKey: 'membershipCode', defaultOn: true },
   { key: 'fullName', label: 'Full Name', sortKey: 'fullName', defaultOn: true },
@@ -73,6 +82,10 @@ const ALL_TABLE_COLUMNS: Array<{ key: string; label: string; sortKey?: string; d
   { key: 'mobileMasked', label: 'Mobile Number', defaultOn: true },
   { key: 'ward', label: 'Ward', sortKey: 'wardNumber', defaultOn: true },
   { key: 'locality', label: 'Locality', sortKey: 'locality', defaultOn: true },
+  { key: 'age', label: 'Age', piiOnly: true, defaultOn: false },
+  { key: 'gender', label: 'Gender', piiOnly: true, defaultOn: false },
+  { key: 'motherTongue', label: 'Mother Tongue', piiOnly: true, defaultOn: false },
+  { key: 'isVoter', label: 'Voter Status', piiOnly: true, defaultOn: false },
   { key: 'pinCode', label: 'PIN', defaultOn: false },
   { key: 'cardLanguage', label: 'Card Lang', defaultOn: false },
   { key: 'issuedAt', label: 'Registered (IST)', sortKey: 'issuedAt', defaultOn: true },
@@ -83,6 +96,141 @@ const ALL_TABLE_COLUMNS: Array<{ key: string; label: string; sortKey?: string; d
 ];
 
 const DEFAULT_COLUMNS = ALL_TABLE_COLUMNS.filter((c) => c.defaultOn).map((c) => c.key);
+
+type VoterFilterChoice = 'all' | 'yes' | 'no' | 'not_provided';
+type GenderFilterChoice = 'all' | 'male' | 'female' | 'both_mf' | 'other' | 'not_provided';
+type QuickDemographicPreset =
+  | 'all'
+  | 'male_35plus'
+  | 'female_35plus'
+  | 'both_35plus'
+  | 'women_marathi'
+  | 'both_35plus_marathi'
+  | 'both_35plus_hindi'
+  | 'voters'
+  | 'non_voters'
+  | 'custom';
+
+interface DemographicQuickFilters {
+  voter: VoterFilterChoice;
+  gender: GenderFilterChoice;
+  ageMin: string;
+  ageMax: string;
+  motherTongues: string[];
+}
+
+const EMPTY_DEMO_FILTERS: DemographicQuickFilters = {
+  voter: 'all',
+  gender: 'all',
+  ageMin: '',
+  ageMax: '',
+  motherTongues: []
+};
+
+function hasActiveDemographicFilters(d: DemographicQuickFilters): boolean {
+  return (
+    d.voter !== 'all' ||
+    d.gender !== 'all' ||
+    d.ageMin.trim() !== '' ||
+    d.ageMax.trim() !== '' ||
+    d.motherTongues.length > 0
+  );
+}
+
+function compileCombinedFilterTreeForApi(
+  baseTree: UiFilterGroup,
+  demo: DemographicQuickFilters,
+  canSeePii: boolean
+): Record<string, unknown> {
+  const serializedBase = serializeFilterTreeForApi(baseTree);
+  if (!canSeePii || !hasActiveDemographicFilters(demo)) {
+    return serializedBase;
+  }
+
+  const extraConditions: Array<Record<string, unknown>> = [];
+
+  if (demo.voter === 'yes') {
+    extraConditions.push({ type: 'condition', field: 'isVoter', operator: 'eq', value: 'true' });
+  } else if (demo.voter === 'no') {
+    extraConditions.push({ type: 'condition', field: 'isVoter', operator: 'eq', value: 'false' });
+  } else if (demo.voter === 'not_provided') {
+    extraConditions.push({ type: 'condition', field: 'isVoter', operator: 'is_empty' });
+  }
+
+  if (demo.gender === 'male') {
+    extraConditions.push({ type: 'condition', field: 'gender', operator: 'eq', value: 'male' });
+  } else if (demo.gender === 'female') {
+    extraConditions.push({ type: 'condition', field: 'gender', operator: 'eq', value: 'female' });
+  } else if (demo.gender === 'both_mf') {
+    extraConditions.push({
+      type: 'condition',
+      field: 'gender',
+      operator: 'in',
+      value: ['male', 'female']
+    });
+  } else if (demo.gender === 'other') {
+    extraConditions.push({
+      type: 'condition',
+      field: 'gender',
+      operator: 'in',
+      value: ['non_binary', 'self_describe', 'prefer_not_to_say']
+    });
+  } else if (demo.gender === 'not_provided') {
+    extraConditions.push({ type: 'condition', field: 'gender', operator: 'is_empty' });
+  }
+
+  const minAgeNum = demo.ageMin.trim() !== '' ? Number(demo.ageMin) : null;
+  const maxAgeNum = demo.ageMax.trim() !== '' ? Number(demo.ageMax) : null;
+  if (
+    minAgeNum !== null &&
+    maxAgeNum !== null &&
+    !Number.isNaN(minAgeNum) &&
+    !Number.isNaN(maxAgeNum) &&
+    minAgeNum <= maxAgeNum
+  ) {
+    extraConditions.push({
+      type: 'condition',
+      field: 'age',
+      operator: 'between',
+      value: [minAgeNum, maxAgeNum]
+    });
+  } else if (minAgeNum !== null && !Number.isNaN(minAgeNum)) {
+    extraConditions.push({ type: 'condition', field: 'age', operator: 'gte', value: minAgeNum });
+  } else if (maxAgeNum !== null && !Number.isNaN(maxAgeNum)) {
+    extraConditions.push({ type: 'condition', field: 'age', operator: 'lte', value: maxAgeNum });
+  }
+
+  if (demo.motherTongues.length === 1) {
+    extraConditions.push({
+      type: 'condition',
+      field: 'motherTongue',
+      operator: 'eq',
+      value: demo.motherTongues[0]
+    });
+  } else if (demo.motherTongues.length > 1) {
+    extraConditions.push({
+      type: 'condition',
+      field: 'motherTongue',
+      operator: 'in',
+      value: demo.motherTongues
+    });
+  }
+
+  const baseChildren = Array.isArray(serializedBase.children) ? serializedBase.children : [];
+  if (baseChildren.length === 0) {
+    return {
+      type: 'group',
+      combinator: 'AND',
+      children: extraConditions
+    };
+  }
+
+  return {
+    type: 'group',
+    combinator: 'AND',
+    children: [serializedBase, ...extraConditions]
+  };
+}
 
 interface OpsMasterMembersPanelProps {
   token: string;
@@ -113,6 +261,8 @@ export const OpsMasterMembersPanel: React.FC<OpsMasterMembersPanelProps> = ({
   const [filterOpen, setFilterOpen] = useState(false);
   const [filterTree, setFilterTree] = useState<UiFilterGroup>(createEmptyFilterGroup);
   const [appliedFilterTree, setAppliedFilterTree] = useState<UiFilterGroup>(createEmptyFilterGroup);
+  const [demoFilters, setDemoFilters] = useState<DemographicQuickFilters>(EMPTY_DEMO_FILTERS);
+  const [activeDemoPreset, setActiveDemoPreset] = useState<QuickDemographicPreset>('all');
   const [visibleColumns, setVisibleColumns] = useState<string[]>(DEFAULT_COLUMNS);
   const [columnsMenuOpen, setColumnsMenuOpen] = useState(false);
 
@@ -138,6 +288,48 @@ export const OpsMasterMembersPanel: React.FC<OpsMasterMembersPanelProps> = ({
   const [exporting, setExporting] = useState(false);
   const [exportMsg, setExportMsg] = useState<string | null>(null);
 
+  const demoFilterActive = canSeePii && hasActiveDemographicFilters(demoFilters);
+
+  const applyDemographicQuickChange = (
+    next: DemographicQuickFilters,
+    preset: QuickDemographicPreset = 'custom'
+  ) => {
+    setDemoFilters(next);
+    setActiveDemoPreset(preset);
+    setPage(1);
+    if (canSeePii && hasActiveDemographicFilters(next)) {
+      setVisibleColumns((prev) => {
+        const needed = ['age', 'gender', 'motherTongue', 'isVoter'];
+        const missing = needed.filter((k) => !prev.includes(k));
+        return missing.length > 0 ? [...prev, ...missing] : prev;
+      });
+    }
+  };
+
+  const applyDemoPreset = (preset: QuickDemographicPreset) => {
+    if (preset === 'all') {
+      applyDemographicQuickChange(EMPTY_DEMO_FILTERS, 'all');
+      return;
+    }
+    if (preset === 'male_35plus') {
+      applyDemographicQuickChange({ voter: 'all', gender: 'male', ageMin: '35', ageMax: '', motherTongues: [] }, preset);
+    } else if (preset === 'female_35plus') {
+      applyDemographicQuickChange({ voter: 'all', gender: 'female', ageMin: '35', ageMax: '', motherTongues: [] }, preset);
+    } else if (preset === 'both_35plus') {
+      applyDemographicQuickChange({ voter: 'all', gender: 'both_mf', ageMin: '35', ageMax: '', motherTongues: [] }, preset);
+    } else if (preset === 'women_marathi') {
+      applyDemographicQuickChange({ voter: 'all', gender: 'female', ageMin: '', ageMax: '', motherTongues: ['marathi'] }, preset);
+    } else if (preset === 'both_35plus_marathi') {
+      applyDemographicQuickChange({ voter: 'all', gender: 'both_mf', ageMin: '35', ageMax: '', motherTongues: ['marathi'] }, preset);
+    } else if (preset === 'both_35plus_hindi') {
+      applyDemographicQuickChange({ voter: 'all', gender: 'both_mf', ageMin: '35', ageMax: '', motherTongues: ['hindi'] }, preset);
+    } else if (preset === 'voters') {
+      applyDemographicQuickChange({ voter: 'yes', gender: 'all', ageMin: '', ageMax: '', motherTongues: [] }, preset);
+    } else if (preset === 'non_voters') {
+      applyDemographicQuickChange({ voter: 'no', gender: 'all', ageMin: '', ageMax: '', motherTongues: [] }, preset);
+    }
+  };
+
   const runQuery = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -151,7 +343,7 @@ export const OpsMasterMembersPanel: React.FC<OpsMasterMembersPanelProps> = ({
         wardId: lockedWardId || undefined,
         sortBy,
         sortDir,
-        filterTree: serializeFilterTreeForApi(appliedFilterTree)
+        filterTree: compileCombinedFilterTreeForApi(appliedFilterTree, demoFilters, canSeePii)
       }
     });
     setLoading(false);
@@ -160,7 +352,7 @@ export const OpsMasterMembersPanel: React.FC<OpsMasterMembersPanelProps> = ({
       return;
     }
     setData(res.data);
-  }, [token, page, pageSize, appliedSearch, lockedWardId, sortBy, sortDir, appliedFilterTree]);
+  }, [token, page, pageSize, appliedSearch, lockedWardId, sortBy, sortDir, appliedFilterTree, demoFilters, canSeePii]);
 
   useEffect(() => {
     void runQuery();
@@ -186,12 +378,13 @@ export const OpsMasterMembersPanel: React.FC<OpsMasterMembersPanelProps> = ({
   const handleExport = async () => {
     setExporting(true);
     setExportMsg(null);
-    const canSeePii = staff.permissions.includes('members:reveal_pii');
+    const piiAllowed = staff.permissions.includes('members:reveal_pii');
     const exportCols = [
       'membershipCode',
       'fullName',
       'bloodGroup',
-      canSeePii ? 'mobileNumber' : 'mobileMasked',
+      piiAllowed ? 'mobileNumber' : 'mobileMasked',
+      ...(piiAllowed ? ['age', 'gender', 'motherTongue', 'isVoter'] : []),
       'wardNumber',
       'wardName',
       'locality',
@@ -212,7 +405,7 @@ export const OpsMasterMembersPanel: React.FC<OpsMasterMembersPanelProps> = ({
         format: exportFormat,
         search: appliedSearch,
         wardId: lockedWardId || undefined,
-        filterTree: serializeFilterTreeForApi(appliedFilterTree),
+        filterTree: compileCombinedFilterTreeForApi(appliedFilterTree, demoFilters, piiAllowed),
         columns: exportCols,
         purpose: exportPurpose.trim() || 'Operational membership register export'
       },
@@ -315,7 +508,7 @@ export const OpsMasterMembersPanel: React.FC<OpsMasterMembersPanelProps> = ({
               </button>
               {columnsMenuOpen && (
                 <div className="absolute right-0 mt-1.5 w-52 bg-white border border-slate-200 rounded-xl shadow-xl p-2 z-30 space-y-1">
-                  {ALL_TABLE_COLUMNS.map((c) => (
+                  {ALL_TABLE_COLUMNS.filter((c) => !c.piiOnly || canSeePii).map((c) => (
                     <label
                       key={c.key}
                       className="flex items-center gap-2 px-2 py-1 rounded hover:bg-slate-50 text-xs font-medium cursor-pointer"
@@ -435,6 +628,225 @@ export const OpsMasterMembersPanel: React.FC<OpsMasterMembersPanelProps> = ({
         {exportMsg && (
           <p className="text-xs font-semibold text-emerald-700">{exportMsg}</p>
         )}
+
+        {/* Quick Demographic, Age, Voter & Mother Tongue Filters (PII-Authorized Roles) */}
+        {canSeePii ? (
+          <div
+            data-testid="ops-master-demographic-filters"
+            className="pt-3 border-t border-slate-100 space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#10285D]">
+                {tr(
+                  'Quick Segment Filters (Age · Voter · Gender · Mother Tongue)',
+                  'झटपट विभाग फिल्टर (वय · मतदार · लिंग · मातृभाषा)'
+                )}
+              </span>
+              {demoFilterActive && (
+                <button
+                  type="button"
+                  data-testid="demo-filter-clear-btn"
+                  onClick={() => applyDemoPreset('all')}
+                  className="text-[11px] font-bold text-[#073997] hover:underline cursor-pointer"
+                >
+                  {tr('Clear Quick Filters', 'झटपट फिल्टर काढा')}
+                </button>
+              )}
+            </div>
+
+            {/* One-Click Presets */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: 'all', en: 'All Members', mr: 'सर्व सदस्य' },
+                  { id: 'male_35plus', en: 'Male 35+', mr: 'पुरुष ३५+' },
+                  { id: 'female_35plus', en: 'Female 35+', mr: 'महिला ३५+' },
+                  { id: 'both_35plus', en: 'Both (M & F) 35+', mr: 'दोन्ही (पु व म) ३५+' },
+                  { id: 'women_marathi', en: 'Women Speaking Marathi', mr: 'मराठी भाषिक महिला' },
+                  { id: 'both_35plus_marathi', en: 'Both (M & F) 35+ · Marathi', mr: 'दोन्ही ३५+ · मराठी' },
+                  { id: 'both_35plus_hindi', en: 'Both (M & F) 35+ · Hindi', mr: 'दोन्ही ३५+ · हिंदी' },
+                  { id: 'voters', en: 'Registered Voters', mr: 'नोंदणीकृत मतदार' },
+                  { id: 'non_voters', en: 'Non-Voters', mr: 'मतदार नाहीत' }
+                ] as const
+              ).map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  data-testid={`demo-preset-${p.id}`}
+                  onClick={() => applyDemoPreset(p.id)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                    activeDemoPreset === p.id
+                      ? 'bg-[#073997] border-[#073997] text-white shadow-xs'
+                      : 'bg-[#FAF9F5] border-slate-300 text-[#10285D] hover:border-[#073997]'
+                  }`}
+                >
+                  {lang === 'mr' ? p.mr : p.en}
+                </button>
+              ))}
+            </div>
+
+            {/* Composable Controls Row */}
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-2.5 text-xs">
+              {/* Voter Status */}
+              <div className="bg-slate-50 border border-slate-200 rounded-lg p-2 space-y-1">
+                <label
+                  htmlFor="demo-filter-voter"
+                  className="block text-[10.5px] font-bold uppercase tracking-wide text-slate-600"
+                >
+                  {tr('Voter Status', 'मतदार स्थिती')}
+                </label>
+                <select
+                  id="demo-filter-voter"
+                  data-testid="demo-filter-voter"
+                  value={demoFilters.voter}
+                  onChange={(e) =>
+                    applyDemographicQuickChange({
+                      ...demoFilters,
+                      voter: e.target.value as VoterFilterChoice
+                    })
+                  }
+                  className="w-full h-8 px-2 rounded-md border border-slate-300 bg-white text-xs font-semibold text-[#15243A]"
+                >
+                  <option value="all">{tr('All (Voter & Non-Voter)', 'सर्व')}</option>
+                  <option value="yes">{tr('Registered Voter (Yes)', 'नोंदणीकृत मतदार (होय)')}</option>
+                  <option value="no">{tr('Non-Voter (No)', 'मतदार नाही (नाही)')}</option>
+                  <option value="not_provided">{tr('Not Provided / Unspecified', 'नमूद नाही')}</option>
+                </select>
+              </div>
+
+              {/* Gender */}
+              <div className="bg-slate-50 border border-slate-200 rounded-lg p-2 space-y-1">
+                <label
+                  htmlFor="demo-filter-gender"
+                  className="block text-[10.5px] font-bold uppercase tracking-wide text-slate-600"
+                >
+                  {tr('Gender', 'लिंग')}
+                </label>
+                <select
+                  id="demo-filter-gender"
+                  data-testid="demo-filter-gender"
+                  value={demoFilters.gender}
+                  onChange={(e) =>
+                    applyDemographicQuickChange({
+                      ...demoFilters,
+                      gender: e.target.value as GenderFilterChoice
+                    })
+                  }
+                  className="w-full h-8 px-2 rounded-md border border-slate-300 bg-white text-xs font-semibold text-[#15243A]"
+                >
+                  <option value="all">{tr('All Genders', 'सर्व')}</option>
+                  <option value="male">{tr('Male Only', 'फक्त पुरुष')}</option>
+                  <option value="female">{tr('Female Only', 'फक्त महिला')}</option>
+                  <option value="both_mf">{tr('Both (Male & Female)', 'दोन्ही (पुरुष व महिला)')}</option>
+                  <option value="other">{tr('Non-Binary / Other', 'इतर')}</option>
+                  <option value="not_provided">{tr('Not Provided', 'नमूद नाही')}</option>
+                </select>
+              </div>
+
+              {/* Age Cutoff + Range */}
+              <div className="bg-slate-50 border border-slate-200 rounded-lg p-2 space-y-1">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[10.5px] font-bold uppercase tracking-wide text-slate-600">
+                    {tr('Age (Years)', 'वय (वर्षे)')}
+                  </span>
+                  <div className="flex items-center gap-1">
+                    {(['18', '25', '35', '45', '60'] as const).map((cutoff) => (
+                      <button
+                        key={cutoff}
+                        type="button"
+                        data-testid={`demo-age-${cutoff}plus`}
+                        onClick={() =>
+                          applyDemographicQuickChange({
+                            ...demoFilters,
+                            ageMin: demoFilters.ageMin === cutoff && !demoFilters.ageMax ? '' : cutoff,
+                            ageMax: ''
+                          })
+                        }
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold cursor-pointer ${
+                          demoFilters.ageMin === cutoff && !demoFilters.ageMax
+                            ? 'bg-[#073997] text-white'
+                            : 'bg-white border border-slate-300 text-slate-700 hover:border-[#073997]'
+                        }`}
+                      >
+                        {cutoff}+
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="number"
+                    min={0}
+                    max={120}
+                    aria-label="Minimum age"
+                    data-testid="demo-age-min"
+                    value={demoFilters.ageMin}
+                    onChange={(e) =>
+                      applyDemographicQuickChange({ ...demoFilters, ageMin: e.target.value })
+                    }
+                    placeholder="Min age"
+                    className="w-1/2 h-8 px-2 rounded-md border border-slate-300 bg-white text-xs tabular-nums"
+                  />
+                  <span className="text-slate-400">–</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={120}
+                    aria-label="Maximum age"
+                    data-testid="demo-age-max"
+                    value={demoFilters.ageMax}
+                    onChange={(e) =>
+                      applyDemographicQuickChange({ ...demoFilters, ageMax: e.target.value })
+                    }
+                    placeholder="Max age"
+                    className="w-1/2 h-8 px-2 rounded-md border border-slate-300 bg-white text-xs tabular-nums"
+                  />
+                </div>
+              </div>
+
+              {/* Mother Tongue Multi-Select Pills */}
+              <div className="bg-slate-50 border border-slate-200 rounded-lg p-2 space-y-1">
+                <span className="block text-[10.5px] font-bold uppercase tracking-wide text-slate-600">
+                  {tr('Mother Tongue', 'मातृभाषा')}
+                </span>
+                <div className="flex flex-wrap gap-1">
+                  {MOTHER_TONGUE_OPTIONS.filter((m) =>
+                    ['marathi', 'hindi', 'gujarati', 'konkani', 'urdu', 'english', 'other'].includes(m.value)
+                  ).map((m) => {
+                    const active = demoFilters.motherTongues.includes(m.value);
+                    return (
+                      <button
+                        key={m.value}
+                        type="button"
+                        data-testid={`demo-mt-${m.value}`}
+                        onClick={() => {
+                          const nextList = active
+                            ? demoFilters.motherTongues.filter((v) => v !== m.value)
+                            : [...demoFilters.motherTongues, m.value];
+                          applyDemographicQuickChange({ ...demoFilters, motherTongues: nextList });
+                        }}
+                        className={`px-2 py-0.5 rounded text-[10.5px] font-bold border cursor-pointer ${
+                          active
+                            ? 'bg-[#073997] border-[#073997] text-white'
+                            : 'bg-white border-slate-300 text-slate-700 hover:border-[#073997]'
+                        }`}
+                      >
+                        {lang === 'mr' ? m.mr : m.en}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <p className="pt-2 border-t border-slate-100 text-[11px] text-slate-500">
+            {tr(
+              'Individual age, voter status, gender, and mother tongue filters are restricted to PII-authorized roles.',
+              'वय, मतदार स्थिती, लिंग आणि मातृभाषा फिल्टर केवळ अधिकृत PII भूमिकांसाठी उपलब्ध आहेत.'
+            )}
+          </p>
+        )}
       </div>
 
       {/* Multi-Condition Operational Filter Builder */}
@@ -443,6 +855,7 @@ export const OpsMasterMembersPanel: React.FC<OpsMasterMembersPanelProps> = ({
           token={token}
           lang={lang}
           mode="operational"
+          allowDemographicFields={canSeePii}
           scope={lockedWardId ? 'ward' : 'members'}
           value={filterTree}
           onChange={setFilterTree}
@@ -457,6 +870,8 @@ export const OpsMasterMembersPanel: React.FC<OpsMasterMembersPanelProps> = ({
             const empty = createEmptyFilterGroup();
             setFilterTree(empty);
             setAppliedFilterTree(empty);
+            setDemoFilters(EMPTY_DEMO_FILTERS);
+            setActiveDemoPreset('all');
             setPage(1);
           }}
         />
@@ -554,6 +969,14 @@ export const OpsMasterMembersPanel: React.FC<OpsMasterMembersPanelProps> = ({
                   <p className="text-xs text-slate-600 truncate">
                     {row.locality}
                     {row.pinCode ? ` · ${row.pinCode}` : ''}
+                    {canSeePii && row.age !== null ? ` · ${row.age} yrs` : ''}
+                    {canSeePii && row.gender && row.gender !== 'Restricted' ? ` · ${row.gender}` : ''}
+                    {canSeePii && row.motherTongue && row.motherTongue !== 'Restricted'
+                      ? ` · ${row.motherTongue}`
+                      : ''}
+                    {canSeePii && row.isVoterDisplay && row.isVoterDisplay !== 'Restricted'
+                      ? ` · ${row.isVoterDisplay}`
+                      : ''}
                   </p>
                 </div>
               </button>
@@ -566,7 +989,9 @@ export const OpsMasterMembersPanel: React.FC<OpsMasterMembersPanelProps> = ({
           <table className="w-full text-xs border-collapse">
             <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wide text-slate-600">
               <tr>
-                {ALL_TABLE_COLUMNS.filter((c) => visibleColumns.includes(c.key)).map((col) => (
+                {ALL_TABLE_COLUMNS.filter(
+                  (c) => (!c.piiOnly || canSeePii) && visibleColumns.includes(c.key)
+                ).map((col) => (
                   <th
                     key={col.key}
                     onClick={() => handleSort(col.sortKey)}
@@ -680,6 +1105,36 @@ export const OpsMasterMembersPanel: React.FC<OpsMasterMembersPanelProps> = ({
                     {visibleColumns.includes('locality') && (
                       <td className="px-3 py-2 text-slate-700 max-w-[180px] truncate">
                         {row.locality}
+                      </td>
+                    )}
+                    {canSeePii && visibleColumns.includes('age') && (
+                      <td className="px-3 py-2 tabular-nums text-slate-700 whitespace-nowrap">
+                        {row.age !== null ? `${row.age} yrs` : '—'}
+                      </td>
+                    )}
+                    {canSeePii && visibleColumns.includes('gender') && (
+                      <td className="px-3 py-2 text-slate-700 whitespace-nowrap">
+                        {row.gender || '—'}
+                      </td>
+                    )}
+                    {canSeePii && visibleColumns.includes('motherTongue') && (
+                      <td className="px-3 py-2 text-slate-700 whitespace-nowrap">
+                        {row.motherTongue || '—'}
+                      </td>
+                    )}
+                    {canSeePii && visibleColumns.includes('isVoter') && (
+                      <td className="px-3 py-2 whitespace-nowrap">
+                        {row.isVoter === true ? (
+                          <span className="inline-block px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10.5px] font-bold">
+                            Voter (Yes)
+                          </span>
+                        ) : row.isVoter === false ? (
+                          <span className="inline-block px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[10.5px] font-bold">
+                            Non-Voter
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">Not provided</span>
+                        )}
                       </td>
                     )}
                     {visibleColumns.includes('pinCode') && (

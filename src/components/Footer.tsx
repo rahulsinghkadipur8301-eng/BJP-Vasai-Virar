@@ -107,14 +107,20 @@ export const Footer: React.FC<FooterProps> = ({
 
             {/* Inline Footer Language Switcher */}
             {onSelectLang && (
-              <div className="pt-2 flex flex-wrap items-center gap-2" role="group" aria-label="Footer Language Switcher">
+              <div
+                translate="no"
+                className="notranslate pt-2 flex flex-wrap items-center gap-2"
+                role="group"
+                aria-label="Footer Language Switcher"
+              >
                 {langChoices.map((opt) => (
                   <button
                     key={opt.code}
                     type="button"
+                    translate="no"
                     onClick={() => onSelectLang(opt.code)}
                     aria-pressed={currentLang === opt.code}
-                    className={`px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    className={`notranslate px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                       currentLang === opt.code
                         ? 'bg-[#F28B32] text-[#171D1A]'
                         : 'bg-white/8 text-[#D6E2DC] hover:bg-white/15'

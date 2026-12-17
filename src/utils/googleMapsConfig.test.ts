@@ -7,12 +7,25 @@ import {
   hasSessionMapConfigFailed,
   markSessionMapConfigFailed,
   resetSessionMapConfigFailed,
+  resolveGoogleMapsApiKey,
   resolveGoogleMapsMapId,
   shouldActivateEmbedFallback,
   shouldRenderAdvancedMarkers
-} from './googleMapsConfig';
+} from './googleMapsConfig.ts';
 
 describe('googleMapsConfig', () => {
+  it('resolves valid API keys cleanly and treats empty or placeholder values as missing', () => {
+    assert.equal(resolveGoogleMapsApiKey(undefined), '');
+    assert.equal(resolveGoogleMapsApiKey(''), '');
+    assert.equal(resolveGoogleMapsApiKey('   '), '');
+    assert.equal(resolveGoogleMapsApiKey('YOUR_API_KEY'), '');
+    assert.equal(resolveGoogleMapsApiKey('API_KEY'), '');
+    assert.equal(resolveGoogleMapsApiKey('<YOUR_GOOGLE_MAPS_API_KEY>'), '');
+    assert.equal(resolveGoogleMapsApiKey('UNDEFINED'), '');
+    assert.equal(resolveGoogleMapsApiKey('bad key with spaces'), '');
+    assert.equal(resolveGoogleMapsApiKey('  AIzaSyDemoRealKey123  '), 'AIzaSyDemoRealKey123');
+  });
+
   it('resolves valid Cloud Map IDs and falls back to DEMO_MAP_ID when empty or placeholder', () => {
     assert.equal(resolveGoogleMapsMapId(undefined), DEFAULT_GOOGLE_MAPS_MAP_ID);
     assert.equal(resolveGoogleMapsMapId(''), DEFAULT_GOOGLE_MAPS_MAP_ID);
@@ -24,10 +37,16 @@ describe('googleMapsConfig', () => {
     assert.equal(GOOGLE_MAPS_ATTRIBUTION_ID, 'gmp_mcp_codeassist_v1_aistudio');
   });
 
-  it('classifies Google Maps console errors accurately', () => {
+  it('classifies Google Maps console errors accurately including QuotaExceeded, OverQueryLimit, and mapConfigs:batchGet', () => {
     assert.equal(
       classifyGoogleMapsConsoleError(
         'Google Maps JavaScript API: Unable to fetch configuration for mapId DEMO_MAP_ID'
+      ),
+      'map_config'
+    );
+    assert.equal(
+      classifyGoogleMapsConsoleError(
+        'POST https://maps.googleapis.com/$rpc/google.internal.maps.mapsjs.v1.MapsJsInternalService/mapConfigs:batchGet 403'
       ),
       'map_config'
     );
@@ -42,7 +61,23 @@ describe('googleMapsConfig', () => {
       'quota'
     );
     assert.equal(
+      classifyGoogleMapsConsoleError('Google Maps JavaScript API error: QuotaExceeded'),
+      'quota'
+    );
+    assert.equal(
+      classifyGoogleMapsConsoleError('Google Maps JavaScript API warning: OverQueryLimit'),
+      'quota'
+    );
+    assert.equal(
       classifyGoogleMapsConsoleError('Google Maps JavaScript API error: RefererNotAllowedMapError'),
+      'auth'
+    );
+    assert.equal(
+      classifyGoogleMapsConsoleError('Google Maps JavaScript API error: InvalidKeyMapError'),
+      'auth'
+    );
+    assert.equal(
+      classifyGoogleMapsConsoleError('Google Maps JavaScript API error: ApiNotActivatedMapError'),
       'auth'
     );
     assert.equal(
@@ -53,6 +88,10 @@ describe('googleMapsConfig', () => {
   });
 
   it('only permits AdvancedMarker rendering when map is ready, capable, and healthy', () => {
+    assert.equal(shouldRenderAdvancedMarkers(false, false), false);
+    assert.equal(shouldRenderAdvancedMarkers(true, true), false);
+    assert.equal(shouldRenderAdvancedMarkers(true, false), true);
+
     assert.equal(
       shouldRenderAdvancedMarkers({
         isMapReady: false,
@@ -87,7 +126,53 @@ describe('googleMapsConfig', () => {
     );
   });
 
-  it('activates embed fallback on missing key, API failure, or map config failure', () => {
+  it('activates embed fallback on missing key, auth failure, tile timeout, unsupported capability, or config failure', () => {
+    assert.equal(
+      shouldActivateEmbedFallback({
+        apiKeyMissing: true,
+        authFailed: false,
+        tilesTimedOut: false,
+        capabilityUnsupported: false
+      }),
+      true
+    );
+    assert.equal(
+      shouldActivateEmbedFallback({
+        apiKeyMissing: false,
+        authFailed: true,
+        tilesTimedOut: false,
+        capabilityUnsupported: false
+      }),
+      true
+    );
+    assert.equal(
+      shouldActivateEmbedFallback({
+        apiKeyMissing: false,
+        authFailed: false,
+        tilesTimedOut: true,
+        capabilityUnsupported: false
+      }),
+      true
+    );
+    assert.equal(
+      shouldActivateEmbedFallback({
+        apiKeyMissing: false,
+        authFailed: false,
+        tilesTimedOut: false,
+        capabilityUnsupported: true
+      }),
+      true
+    );
+    assert.equal(
+      shouldActivateEmbedFallback({
+        apiKeyMissing: false,
+        authFailed: false,
+        tilesTimedOut: false,
+        capabilityUnsupported: false
+      }),
+      false
+    );
+
     assert.equal(
       shouldActivateEmbedFallback({ apiKey: '', loadingStatus: 'LOADED', hasConfigFailure: false }),
       true
@@ -135,3 +220,4 @@ describe('googleMapsConfig', () => {
     assert.equal(hasSessionMapConfigFailed(), false);
   });
 });
+

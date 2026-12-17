@@ -4,11 +4,17 @@ import {
   ArrowLeft,
   Calendar,
   CheckCircle2,
+  Copy,
   Download,
   Edit3,
+  Eye,
+  EyeOff,
+  KeyRound,
   Plus,
   QrCode,
   RefreshCw,
+  RotateCcw,
+  ShieldOff,
   Users,
   X,
   XCircle
@@ -109,6 +115,45 @@ interface CheckInFeedback {
   };
 }
 
+interface EventOrganizerAccountRow {
+  id: number;
+  username: string;
+  displayName: string;
+  status: 'active' | 'suspended' | string;
+  credentialVersion: number;
+  createdByStaffEmail: string | null;
+  activeSessions: number;
+  lastLoginAt: string | null;
+  lastLoginAtIst: string | null;
+  rotatedAt: string | null;
+  createdAt: string;
+  createdAtIst: string;
+}
+
+function generateStrongEventPassword(): string {
+  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const lower = 'abcdefghijkmnpqrstuvwxyz';
+  const digits = '23456789';
+  const special = '@#$%&*!';
+  const all = upper + lower + digits + special;
+  const pick = (pool: string) => {
+    const arr = new Uint32Array(1);
+    crypto.getRandomValues(arr);
+    return pool[arr[0] % pool.length];
+  };
+  const chars = [pick(upper), pick(lower), pick(digits), pick(special)];
+  for (let i = 0; i < 10; i++) {
+    chars.push(pick(all));
+  }
+  for (let i = chars.length - 1; i > 0; i--) {
+    const arr = new Uint32Array(1);
+    crypto.getRandomValues(arr);
+    const j = arr[0] % (i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join('');
+}
+
 interface OpsEventsPanelProps {
   token: string;
   staff: StaffProfile;
@@ -127,6 +172,7 @@ export const OpsEventsPanel: React.FC<OpsEventsPanelProps> = ({
   const tr = (en: string, mr: string) => (lang === 'mr' ? mr : en);
   const canManage = staff.permissions.includes('events:manage');
   const canCheckIn = staff.permissions.includes('events:checkin');
+  const canManageEventLogins = canManage || staff.permissions.includes('staff:manage');
 
   const [events, setEvents] = useState<EventListItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -164,6 +210,25 @@ export const OpsEventsPanel: React.FC<OpsEventsPanelProps> = ({
   const [recentSessionScans, setRecentSessionScans] = useState<CheckInFeedback[]>([]);
   const [exporting, setExporting] = useState<string | null>(null);
 
+  // Admin-created Event Portal Logins (Password-only, Zero Authenticator)
+  const [organizers, setOrganizers] = useState<EventOrganizerAccountRow[]>([]);
+  const [orgEnvFallback, setOrgEnvFallback] = useState<{ configured: boolean; username: string | null }>({
+    configured: false,
+    username: null
+  });
+  const [orgLoading, setOrgLoading] = useState(false);
+  const [orgError, setOrgError] = useState<string | null>(null);
+  const [orgUsername, setOrgUsername] = useState('');
+  const [orgDisplayName, setOrgDisplayName] = useState('');
+  const [orgPassword, setOrgPassword] = useState('');
+  const [orgShowPassword, setOrgShowPassword] = useState(false);
+  const [orgCreateBusy, setOrgCreateBusy] = useState(false);
+  const [issuedCreds, setIssuedCreds] = useState<{ username: string; password: string; action: string } | null>(null);
+  const [copiedCreds, setCopiedCreds] = useState(false);
+  const [resetTargetId, setResetTargetId] = useState<number | null>(null);
+  const [resetPasswordVal, setResetPasswordVal] = useState('');
+  const [resetBusy, setResetBusy] = useState(false);
+
   const loadEvents = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -175,6 +240,27 @@ export const OpsEventsPanel: React.FC<OpsEventsPanelProps> = ({
     }
     setEvents(res.data.events);
   }, [token]);
+
+  const loadOrganizers = useCallback(async () => {
+    if (!canManageEventLogins) return;
+    setOrgLoading(true);
+    setOrgError(null);
+    const res = await opsFetch<{
+      accounts: EventOrganizerAccountRow[];
+      envFallbackConfigured: boolean;
+      envFallbackUsername: string | null;
+    }>('/v7/event-organizers', { token });
+    setOrgLoading(false);
+    if (!res.ok || !res.data) {
+      setOrgError(res.message || 'Unable to load Event Portal logins.');
+      return;
+    }
+    setOrganizers(res.data.accounts || []);
+    setOrgEnvFallback({
+      configured: Boolean(res.data.envFallbackConfigured),
+      username: res.data.envFallbackUsername || null
+    });
+  }, [token, canManageEventLogins]);
 
   const loadEventDetail = useCallback(
     async (evId: string) => {
@@ -190,7 +276,8 @@ export const OpsEventsPanel: React.FC<OpsEventsPanelProps> = ({
 
   useEffect(() => {
     void loadEvents();
-  }, [loadEvents]);
+    void loadOrganizers();
+  }, [loadEvents, loadOrganizers]);
 
   useEffect(() => {
     const idToLoad = activeCheckInEventId || selectedEventId;
@@ -298,6 +385,111 @@ export const OpsEventsPanel: React.FC<OpsEventsPanelProps> = ({
       fallbackFilename: `bva-event-${detail.event.eventId}.${format}`
     });
     setExporting(null);
+  };
+
+  const handleCreateOrganizer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canManageEventLogins || orgCreateBusy) return;
+    setOrgCreateBusy(true);
+    setOrgError(null);
+    const submittedUsername = orgUsername.trim().toLowerCase();
+    const submittedPassword = orgPassword;
+    const res = await opsFetch<{ account: EventOrganizerAccountRow }>('/v7/event-organizers', {
+      method: 'POST',
+      token,
+      body: {
+        username: submittedUsername,
+        displayName: orgDisplayName.trim() || 'BVA Event Coordinator',
+        password: submittedPassword
+      }
+    });
+    setOrgCreateBusy(false);
+    if (!res.ok || !res.data?.account) {
+      setOrgError(res.message || 'Unable to create Event Portal login.');
+      return;
+    }
+    setIssuedCreds({
+      username: res.data.account.username,
+      password: submittedPassword,
+      action: 'created'
+    });
+    setCopiedCreds(false);
+    setOrgUsername('');
+    setOrgDisplayName('');
+    setOrgPassword('');
+    await loadOrganizers();
+  };
+
+  const handleResetOrganizerPassword = async (e: React.FormEvent, acc: EventOrganizerAccountRow) => {
+    e.preventDefault();
+    if (!canManageEventLogins || resetBusy || !resetPasswordVal) return;
+    setResetBusy(true);
+    setOrgError(null);
+    const nextPw = resetPasswordVal;
+    const res = await opsFetch<{ account: EventOrganizerAccountRow }>(
+      `/v7/event-organizers/${acc.id}`,
+      {
+        method: 'PATCH',
+        token,
+        body: { newPassword: nextPw }
+      }
+    );
+    setResetBusy(false);
+    if (!res.ok) {
+      setOrgError(res.message || 'Unable to reset organizer password.');
+      return;
+    }
+    setIssuedCreds({
+      username: acc.username,
+      password: nextPw,
+      action: 'password reset'
+    });
+    setCopiedCreds(false);
+    setResetTargetId(null);
+    setResetPasswordVal('');
+    await loadOrganizers();
+  };
+
+  const handleToggleOrganizerStatus = async (acc: EventOrganizerAccountRow) => {
+    if (!canManageEventLogins) return;
+    setOrgError(null);
+    const nextStatus = acc.status === 'active' ? 'suspended' : 'active';
+    const res = await opsFetch(`/v7/event-organizers/${acc.id}`, {
+      method: 'PATCH',
+      token,
+      body: { status: nextStatus }
+    });
+    if (!res.ok) {
+      setOrgError(res.message || 'Unable to update organizer status.');
+      return;
+    }
+    await loadOrganizers();
+  };
+
+  const handleRevokeOrganizerSessions = async (acc: EventOrganizerAccountRow) => {
+    if (!canManageEventLogins) return;
+    setOrgError(null);
+    const res = await opsFetch(`/v7/event-organizers/${acc.id}/revoke-sessions`, {
+      method: 'POST',
+      token
+    });
+    if (!res.ok) {
+      setOrgError(res.message || 'Unable to revoke organizer sessions.');
+      return;
+    }
+    await loadOrganizers();
+  };
+
+  const handleCopyIssuedCredentials = async () => {
+    if (!issuedCreds) return;
+    const text = `BJP VVP Event Portal Login (/event/login)\nGmail / User ID: ${issuedCreds.username}\nPassword: ${issuedCreds.password}\n(No Authenticator / 2FA code required)`;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedCreds(true);
+      window.setTimeout(() => setCopiedCreds(false), 2500);
+    } catch {
+      setCopiedCreds(false);
+    }
   };
 
   // =========================================================================
@@ -804,6 +996,313 @@ export const OpsEventsPanel: React.FC<OpsEventsPanelProps> = ({
             </div>
           ))}
         </div>
+      )}
+
+      {/* ADMIN-CREATED EVENT PORTAL LOGINS (PASSWORD ONLY — ZERO AUTHENTICATOR) */}
+      {canManageEventLogins && (
+        <section
+          data-testid="ops-event-portal-logins"
+          className="bg-white border border-slate-200 rounded-xl overflow-hidden"
+        >
+          <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 bg-[#F7F9FC] flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-extrabold text-[#10285D] flex items-center gap-2">
+                <KeyRound className="w-4 h-4 text-[#073997]" />
+                <span>
+                  {tr(
+                    'Event Portal Logins (Gmail / User ID + Password Only)',
+                    'इव्हेंट पोर्टल लॉगिन (Gmail / युझर आयडी व पासवर्ड)'
+                  )}
+                </span>
+                <span className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[10px] font-bold uppercase text-emerald-800">
+                  {tr('Zero Authenticator', 'ऑथेंटिकेटर नाही')}
+                </span>
+              </h3>
+              <p className="text-xs text-slate-600 mt-0.5">
+                {tr(
+                  'Create or reset Gmail / Email / User ID logins for /event/login. Organizers sign in directly with password only — no TOTP authenticator app required.',
+                  '/event/login साठी Gmail किंवा युझर आयडी आणि पासवर्ड तयार करा किंवा रीसेट करा. यासाठी ऑथेंटिकेटर कोड लागत नाही.'
+                )}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadOrganizers()}
+              className="p-2 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer"
+              aria-label="Refresh event portal logins"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${orgLoading ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
+
+          <div className="p-4 sm:p-5 space-y-4">
+            {orgEnvFallback.configured && orgEnvFallback.username && (
+              <div className="rounded-lg bg-blue-50/70 border border-blue-200 px-3.5 py-2 text-xs text-[#10285D]">
+                Environment organizer fallback is also active for{' '}
+                <span className="font-mono font-bold">{orgEnvFallback.username}</span>. Database organizer profiles created below work alongside it cleanly.
+              </div>
+            )}
+
+            {orgError && (
+              <div className="rounded-lg bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-semibold text-rose-800">
+                {orgError}
+              </div>
+            )}
+
+            {issuedCreds && (
+              <div
+                data-testid="event-org-credentials-banner"
+                className="rounded-xl bg-emerald-50 border border-emerald-300 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs text-emerald-950"
+              >
+                <div className="space-y-1">
+                  <p className="font-extrabold flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-700" />
+                    <span>
+                      Event Portal credentials {issuedCreds.action} (share securely with coordinator — shown once)
+                    </span>
+                  </p>
+                  <p className="font-mono text-[11.5px]">
+                    Login ID: <strong>{issuedCreds.username}</strong> · Password:{' '}
+                    <strong>{issuedCreds.password}</strong> · URL: <strong>/event/login</strong>
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyIssuedCredentials()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold cursor-pointer"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>{copiedCreds ? 'Copied!' : 'Copy Credentials'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIssuedCreds(null)}
+                    aria-label="Dismiss credentials banner"
+                    className="p-1.5 rounded-lg text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Create New Event Portal Login Form */}
+            <form
+              onSubmit={handleCreateOrganizer}
+              data-testid="create-event-organizer-form"
+              className="rounded-xl border border-slate-200 bg-[#FAFBFD] p-3.5 space-y-3"
+            >
+              <p className="text-xs font-extrabold text-[#10285D]">
+                {tr('Create New Event Portal Profile', 'नवीन इव्हेंट पोर्टल लॉगिन तयार करा')}
+              </p>
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
+                <div className="md:col-span-4">
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                    Gmail / Email or User ID *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    data-testid="event-org-username-input"
+                    value={orgUsername}
+                    onChange={(e) => setOrgUsername(e.target.value)}
+                    placeholder="e.g. coordinator@gmail.com"
+                    className="w-full h-9 px-2.5 rounded-lg border border-slate-300 bg-white text-xs text-[#15243A]"
+                  />
+                </div>
+                <div className="md:col-span-3">
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                    Display Name
+                  </label>
+                  <input
+                    type="text"
+                    data-testid="event-org-display-input"
+                    value={orgDisplayName}
+                    onChange={(e) => setOrgDisplayName(e.target.value)}
+                    placeholder="e.g. Virar West Event Desk"
+                    className="w-full h-9 px-2.5 rounded-lg border border-slate-300 bg-white text-xs text-[#15243A]"
+                  />
+                </div>
+                <div className="md:col-span-3">
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-[11px] font-bold text-slate-600">Password (10+ chars) *</label>
+                    <button
+                      type="button"
+                      data-testid="event-org-generate-pw"
+                      onClick={() => {
+                        setOrgPassword(generateStrongEventPassword());
+                        setOrgShowPassword(true);
+                      }}
+                      className="text-[10.5px] font-bold text-[#073997] hover:underline cursor-pointer"
+                    >
+                      Generate Strong
+                    </button>
+                  </div>
+                  <div className="relative">
+                    <input
+                      type={orgShowPassword ? 'text' : 'password'}
+                      required
+                      minLength={10}
+                      data-testid="event-org-password-input"
+                      value={orgPassword}
+                      onChange={(e) => setOrgPassword(e.target.value)}
+                      placeholder="Aa1... (10+ chars)"
+                      className="w-full h-9 pl-2.5 pr-8 rounded-lg border border-slate-300 bg-white text-xs text-[#15243A]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setOrgShowPassword((v) => !v)}
+                      aria-label={orgShowPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-1 top-1/2 -translate-y-1/2 p-1 text-slate-500 hover:text-[#073997] cursor-pointer"
+                    >
+                      {orgShowPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+                </div>
+                <div className="md:col-span-2">
+                  <button
+                    type="submit"
+                    disabled={orgCreateBusy}
+                    data-testid="event-org-create-btn"
+                    className="w-full h-9 px-3 rounded-lg bg-[#073997] hover:bg-[#10285D] disabled:opacity-50 text-white text-xs font-extrabold cursor-pointer whitespace-nowrap"
+                  >
+                    {orgCreateBusy ? 'Saving...' : 'Create Login'}
+                  </button>
+                </div>
+              </div>
+            </form>
+
+            {/* Organizer Profiles List */}
+            {orgLoading ? (
+              <p className="text-xs text-slate-500 py-2">Loading Event Portal logins…</p>
+            ) : organizers.length === 0 ? (
+              <p className="text-xs text-slate-500 py-2">
+                No database Event Portal profiles created yet. Use the form above to issue a Gmail / User ID and password.
+              </p>
+            ) : (
+              <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-600">
+                    <tr>
+                      <th className="px-3 py-2">Gmail / User ID</th>
+                      <th className="px-3 py-2">Display Name</th>
+                      <th className="px-3 py-2">Status</th>
+                      <th className="px-3 py-2">Active Sessions</th>
+                      <th className="px-3 py-2">Last Login (IST)</th>
+                      <th className="px-3 py-2">Created By</th>
+                      <th className="px-3 py-2 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {organizers.map((acc) => (
+                      <React.Fragment key={acc.id}>
+                        <tr data-testid={`event-org-row-${acc.id}`} className="hover:bg-slate-50/70">
+                          <td className="px-3 py-2.5 font-mono font-bold text-[#073997]">{acc.username}</td>
+                          <td className="px-3 py-2.5 font-semibold text-[#15243A]">{acc.displayName}</td>
+                          <td className="px-3 py-2.5">
+                            <span
+                              className={`px-2 py-0.5 rounded text-[10px] font-extrabold uppercase ${
+                                acc.status === 'active'
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                  : 'bg-rose-50 text-rose-700 border border-rose-200'
+                              }`}
+                            >
+                              {acc.status}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2.5 tabular-nums font-semibold text-slate-700">
+                            {acc.activeSessions}
+                          </td>
+                          <td className="px-3 py-2.5 text-slate-500 tabular-nums">
+                            {acc.lastLoginAtIst || 'Never'}
+                          </td>
+                          <td className="px-3 py-2.5 text-slate-500">{acc.createdByStaffEmail || 'Setup'}</td>
+                          <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setResetTargetId(resetTargetId === acc.id ? null : acc.id);
+                                  setResetPasswordVal('');
+                                }}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-300 bg-white hover:bg-slate-50 text-[11px] font-bold text-slate-700 cursor-pointer"
+                              >
+                                <RotateCcw className="w-3 h-3" />
+                                Reset PW
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleToggleOrganizerStatus(acc)}
+                                className="px-2 py-1 rounded border border-slate-300 bg-white hover:bg-slate-50 text-[11px] font-bold text-slate-700 cursor-pointer"
+                              >
+                                {acc.status === 'active' ? 'Suspend' : 'Activate'}
+                              </button>
+                              {acc.activeSessions > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleRevokeOrganizerSessions(acc)}
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-[11px] font-bold text-rose-800 cursor-pointer"
+                                >
+                                  <ShieldOff className="w-3 h-3" />
+                                  Revoke
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                        {resetTargetId === acc.id && (
+                          <tr className="bg-amber-50/50">
+                            <td colSpan={7} className="px-3 py-2.5">
+                              <form
+                                onSubmit={(e) => void handleResetOrganizerPassword(e, acc)}
+                                className="flex flex-wrap items-center gap-2"
+                              >
+                                <span className="font-bold text-[#10285D]">
+                                  New Password for {acc.username}:
+                                </span>
+                                <input
+                                  type="text"
+                                  required
+                                  minLength={10}
+                                  value={resetPasswordVal}
+                                  onChange={(e) => setResetPasswordVal(e.target.value)}
+                                  placeholder="Enter new 10+ char password"
+                                  className="h-8 px-2.5 rounded border border-slate-300 bg-white text-xs w-56"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => setResetPasswordVal(generateStrongEventPassword())}
+                                  className="px-2.5 h-8 rounded border border-slate-300 bg-white text-[11px] font-bold text-[#073997] cursor-pointer"
+                                >
+                                  Generate
+                                </button>
+                                <button
+                                  type="submit"
+                                  disabled={resetBusy}
+                                  className="px-3 h-8 rounded bg-[#073997] text-white text-xs font-bold cursor-pointer"
+                                >
+                                  {resetBusy ? 'Saving...' : 'Save & Revoke Old Sessions'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setResetTargetId(null)}
+                                  className="px-2.5 h-8 rounded border border-slate-300 bg-white text-xs font-semibold cursor-pointer"
+                                >
+                                  Cancel
+                                </button>
+                              </form>
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </section>
       )}
 
       {/* CREATE EVENT MODAL */}

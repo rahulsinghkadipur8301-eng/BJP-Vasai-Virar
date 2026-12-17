@@ -554,9 +554,10 @@ export const OperationsCentreView: React.FC<OperationsCentreViewProps> = ({
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
+              translate="no"
               data-testid="ops-lang-toggle"
               onClick={() => setLang((prev) => (prev === 'mr' ? 'en' : 'mr'))}
-              className="min-h-[44px] sm:min-h-[36px] px-3 py-1.5 rounded-xl sm:rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-[#111827] cursor-pointer"
+              className="notranslate min-h-[44px] sm:min-h-[36px] px-3 py-1.5 rounded-xl sm:rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-[#111827] cursor-pointer"
             >
               {lang === 'mr' ? 'English' : 'मराठी'}
             </button>

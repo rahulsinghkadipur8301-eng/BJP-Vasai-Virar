@@ -132,16 +132,6 @@ export function createEventPortalRouter(): express.Router {
     if (!session) return null;
 
     const envOrg = readEnvEventOrganizer();
-    if (envOrg) {
-      if (session.username !== envOrg.username) return null;
-      return {
-        sessionId: session.sessionId,
-        accountId: session.accountId,
-        username: session.username,
-        displayName: session.displayName,
-        envManaged: true
-      };
-    }
 
     if (session.accountId !== null) {
       const accRows = await db
@@ -159,6 +149,16 @@ export function createEventPortalRouter(): express.Router {
         username: acc.username,
         displayName: acc.displayName,
         envManaged: false
+      };
+    }
+
+    if (envOrg && session.username === envOrg.username) {
+      return {
+        sessionId: session.sessionId,
+        accountId: null,
+        username: session.username,
+        displayName: session.displayName,
+        envManaged: true
       };
     }
 
@@ -199,7 +199,7 @@ export function createEventPortalRouter(): express.Router {
           authenticated: true,
           needsSetup: false,
           ...(isProd ? { publicSetupDisabled: true } : {}),
-          envManaged: Boolean(envOrg),
+          envManaged: session.envManaged,
           organizer: {
             username: session.username,
             displayName: session.displayName,
@@ -281,7 +281,7 @@ export function createEventPortalRouter(): express.Router {
       setupRateLimiter.recordFailure(rateKey);
       return res.status(400).json({
         code: 'INVALID_USERNAME',
-        message: 'Username must be 3 to 48 characters using letters, numbers, dots, hyphens, or underscores.'
+        message: 'Gmail/Email or User ID must be 3 to 120 characters using letters, numbers, dots, hyphens, underscores, +, or @.'
       });
     }
 
@@ -393,7 +393,7 @@ export function createEventPortalRouter(): express.Router {
       loginRateLimiter.recordFailure(ipKey);
       return res.status(400).json({
         code: 'CREDENTIALS_REQUIRED',
-        message: 'Enter both your organizer username and password.'
+        message: 'Enter your Gmail / User ID and password.'
       });
     }
 
@@ -403,20 +403,17 @@ export function createEventPortalRouter(): express.Router {
       let matchedUsername = '';
       let matchedDisplayName = 'BVA Event Organizer';
       let credentialVersion = 1;
+      let matchedEnvManaged = false;
 
-      if (envOrg) {
-        const userOk = timingSafeEqualString(username, envOrg.username);
-        const passOk = timingSafeEqualString(password, envOrg.password);
-        if (!userOk || !passOk) {
-          loginRateLimiter.recordFailure(ipKey);
-          loginRateLimiter.recordFailure(userKey);
-          return res.status(401).json({
-            code: 'INVALID_CREDENTIALS',
-            message: 'Invalid username or password. Please check your organizer credentials and try again.'
-          });
-        }
+      const envMatched =
+        envOrg !== null &&
+        timingSafeEqualString(username, envOrg.username) &&
+        timingSafeEqualString(password, envOrg.password);
+
+      if (envMatched && envOrg) {
         matchedUsername = envOrg.username;
         matchedDisplayName = envOrg.displayName;
+        matchedEnvManaged = true;
       } else {
         const accRows = await db
           .select()
@@ -433,13 +430,15 @@ export function createEventPortalRouter(): express.Router {
           loginRateLimiter.recordFailure(userKey);
           return res.status(401).json({
             code: 'INVALID_CREDENTIALS',
-            message: 'Invalid username or password. Please check your organizer credentials and try again.'
+            message:
+              'Invalid Gmail / User ID or password. Please check your organizer credentials or ask an admin to reset them.'
           });
         }
         matchedAccountId = acc.id;
         matchedUsername = acc.username;
         matchedDisplayName = acc.displayName;
         credentialVersion = acc.credentialVersion;
+        matchedEnvManaged = false;
 
         await db
           .update(bvaEventOrganizerAccounts)
@@ -474,7 +473,7 @@ export function createEventPortalRouter(): express.Router {
         authenticated: true,
         token: rawToken,
         expiresAt: expiresAt.toISOString(),
-        envManaged: Boolean(envOrg),
+        envManaged: matchedEnvManaged,
         organizer: {
           username: matchedUsername,
           displayName: matchedDisplayName,
@@ -540,7 +539,7 @@ export function createEventPortalRouter(): express.Router {
       if (!isValidEventUsername(newUsernameRaw)) {
         return res.status(400).json({
           code: 'INVALID_USERNAME',
-          message: 'Username must be 3 to 48 characters using letters, numbers, dots, hyphens, or underscores.'
+          message: 'Gmail/Email or User ID must be 3 to 120 characters using letters, numbers, dots, hyphens, underscores, +, or @.'
         });
       }
       const pwCheck = validateEventPasswordStrength(newPassword);

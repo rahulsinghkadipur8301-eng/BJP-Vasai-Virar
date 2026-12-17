@@ -13,6 +13,17 @@ const INVALID_MAP_ID_PLACEHOLDERS = new Set([
   'NONE'
 ]);
 
+const INVALID_API_KEY_PLACEHOLDERS = new Set([
+  'YOUR_API_KEY',
+  'YOUR_GOOGLE_MAPS_API_KEY',
+  'GOOGLE_MAPS_API_KEY',
+  'API_KEY',
+  'REPLACE_ME',
+  'UNDEFINED',
+  'NULL',
+  'NONE'
+]);
+
 let sessionMapConfigFailed = false;
 
 export function hasSessionMapConfigFailed(): boolean {
@@ -25,6 +36,18 @@ export function markSessionMapConfigFailed(): void {
 
 export function resetSessionMapConfigFailed(): void {
   sessionMapConfigFailed = false;
+}
+
+/**
+ * Resolves `VITE_GOOGLE_MAPS_API_KEY` cleanly, treating empty, whitespace,
+ * or placeholder strings as missing (`""`).
+ */
+export function resolveGoogleMapsApiKey(rawApiKey?: string | null): string {
+  const trimmed = typeof rawApiKey === 'string' ? rawApiKey.trim() : '';
+  if (!trimmed) return '';
+  if (INVALID_API_KEY_PLACEHOLDERS.has(trimmed.toUpperCase())) return '';
+  if (/^<.+>$/.test(trimmed) || /\s/.test(trimmed)) return '';
+  return trimmed;
 }
 
 /**
@@ -46,14 +69,21 @@ export function resolveGoogleMapsMapId(rawMapId?: string | null): string {
 }
 
 /**
- * Classifies runtime Google Maps JavaScript API console errors so the UI can
- * gracefully fall back when mapId configuration, billing/auth, or quota fails.
+ * Classifies runtime Google Maps JavaScript API console & network errors so the UI
+ * gracefully activates the interactive embed fallback when quota, mapId config, or auth fails.
  */
 export function classifyGoogleMapsConsoleError(message: string): GoogleMapsErrorCategory | null {
   if (!message) return null;
   const text = String(message);
 
-  if (text.includes('OverQuotaMapError') || text.includes('QuotaExceededError')) {
+  if (
+    text.includes('OverQuotaMapError') ||
+    text.includes('QuotaExceededError') ||
+    text.includes('QuotaExceeded') ||
+    text.includes('OverQueryLimit') ||
+    text.includes('OVER_QUERY_LIMIT') ||
+    text.includes('RESOURCE_EXHAUSTED')
+  ) {
     return 'quota';
   }
 
@@ -61,7 +91,8 @@ export function classifyGoogleMapsConsoleError(message: string): GoogleMapsError
     text.includes('Unable to fetch configuration for mapId') ||
     text.includes('without a valid Map ID') ||
     text.includes('ApiProjectMapError') ||
-    text.includes('VectorMapNotAvailable')
+    text.includes('VectorMapNotAvailable') ||
+    text.includes('mapConfigs:batchGet')
   ) {
     return 'map_config';
   }
@@ -84,12 +115,29 @@ export function classifyGoogleMapsConsoleError(message: string): GoogleMapsError
  * so Google Maps JS API never emits "initialized without a valid Map ID" errors when
  * map configuration is still loading or fails.
  */
+export function shouldRenderAdvancedMarkers(
+  capabilitiesVerified: boolean,
+  isFallbackActive: boolean
+): boolean;
 export function shouldRenderAdvancedMarkers(state: {
   isMapReady: boolean;
   isAdvancedMarkersAvailable: boolean;
   hasConfigFailure: boolean;
-}): boolean {
-  return state.isMapReady && state.isAdvancedMarkersAvailable && !state.hasConfigFailure;
+}): boolean;
+export function shouldRenderAdvancedMarkers(
+  arg1:
+    | boolean
+    | {
+        isMapReady: boolean;
+        isAdvancedMarkersAvailable: boolean;
+        hasConfigFailure: boolean;
+      },
+  isFallbackActive = false
+): boolean {
+  if (typeof arg1 === 'boolean') {
+    return arg1 && !isFallbackActive;
+  }
+  return arg1.isMapReady && arg1.isAdvancedMarkersAvailable && !arg1.hasConfigFailure;
 }
 
 /**
@@ -97,11 +145,23 @@ export function shouldRenderAdvancedMarkers(state: {
  * the JS SDK map canvas.
  */
 export function shouldActivateEmbedFallback(state: {
-  apiKey: string;
+  apiKeyMissing?: boolean;
+  authFailed?: boolean;
+  tilesTimedOut?: boolean;
+  capabilityUnsupported?: boolean;
+  apiKey?: string;
   loadingStatus?: string | null;
-  hasConfigFailure: boolean;
+  hasConfigFailure?: boolean;
 }): boolean {
-  if (!state.apiKey || !state.apiKey.trim()) {
+  if (
+    state.apiKeyMissing ||
+    state.authFailed ||
+    state.tilesTimedOut ||
+    state.capabilityUnsupported
+  ) {
+    return true;
+  }
+  if ('apiKey' in state && !resolveGoogleMapsApiKey(state.apiKey)) {
     return true;
   }
   if (state.hasConfigFailure) {

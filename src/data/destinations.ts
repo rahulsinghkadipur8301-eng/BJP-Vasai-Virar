@@ -51,42 +51,42 @@ export const DESTINATION_CATEGORIES: DestinationCategoryMeta[] = [
   {
     id: 'all',
     label: { mr: 'सर्व स्थळे', en: 'All Places', hi: 'सभी स्थल' },
-    colorHex: '#073997'
+    colorHex: '#E87722'
   },
   {
     id: 'temples',
     label: { mr: 'मंदिरे व श्रद्धास्थळे', en: 'Temples & Sacred', hi: 'मंदिर एवं तीर्थ' },
-    colorHex: '#C2410C'
+    colorHex: '#B8520A'
   },
   {
     id: 'beaches',
     label: { mr: 'समुद्रकिनारे', en: 'Beaches', hi: 'समुद्र तट' },
-    colorHex: '#0284C7'
+    colorHex: '#0F628A'
   },
   {
     id: 'heritage',
     label: { mr: 'किल्ले व वारसा', en: 'Forts & Heritage', hi: 'किले एवं विरासत' },
-    colorHex: '#92400E'
+    colorHex: '#8C6A36'
   },
   {
     id: 'nature',
     label: { mr: 'निसर्ग व धरणे', en: 'Nature & Dams', hi: 'प्रकृति एवं बांध' },
-    colorHex: '#15803D'
+    colorHex: '#126B45'
   },
   {
     id: 'waterfalls',
     label: { mr: 'धबधबे', en: 'Waterfalls', hi: 'झरने' },
-    colorHex: '#0F766E'
+    colorHex: '#0D7366'
   },
   {
     id: 'entertainment',
     label: { mr: 'उद्याने व मनोरंजन', en: 'Parks & Leisure', hi: 'पार्क एवं मनोरंजन' },
-    colorHex: '#7C3AED'
+    colorHex: '#6D4C9C'
   },
   {
     id: 'nearby',
     label: { mr: 'नजीकची स्थळे', en: 'Nearby Region', hi: 'निकटवर्ती स्थल' },
-    colorHex: '#B59238'
+    colorHex: '#8C6A36'
   }
 ];
 

@@ -15,6 +15,7 @@ import { GoogleMapsCapabilityObserver } from './GoogleMapsCapabilityObserver';
 import {
   GOOGLE_MAPS_ATTRIBUTION_ID,
   hasSessionMapConfigFailed,
+  resolveGoogleMapsApiKey,
   resolveGoogleMapsMapId,
   shouldActivateEmbedFallback,
   shouldRenderAdvancedMarkers
@@ -65,40 +66,40 @@ const SpotAdvancedMarker: React.FC<SpotMarkerProps> = ({
   const colors = useMemo(() => {
     if (isSelected) {
       return {
-        background: '#FF6B00',
-        borderColor: '#111827',
-        glyphColor: '#FFFFFF',
+        background: '#FF9933',
+        borderColor: '#15191D',
+        glyphColor: '#15191D',
         scale: 1.28
       };
     }
     if (spot.pinVariant === 'head-office') {
       return {
-        background: '#FF6B00',
-        borderColor: '#FFFFFF',
-        glyphColor: '#FFFFFF',
+        background: '#E87722',
+        borderColor: '#FFFDF8',
+        glyphColor: '#FFFDF8',
         scale: 1.22
       };
     }
     if (spot.pinVariant === 'warning') {
       return {
-        background: '#D97706',
-        borderColor: '#FFFFFF',
-        glyphColor: '#FFFFFF',
+        background: '#8C6A36',
+        borderColor: '#FFFDF8',
+        glyphColor: '#FFFDF8',
         scale: 1.0
       };
     }
     if (spot.pinVariant === 'secondary') {
       return {
-        background: '#138808',
-        borderColor: '#FFFFFF',
-        glyphColor: '#FFFFFF',
+        background: '#126B45',
+        borderColor: '#FFFDF8',
+        glyphColor: '#FFFDF8',
         scale: 1.0
       };
     }
     return {
-      background: '#B44300',
-      borderColor: '#FFFFFF',
-      glyphColor: '#FFFFFF',
+      background: '#B8520A',
+      borderColor: '#FFFDF8',
+      glyphColor: '#FFFDF8',
       scale: 1.05
     };
   }, [isSelected, spot.pinVariant]);
@@ -163,7 +164,7 @@ export const VasaiVirarGoogleMap: React.FC<VasaiVirarGoogleMapProps> = ({
   defaultZoom = 11,
   showQuickBar = true
 }) => {
-  const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
+  const apiKey = resolveGoogleMapsApiKey(import.meta.env.VITE_GOOGLE_MAPS_API_KEY);
   const mapId = resolveGoogleMapsMapId(import.meta.env.VITE_GOOGLE_MAPS_MAP_ID);
   const [mapTypeId, setMapTypeId] = useState<'roadmap' | 'hybrid' | 'terrain'>('roadmap');
   const [activeMarker, setActiveMarker] = useState<AdvancedMarkerNode>(null);
@@ -217,11 +218,11 @@ export const VasaiVirarGoogleMap: React.FC<VasaiVirarGoogleMapProps> = ({
   };
 
   return (
-    <div className="w-full rounded-2xl overflow-hidden border border-slate-200 bg-white shadow-lg">
+    <div className="w-full rounded-2xl overflow-hidden border border-[#E6DFD3] bg-[#FFFDF8] shadow-lg">
       {/* Top Toolbar: Map Type & Reset */}
-      <div className="px-4 py-3 bg-[#111827] text-white flex flex-wrap items-center justify-between gap-3 border-b border-white/10">
+      <div className="px-4 py-3 bg-[#15253C] text-[#FFFDF8] flex flex-wrap items-center justify-between gap-3 border-b border-[#C8A66E]/25">
         <div className="flex items-center gap-2 text-xs font-bold">
-          <MapPin className="w-4 h-4 text-[#FF6B00] shrink-0" />
+          <MapPin className="w-4 h-4 text-[#FF9933] shrink-0" />
           <span className="font-marathi">
             {lang === 'mr'
               ? 'अस्सल Google Maps — वसई · विरार · नालासोपारा · पालघर'
@@ -259,8 +260,8 @@ export const VasaiVirarGoogleMap: React.FC<VasaiVirarGoogleMapProps> = ({
                 aria-pressed={mapTypeId === id}
                 className={`px-2.5 py-1 rounded-md cursor-pointer transition-colors inline-flex items-center gap-1 whitespace-nowrap ${
                   mapTypeId === id
-                    ? 'bg-[#FF6B00] text-white'
-                    : 'text-slate-200 hover:text-white'
+                    ? 'bg-[#FF9933] text-[#15191D]'
+                    : 'text-[#FAF9F6]/80 hover:text-[#FFFDF8]'
                 }`}
               >
                 <Icon className="w-3 h-3 shrink-0" aria-hidden="true" />
@@ -272,10 +273,10 @@ export const VasaiVirarGoogleMap: React.FC<VasaiVirarGoogleMapProps> = ({
           <button
             type="button"
             onClick={handleResetView}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-bold cursor-pointer transition-colors"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-[#126B45] text-[#FFFDF8] text-[11px] font-bold cursor-pointer transition-colors"
             aria-label="Reset map view"
           >
-            <RotateCcw className="w-3 h-3" />
+            <RotateCcw className="w-3 h-3 text-[#FF9933]" />
             <span>{lang === 'mr' ? 'मूळ दृश्य' : lang === 'hi' ? 'रीसेट' : 'Reset'}</span>
           </button>
         </div>
@@ -335,34 +336,34 @@ export const VasaiVirarGoogleMap: React.FC<VasaiVirarGoogleMapProps> = ({
                   onCloseClick={() => setInfoOpen(false)}
                   maxWidth={290}
                 >
-                  <div className="p-1 space-y-1.5 text-[#17243D] font-sans">
+                  <div className="p-1 space-y-1.5 text-[#15191D] font-sans">
                     {selectedSpot.badge && (
-                      <p className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#073997]">
+                      <p className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#9E4706]">
                         {selectedSpot.badge}
                       </p>
                     )}
-                    <h4 className="text-sm font-black text-[#10285D] font-marathi leading-snug">
+                    <h4 className="text-sm font-extrabold text-[#15191D] font-display leading-snug">
                       {selectedSpot.title}
                     </h4>
                     {selectedSpot.subtitle && (
-                      <p className="text-[11px] font-semibold text-slate-600">
+                      <p className="text-[11px] font-semibold text-[#58626B]">
                         {selectedSpot.subtitle}
                       </p>
                     )}
                     {selectedSpot.description && (
-                      <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
+                      <p className="text-xs text-[#4A544E] leading-relaxed line-clamp-3">
                         {selectedSpot.description}
                       </p>
                     )}
-                    <div className="pt-1.5 flex items-center justify-between gap-2 border-t border-slate-100">
-                      <span className="text-[10px] font-mono text-slate-500 tabular-nums">
+                    <div className="pt-1.5 flex items-center justify-between gap-2 border-t border-[#E6DFD3]">
+                      <span className="text-[10px] font-mono text-[#58626B] tabular-nums">
                         {selectedSpot.lat.toFixed(4)}°N, {selectedSpot.lng.toFixed(4)}°E
                       </span>
                       <a
                         href={selectedSpot.mapsUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#073997] hover:underline"
+                        className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#126B45] hover:underline"
                       >
                         <span>{lang === 'mr' ? 'दिशानिर्देश' : 'Directions'}</span>
                         <ExternalLink className="w-3 h-3" />
@@ -388,8 +389,8 @@ export const VasaiVirarGoogleMap: React.FC<VasaiVirarGoogleMapProps> = ({
 
       {/* Quick Pin Selector Strip */}
       {showQuickBar && spots.length > 0 && (
-        <div className="px-4 py-3 bg-[#FAF9F5] border-t border-[#E5E7EB] flex items-center gap-2 overflow-x-auto no-scrollbar">
-          <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#64748B] shrink-0 mr-1">
+        <div className="px-4 py-3 bg-[#FAF9F6] border-t border-[#E6DFD3] flex items-center gap-2 overflow-x-auto no-scrollbar">
+          <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#58626B] shrink-0 mr-1">
             {lang === 'mr' ? 'पिन निवडा:' : 'Pinpoint:'}
           </span>
           {spots.map((spot) => {
@@ -404,8 +405,8 @@ export const VasaiVirarGoogleMap: React.FC<VasaiVirarGoogleMapProps> = ({
                 }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer transition-colors shrink-0 ${
                   active
-                    ? 'bg-[#FF6B00] text-white'
-                    : 'bg-white border border-[#E5E7EB] text-[#111827] hover:border-[#FF6B00]'
+                    ? 'bg-[#FF9933] text-[#15191D] border border-[#E87722]'
+                    : 'bg-[#FFFDF8] border border-[#E6DFD3] text-[#15191D] hover:border-[#E87722]'
                 }`}
               >
                 {spot.title}

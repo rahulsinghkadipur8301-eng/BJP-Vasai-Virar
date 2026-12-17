@@ -1,5 +1,5 @@
 import express from 'express';
-import { SQL, and, asc, desc, eq, ilike, isNull, or } from 'drizzle-orm';
+import { SQL, and, asc, count, desc, eq, gte, ilike, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import { db } from '../db/index.ts';
 import {
   bvaExportAuditLogs,
@@ -88,29 +88,6 @@ function parseBatchFilters(body: Record<string, unknown>): ParsedBatchFilters {
   return { wardId, dateFrom, dateTo, exactDate, gender, recordStatus, search };
 }
 
-function matchesGenderFilter(
-  rawGender: string | null | undefined,
-  filter: CardBatchGenderFilter
-): boolean {
-  if (filter === 'all') return true;
-  const normalized = normalizeGenderCode(rawGender);
-  if (filter === 'male') return normalized === 'male';
-  if (filter === 'female') return normalized === 'female';
-  // 'other' covers non_binary, self_describe, prefer_not_to_say, or unspecified
-  return normalized !== 'male' && normalized !== 'female';
-}
-
-function matchesDateRange(
-  istDate: string,
-  filters: Pick<ParsedBatchFilters, 'exactDate' | 'dateFrom' | 'dateTo'>
-): boolean {
-  if (!istDate) return false;
-  if (filters.exactDate) return istDate === filters.exactDate;
-  if (filters.dateFrom && istDate < filters.dateFrom) return false;
-  if (filters.dateTo && istDate > filters.dateTo) return false;
-  return true;
-}
-
 function buildSqlWhereClause(filters: ParsedBatchFilters): SQL | undefined {
   const conditions: SQL[] = [];
 
@@ -124,6 +101,33 @@ function buildSqlWhereClause(filters: ParsedBatchFilters): SQL | undefined {
     conditions.push(isNull(bvaMemberships.residentialWardId));
   } else if (filters.wardId) {
     conditions.push(eq(bvaMemberships.residentialWardId, filters.wardId));
+  }
+
+  // Push IST calendar-day date filtering directly into PostgreSQL index range scans
+  if (filters.exactDate) {
+    conditions.push(gte(bvaMemberships.issuedAt, new Date(`${filters.exactDate}T00:00:00.000+05:30`)));
+    conditions.push(lte(bvaMemberships.issuedAt, new Date(`${filters.exactDate}T23:59:59.999+05:30`)));
+  } else {
+    if (filters.dateFrom) {
+      conditions.push(gte(bvaMemberships.issuedAt, new Date(`${filters.dateFrom}T00:00:00.000+05:30`)));
+    }
+    if (filters.dateTo) {
+      conditions.push(lte(bvaMemberships.issuedAt, new Date(`${filters.dateTo}T23:59:59.999+05:30`)));
+    }
+  }
+
+  // Push gender filter directly into PostgreSQL WHERE clause
+  if (filters.gender === 'male') {
+    conditions.push(eq(bvaMemberships.gender, 'male'));
+  } else if (filters.gender === 'female') {
+    conditions.push(eq(bvaMemberships.gender, 'female'));
+  } else if (filters.gender === 'other') {
+    conditions.push(
+      or(
+        isNull(bvaMemberships.gender),
+        and(ne(bvaMemberships.gender, 'male'), ne(bvaMemberships.gender, 'female'))
+      )!
+    );
   }
 
   if (filters.search) {
@@ -187,35 +191,39 @@ export function createOpsMemberCardsRouter(deps: OpsV7Dependencies): express.Rou
 
       try {
         const whereClause = buildSqlWhereClause(filters);
+        const istDayExpr = sql<string>`TO_CHAR((${bvaMemberships.issuedAt} AT TIME ZONE 'Asia/Kolkata'), 'YYYY-MM-DD')`;
 
-        const [rawRows, allWards] = await Promise.all([
+        const [summaryRows, dayAggRows, allWards] = await Promise.all([
           db
             .select({
-              id: bvaMemberships.id,
-              membershipCode: bvaMemberships.membershipCode,
-              fullName: bvaMemberships.fullName,
-              mobileLast4: bvaMemberships.mobileLast4,
-              dateOfBirth: bvaMemberships.dateOfBirth,
-              bloodGroup: bvaMemberships.bloodGroup,
-              gender: bvaMemberships.gender,
-              genderSelfDescribe: bvaMemberships.genderSelfDescribe,
-              address: bvaMemberships.address,
-              pinCode: bvaMemberships.pinCode,
-              stationTown: bvaMemberships.stationTown,
-              locality: bvaMemberships.locality,
-              residentialWardId: bvaMemberships.residentialWardId,
-              residentialWardNumber: bvaMemberships.residentialWardNumber,
-              wardJurisdiction: bvaMemberships.wardJurisdiction,
-              cardLanguage: bvaMemberships.cardLanguage,
-              photoObjectKey: bvaMemberships.photoObjectKey,
-              recordStatus: bvaMemberships.recordStatus,
-              cardVersion: bvaMemberships.cardVersion,
-              cardStatus: bvaMemberships.cardStatus,
-              issuedAt: bvaMemberships.issuedAt
+              totalCards: sql<number>`COUNT(*)::int`,
+              activeCards: sql<number>`COUNT(*) FILTER (WHERE ${bvaMemberships.recordStatus} = 'active')::int`,
+              maleCount: sql<number>`COUNT(*) FILTER (WHERE LOWER(COALESCE(${bvaMemberships.gender}, '')) = 'male')::int`,
+              femaleCount: sql<number>`COUNT(*) FILTER (WHERE LOWER(COALESCE(${bvaMemberships.gender}, '')) = 'female')::int`,
+              otherCount: sql<number>`COUNT(*) FILTER (WHERE LOWER(COALESCE(${bvaMemberships.gender}, '')) NOT IN ('male', 'female'))::int`,
+              wardsRepresented: sql<number>`COUNT(DISTINCT ${bvaMemberships.residentialWardId}) FILTER (WHERE ${bvaMemberships.residentialWardId} IS NOT NULL)::int`
+            })
+            .from(bvaMemberships)
+            .where(whereClause),
+          db
+            .select({
+              date: istDayExpr,
+              totalCards: sql<number>`COUNT(*)::int`,
+              activeCards: sql<number>`COUNT(*) FILTER (WHERE ${bvaMemberships.recordStatus} = 'active')::int`,
+              maleCount: sql<number>`COUNT(*) FILTER (WHERE LOWER(COALESCE(${bvaMemberships.gender}, '')) = 'male')::int`,
+              femaleCount: sql<number>`COUNT(*) FILTER (WHERE LOWER(COALESCE(${bvaMemberships.gender}, '')) = 'female')::int`,
+              otherCount: sql<number>`COUNT(*) FILTER (WHERE LOWER(COALESCE(${bvaMemberships.gender}, '')) NOT IN ('male', 'female'))::int`,
+              wardNumbersJson: sql<string>`COALESCE(json_agg(DISTINCT ${bvaMemberships.residentialWardNumber}) FILTER (WHERE ${bvaMemberships.residentialWardNumber} IS NOT NULL), '[]')::text`,
+              hasPalgharFallback: sql<boolean>`BOOL_OR(${bvaMemberships.residentialWardNumber} IS NULL AND ${bvaMemberships.wardJurisdiction} = 'PALGHAR')`,
+              sampleCodesJson: sql<string>`COALESCE((ARRAY_AGG(${bvaMemberships.membershipCode} ORDER BY ${bvaMemberships.issuedAt} DESC, ${bvaMemberships.id} DESC))[1:4], '{}')::text`,
+              firstRegisteredAt: sql<string | null>`MIN(${bvaMemberships.issuedAt})::text`,
+              lastRegisteredAt: sql<string | null>`MAX(${bvaMemberships.issuedAt})::text`
             })
             .from(bvaMemberships)
             .where(whereClause)
-            .orderBy(desc(bvaMemberships.issuedAt), desc(bvaMemberships.id)),
+            .groupBy(istDayExpr)
+            .orderBy(desc(istDayExpr))
+            .limit(365),
           db
             .select({
               wardId: bvaWards.wardId,
@@ -228,116 +236,93 @@ export function createOpsMemberCardsRouter(deps: OpsV7Dependencies): express.Rou
             .orderBy(asc(bvaWards.wardNumber))
         ]);
 
-        const wardMap = new Map(allWards.map((w) => [w.wardId, w]));
+        const summaryRow = summaryRows[0];
+        const total = Number(summaryRow?.totalCards ?? 0);
+        const totalActive = Number(summaryRow?.activeCards ?? 0);
+        const totalMale = Number(summaryRow?.maleCount ?? 0);
+        const totalFemale = Number(summaryRow?.femaleCount ?? 0);
+        const totalOther = Number(summaryRow?.otherCount ?? 0);
+        const wardsRepresented = Number(summaryRow?.wardsRepresented ?? 0);
 
-        // Apply IST calendar-day date filtering & gender filtering consistently
-        const filteredRows = rawRows.filter((row) => {
-          const istDate = formatIstCalendarDate(row.issuedAt);
-          if (!matchesDateRange(istDate, filters)) return false;
-          if (!matchesGenderFilter(row.gender, filters.gender)) return false;
-          return true;
-        });
-
-        // Group into day-wise batches (newest IST date first)
-        interface DayAccumulator {
-          date: string;
-          totalCards: number;
-          activeCards: number;
-          maleCount: number;
-          femaleCount: number;
-          otherCount: number;
-          wardNumbers: Set<number>;
-          wardLabels: Set<string>;
-          firstRegisteredAt: string;
-          lastRegisteredAt: string;
-          sampleCodes: string[];
-        }
-        const dayMap = new Map<string, DayAccumulator>();
-        let totalMale = 0;
-        let totalFemale = 0;
-        let totalOther = 0;
-        let totalActive = 0;
-        const matchedWards = new Set<string>();
-
-        for (const row of filteredRows) {
-          const istDate = formatIstCalendarDate(row.issuedAt) || 'Unknown';
-          const normalizedGender = normalizeGenderCode(row.gender);
-          const isMale = normalizedGender === 'male';
-          const isFemale = normalizedGender === 'female';
-          if (isMale) totalMale += 1;
-          else if (isFemale) totalFemale += 1;
-          else totalOther += 1;
-
-          if (row.recordStatus === 'active') totalActive += 1;
-          if (row.residentialWardId) matchedWards.add(row.residentialWardId);
-
-          let bucket = dayMap.get(istDate);
-          if (!bucket) {
-            bucket = {
-              date: istDate,
-              totalCards: 0,
-              activeCards: 0,
-              maleCount: 0,
-              femaleCount: 0,
-              otherCount: 0,
-              wardNumbers: new Set<number>(),
-              wardLabels: new Set<string>(),
-              firstRegisteredAt: toIsoStringSafe(row.issuedAt),
-              lastRegisteredAt: toIsoStringSafe(row.issuedAt),
-              sampleCodes: []
-            };
-            dayMap.set(istDate, bucket);
-          }
-
-          bucket.totalCards += 1;
-          if (row.recordStatus === 'active') bucket.activeCards += 1;
-          if (isMale) bucket.maleCount += 1;
-          else if (isFemale) bucket.femaleCount += 1;
-          else bucket.otherCount += 1;
-
-          if (row.residentialWardNumber !== null && row.residentialWardNumber !== undefined) {
-            bucket.wardNumbers.add(row.residentialWardNumber);
-            bucket.wardLabels.add(`W-${row.residentialWardNumber}`);
-          } else if (row.wardJurisdiction === 'PALGHAR') {
-            bucket.wardLabels.add('Palghar');
-          }
-
-          const iso = toIsoStringSafe(row.issuedAt);
-          if (iso && (!bucket.firstRegisteredAt || iso < bucket.firstRegisteredAt)) {
-            bucket.firstRegisteredAt = iso;
-          }
-          if (iso && (!bucket.lastRegisteredAt || iso > bucket.lastRegisteredAt)) {
-            bucket.lastRegisteredAt = iso;
-          }
-          if (bucket.sampleCodes.length < 4) {
-            bucket.sampleCodes.push(row.membershipCode);
-          }
-        }
-
-        const dayBatches = Array.from(dayMap.values())
-          .sort((a, b) => b.date.localeCompare(a.date))
-          .map((d) => ({
-            date: d.date,
-            totalCards: d.totalCards,
-            activeCards: d.activeCards,
-            maleCount: canSeePii ? d.maleCount : null,
-            femaleCount: canSeePii ? d.femaleCount : null,
-            otherCount: canSeePii ? d.otherCount : null,
-            wardCount: d.wardLabels.size,
-            wardSummary: Array.from(d.wardNumbers)
-              .sort((a, b) => a - b)
-              .slice(0, 6)
-              .map((n) => `Ward ${n}`),
-            sampleCodes: d.sampleCodes,
-            firstRegisteredAt: d.firstRegisteredAt,
-            lastRegisteredAt: d.lastRegisteredAt
-          }));
-
-        // Paginated preview cards (includes card-renderable fields so admin can preview Front & Back instantly)
-        const total = filteredRows.length;
         const totalPages = Math.max(1, Math.ceil(total / pageSize));
         const safePage = Math.min(page, totalPages);
-        const slice = filteredRows.slice((safePage - 1) * pageSize, safePage * pageSize);
+
+        const slice =
+          total > 0
+            ? await db
+                .select({
+                  id: bvaMemberships.id,
+                  membershipCode: bvaMemberships.membershipCode,
+                  fullName: bvaMemberships.fullName,
+                  mobileLast4: bvaMemberships.mobileLast4,
+                  dateOfBirth: bvaMemberships.dateOfBirth,
+                  bloodGroup: bvaMemberships.bloodGroup,
+                  gender: bvaMemberships.gender,
+                  genderSelfDescribe: bvaMemberships.genderSelfDescribe,
+                  address: bvaMemberships.address,
+                  pinCode: bvaMemberships.pinCode,
+                  stationTown: bvaMemberships.stationTown,
+                  locality: bvaMemberships.locality,
+                  residentialWardId: bvaMemberships.residentialWardId,
+                  residentialWardNumber: bvaMemberships.residentialWardNumber,
+                  wardJurisdiction: bvaMemberships.wardJurisdiction,
+                  cardLanguage: bvaMemberships.cardLanguage,
+                  photoObjectKey: bvaMemberships.photoObjectKey,
+                  recordStatus: bvaMemberships.recordStatus,
+                  cardVersion: bvaMemberships.cardVersion,
+                  cardStatus: bvaMemberships.cardStatus,
+                  issuedAt: bvaMemberships.issuedAt
+                })
+                .from(bvaMemberships)
+                .where(whereClause)
+                .orderBy(desc(bvaMemberships.issuedAt), desc(bvaMemberships.id))
+                .limit(pageSize)
+                .offset((safePage - 1) * pageSize)
+            : [];
+
+        const wardMap = new Map(allWards.map((w) => [w.wardId, w]));
+
+        const parsePgIntArrayJson = (raw: string | null | undefined): number[] => {
+          if (!raw) return [];
+          try {
+            const parsed = JSON.parse(raw);
+            return Array.isArray(parsed)
+              ? parsed.map((n) => Number(n)).filter((n) => Number.isInteger(n)).sort((a, b) => a - b)
+              : [];
+          } catch {
+            return [];
+          }
+        };
+
+        const parsePgTextArray = (raw: string | null | undefined): string[] => {
+          if (!raw) return [];
+          const trimmed = raw.trim();
+          if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) return [];
+          const inner = trimmed.slice(1, -1);
+          if (!inner) return [];
+          return inner
+            .split(',')
+            .map((s) => s.trim().replace(/^"|"$/g, ''))
+            .filter(Boolean);
+        };
+
+        const dayBatches = dayAggRows.map((d) => {
+          const wardNums = parsePgIntArrayJson(d.wardNumbersJson);
+          const wardCount = wardNums.length + (d.hasPalgharFallback ? 1 : 0);
+          return {
+            date: d.date || 'Unknown',
+            totalCards: Number(d.totalCards ?? 0),
+            activeCards: Number(d.activeCards ?? 0),
+            maleCount: canSeePii ? Number(d.maleCount ?? 0) : null,
+            femaleCount: canSeePii ? Number(d.femaleCount ?? 0) : null,
+            otherCount: canSeePii ? Number(d.otherCount ?? 0) : null,
+            wardCount,
+            wardSummary: wardNums.slice(0, 6).map((n) => `Ward ${n}`),
+            sampleCodes: parsePgTextArray(d.sampleCodesJson),
+            firstRegisteredAt: toIsoStringSafe(d.firstRegisteredAt),
+            lastRegisteredAt: toIsoStringSafe(d.lastRegisteredAt)
+          };
+        });
 
         const publicOrigin = deps.resolvePublicOrigin(req);
         const cards = slice.map((r) => {
@@ -378,7 +363,7 @@ export function createOpsMemberCardsRouter(deps: OpsV7Dependencies): express.Rou
             totalCards: total,
             activeCards: totalActive,
             totalDays: dayBatches.length,
-            wardsRepresented: matchedWards.size,
+            wardsRepresented,
             maleCount: canSeePii ? totalMale : null,
             femaleCount: canSeePii ? totalFemale : null,
             otherCount: canSeePii ? totalOther : null,
@@ -429,40 +414,36 @@ export function createOpsMemberCardsRouter(deps: OpsV7Dependencies): express.Rou
 
       try {
         const whereClause = buildSqlWhereClause(filters);
-        const rawRows = await db
-          .select({
-            id: bvaMemberships.id,
-            membershipCode: bvaMemberships.membershipCode,
-            fullName: bvaMemberships.fullName,
-            dateOfBirth: bvaMemberships.dateOfBirth,
-            bloodGroup: bvaMemberships.bloodGroup,
-            gender: bvaMemberships.gender,
-            address: bvaMemberships.address,
-            pinCode: bvaMemberships.pinCode,
-            stationTown: bvaMemberships.stationTown,
-            locality: bvaMemberships.locality,
-            residentialWardId: bvaMemberships.residentialWardId,
-            residentialWardNumber: bvaMemberships.residentialWardNumber,
-            wardJurisdiction: bvaMemberships.wardJurisdiction,
-            cardLanguage: bvaMemberships.cardLanguage,
-            photoObjectKey: bvaMemberships.photoObjectKey,
-            recordStatus: bvaMemberships.recordStatus,
-            cardVersion: bvaMemberships.cardVersion,
-            issuedAt: bvaMemberships.issuedAt
-          })
-          .from(bvaMemberships)
-          .where(whereClause)
-          .orderBy(desc(bvaMemberships.issuedAt), desc(bvaMemberships.id));
+        const [countRows, batchSlice] = await Promise.all([
+          db.select({ total: count() }).from(bvaMemberships).where(whereClause),
+          db
+            .select({
+              id: bvaMemberships.id,
+              membershipCode: bvaMemberships.membershipCode,
+              fullName: bvaMemberships.fullName,
+              dateOfBirth: bvaMemberships.dateOfBirth,
+              bloodGroup: bvaMemberships.bloodGroup,
+              address: bvaMemberships.address,
+              pinCode: bvaMemberships.pinCode,
+              stationTown: bvaMemberships.stationTown,
+              locality: bvaMemberships.locality,
+              residentialWardId: bvaMemberships.residentialWardId,
+              residentialWardNumber: bvaMemberships.residentialWardNumber,
+              wardJurisdiction: bvaMemberships.wardJurisdiction,
+              cardLanguage: bvaMemberships.cardLanguage,
+              photoObjectKey: bvaMemberships.photoObjectKey,
+              recordStatus: bvaMemberships.recordStatus,
+              cardVersion: bvaMemberships.cardVersion,
+              issuedAt: bvaMemberships.issuedAt
+            })
+            .from(bvaMemberships)
+            .where(whereClause)
+            .orderBy(desc(bvaMemberships.issuedAt), desc(bvaMemberships.id))
+            .limit(limit)
+            .offset(offset)
+        ]);
 
-        const filteredRows = rawRows.filter((row) => {
-          const istDate = formatIstCalendarDate(row.issuedAt);
-          if (!matchesDateRange(istDate, filters)) return false;
-          if (!matchesGenderFilter(row.gender, filters.gender)) return false;
-          return true;
-        });
-
-        const totalMatching = filteredRows.length;
-        const batchSlice = filteredRows.slice(offset, offset + limit);
+        const totalMatching = Number(countRows[0]?.total ?? 0);
         const publicOrigin = deps.resolvePublicOrigin(req);
 
         // Card artwork payload strictly omits gender & motherTongue to preserve the card privacy invariant

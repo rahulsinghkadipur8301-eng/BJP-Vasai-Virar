@@ -29,6 +29,7 @@ import {
   isAcceptablePublicOrigin,
   normalizeBloodGroupCode,
   normalizeGenderCode,
+  normalizeIsVoterValue,
   normalizeMembershipCode,
   normalizeMotherTongueCode
 } from '../utils/membershipRules.ts';
@@ -212,7 +213,7 @@ export function createMembershipApiRouter(options?: {
   router.get('/wards', async (_req, res) => {
     try {
       const wards = await listVerifiedWards();
-      res.setHeader('Cache-Control', 'public, max-age=300');
+      res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
       return res.status(200).json({ wards });
     } catch {
       return res.status(503).json({
@@ -226,7 +227,7 @@ export function createMembershipApiRouter(options?: {
   router.get('/locations', async (_req, res) => {
     try {
       const bundle = await getLocationReferenceBundle();
-      res.setHeader('Cache-Control', 'public, max-age=300');
+      res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
       return res.status(200).json(bundle);
     } catch {
       return res.status(503).json({
@@ -481,7 +482,8 @@ export function createMembershipApiRouter(options?: {
                 ? (normalizeMotherTongueCode(body.motherTongue) ?? (body.motherTongue.trim() as never))
                 : null,
             motherTongueOther:
-              typeof body.motherTongueOther === 'string' ? body.motherTongueOther : undefined
+              typeof body.motherTongueOther === 'string' ? body.motherTongueOther : undefined,
+            isVoter: normalizeIsVoterValue(body.isVoter)
           },
           idempotencyKey,
           publicOrigin,

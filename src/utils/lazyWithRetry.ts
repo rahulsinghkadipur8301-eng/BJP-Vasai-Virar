@@ -56,8 +56,8 @@ export async function loadModuleWithRetry<T>(
   loader: () => Promise<T>,
   options: { retries?: number; retryDelayMs?: number } = {}
 ): Promise<T> {
-  const retries = options.retries ?? 2;
-  const baseDelayMs = options.retryDelayMs ?? 300;
+  const retries = options.retries ?? 4;
+  const baseDelayMs = options.retryDelayMs ?? 450;
   let lastError: unknown;
 
   for (let attempt = 0; attempt <= retries; attempt += 1) {

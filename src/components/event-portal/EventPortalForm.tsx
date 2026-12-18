@@ -120,7 +120,7 @@ export const EventPortalForm: React.FC<EventPortalFormProps> = ({
       <div className="bg-white rounded-2xl border border-[#0A1B42]/12 shadow-xs p-5 space-y-4">
         <div>
           <h2 className="text-xl font-extrabold text-[#0A1B42] font-display">
-            {mode === 'create' ? 'Create BVA Event' : 'Update Event Details'}
+            {mode === 'create' ? 'Create BJP Event' : 'Update Event Details'}
           </h2>
           <p className="text-xs text-slate-600 mt-0.5">
             {mode === 'create'

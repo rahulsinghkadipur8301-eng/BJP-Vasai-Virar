@@ -12,7 +12,8 @@ import {
   parseRouteFromLocation,
   resolveLocalizedText
 } from './dossierRules.ts';
-import { HISTORICAL_TIMELINE } from '../data/dossier/partyAndHistory.ts';
+import { HISTORICAL_FOUNDERS, HISTORICAL_TIMELINE } from '../data/dossier/partyAndHistory.ts';
+import { VOTER_STATUS_OPTIONS } from './membershipRules.ts';
 import { ELECTION_RECORDS, FUTURE_PROPOSALS, REGIONAL_VISION_TOPICS_18 } from '../data/dossier/visionAndElections.ts';
 import { MEDIA_ITEMS, NEWS_ARTICLES } from '../data/dossier/newsMediaLocalities.ts';
 import { BVA_HEAD_OFFICE, JANSAMPARK_OFFICES } from '../data/dossier/jansamparkOffices.ts';
@@ -185,6 +186,16 @@ test('resolveLocalizedText returns Marathi, English, or Hindi reliably', () => {
 
 test('HISTORICAL_TIMELINE and ELECTION_RECORDS preserve verified factual BJP & multi-party history', () => {
   assert.ok(HISTORICAL_TIMELINE.length >= 6);
+  assert.equal(HISTORICAL_FOUNDERS.length, 4);
+  const validEras = new Set(['pre-registration', 'formation', 'assembly', 'recent']);
+  assert.ok(
+    HISTORICAL_TIMELINE.every((item) => validEras.has(item.era)),
+    'Every timeline milestone era must match one of the About view era filter tabs'
+  );
+  assert.deepEqual(
+    VOTER_STATUS_OPTIONS.map((o) => o.value),
+    ['yes', 'no']
+  );
   assert.ok(ELECTION_RECORDS.length >= 3);
   const vvcmc2026 = ELECTION_RECORDS.find((r) => r.id === 'vvcmc-2026-municipal');
   assert.ok(vvcmc2026);

@@ -26,6 +26,7 @@ import {
   EventCheckInResponse,
   EventLiveResponse,
   EventPortalApiError,
+  EventSummaryItem,
   createClientRequestId,
   fetchEventLiveStats,
   submitEventCheckIn
@@ -33,8 +34,10 @@ import {
 
 interface EventMobileQrScannerProps {
   eventId: string;
+  openEvents?: EventSummaryItem[];
   isOnline: boolean;
   onBackToDashboard: () => void;
+  onSwitchEvent?: (eventId: string) => void;
   onViewAttendance: (eventId: string) => void;
 }
 
@@ -135,8 +138,10 @@ function triggerHaptic(type: 'success' | 'duplicate' | 'error'): void {
 
 export const EventMobileQrScanner: React.FC<EventMobileQrScannerProps> = ({
   eventId,
+  openEvents = [],
   isOnline,
   onBackToDashboard,
+  onSwitchEvent,
   onViewAttendance
 }) => {
   const [eventInfo, setEventInfo] = useState<EventLiveResponse['event'] | null>(null);
@@ -307,7 +312,7 @@ export const EventMobileQrScanner: React.FC<EventMobileQrScannerProps> = ({
             kind: 'success',
             title: 'Attendance Recorded',
             code: res.member?.membershipCode || res.membershipCode || trimmed,
-            memberName: res.member?.fullName || 'Verified BVA Member',
+            memberName: res.member?.fullName || 'Verified BJP Member',
             timestamp: res.checkedInAtIst || 'Just now',
             wardOrLocality: [res.member?.wardId, res.member?.locality].filter(Boolean).join(' · ')
           });
@@ -319,7 +324,7 @@ export const EventMobileQrScanner: React.FC<EventMobileQrScannerProps> = ({
             kind: 'duplicate',
             title: 'Already Checked In',
             code: res.member?.membershipCode || res.membershipCode || trimmed,
-            memberName: res.member?.fullName || 'Verified BVA Member',
+            memberName: res.member?.fullName || 'Verified BJP Member',
             originalTimestamp: res.originalCheckedInAtIst || res.message
           });
           scheduleAutoReady(2800);
@@ -622,7 +627,7 @@ export const EventMobileQrScanner: React.FC<EventMobileQrScannerProps> = ({
           detail:
             scan.reason === 'no-qr-found'
               ? 'No QR code could be detected in that image. Try a clearer close-up photo.'
-              : 'The QR code in this photo is not a valid BVA Membership Card.'
+              : 'The QR code in this photo is not a valid BJP Membership Card.'
         });
       }
     } finally {
@@ -690,6 +695,40 @@ export const EventMobileQrScanner: React.FC<EventMobileQrScannerProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Inline Multi-Open-Event Switcher (visible when 2+ events are open concurrently) */}
+      {openEvents.length > 1 && onSwitchEvent && (
+        <div
+          data-testid="scanner-open-event-switcher"
+          className="bg-white rounded-xl border border-[#073997]/25 px-3.5 py-2.5 flex items-center justify-between gap-2.5"
+        >
+          <label
+            htmlFor="scanner-open-event-select"
+            className="text-[11px] font-extrabold uppercase tracking-wider text-[#073997] shrink-0"
+          >
+            Scanning For
+          </label>
+          <select
+            id="scanner-open-event-select"
+            value={eventId}
+            onChange={(e) => {
+              const nextId = e.target.value;
+              if (nextId && nextId !== eventId) {
+                recentCodesRef.current.clear();
+                setFeedback({ kind: 'idle' });
+                onSwitchEvent(nextId);
+              }
+            }}
+            className="flex-1 min-w-0 min-h-[40px] px-2.5 rounded-lg border border-slate-300 bg-[#FAF9F5] text-xs font-bold text-[#0A1B42] focus:outline-none focus:ring-2 focus:ring-[#073997]"
+          >
+            {openEvents.map((ev) => (
+              <option key={ev.eventId} value={ev.eventId}>
+                {ev.title} ({ev.uniqueCheckedIn})
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
 
       {eventError && (
         <div
@@ -808,7 +847,7 @@ export const EventMobileQrScanner: React.FC<EventMobileQrScannerProps> = ({
           <div className="rounded-xl bg-white border border-slate-200 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-slate-600">
             <span className="font-semibold">
               {cameraActive
-                ? 'Ready — hold a BVA Membership QR inside the gold frame'
+                ? 'Ready — hold a BJP Membership QR inside the gold frame'
                 : 'Tap Start Scanning below to open the rear camera'}
             </span>
           </div>
@@ -993,7 +1032,7 @@ export const EventMobileQrScanner: React.FC<EventMobileQrScannerProps> = ({
               type="text"
               value={manualCode}
               onChange={(e) => setManualCode(e.target.value)}
-              placeholder="e.g. BVA-1P22N"
+              placeholder="e.g. BJPVV-1P22N or BVA-1P22N"
               autoCapitalize="characters"
               autoCorrect="off"
               spellCheck={false}

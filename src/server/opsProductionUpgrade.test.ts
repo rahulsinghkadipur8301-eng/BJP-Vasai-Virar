@@ -21,12 +21,17 @@ import { BJP_NAGARSEVAKS_2026 } from '../data/dossier/nagarsevaks2026.ts';
 import { closePostgresPool, db } from '../db/index.ts';
 import {
   bvaCardIssuances,
+  bvaEventAttendance,
+  bvaEventCheckinRequests,
   bvaEventOrganizerAccounts,
   bvaEventOrganizerSessions,
+  bvaEventScanEvents,
+  bvaEvents,
   bvaExportAuditLogs,
   bvaMemberPhotos,
   bvaMemberships,
   bvaOpsAuditLogs,
+  bvaQrVerifications,
   bvaReferralCodes,
   bvaStaffAccounts,
   bvaStaffSessions
@@ -202,6 +207,7 @@ test('End-to-end production upgrade: Admin Gmail Event Logins (zero authenticato
   const createdStaffEmails: string[] = [];
   const createdSessionIds: string[] = [];
   const createdExportIds: string[] = [];
+  const createdEventIds: string[] = [];
   const createdOrganizerUsernames: string[] = [];
 
   try {
@@ -609,8 +615,119 @@ test('End-to-end production upgrade: Admin Gmail Event Logins (zero authenticato
       assert.equal('gender' in card, false, 'Card payload must NEVER expose gender');
       assert.equal('motherTongue' in card, false, 'Card payload must NEVER expose motherTongue');
     }
+
+    // 7) Multiple simultaneously open events in Event Portal + independent check-in per open event
+    const eventOrgLoginRes = await fetch(`${baseUrl}/api/event-portal/auth/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'BJP-Event-Portal'
+      },
+      body: JSON.stringify({
+        username: orgGmail,
+        password: 'RotatedEvent2026!Pass'
+      })
+    });
+    assert.equal(eventOrgLoginRes.status, 200);
+    const eventOrgLoginBody = (await eventOrgLoginRes.json()) as { token: string };
+    const eventToken = eventOrgLoginBody.token;
+    assert.ok(eventToken);
+
+    const createEventPayload = (title: string, venue: string) => ({
+      title,
+      purpose: 'Concurrent multi-event check-in test',
+      venue,
+      eventDate: '2026-12-20',
+      startTime: '09:00',
+      endTime: '21:00'
+    });
+
+    const evt1Res = await fetch(`${baseUrl}/api/event-portal/events`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'BJP-Event-Portal',
+        Authorization: `Bearer ${eventToken}`
+      },
+      body: JSON.stringify(createEventPayload('Ward 16 Booth Conclave', 'Nalasopara East'))
+    });
+    assert.equal(evt1Res.status, 201);
+    const evt1Body = (await evt1Res.json()) as { eventId: string; status: string };
+    createdEventIds.push(evt1Body.eventId);
+    assert.equal(evt1Body.status, 'open');
+
+    const evt2Res = await fetch(`${baseUrl}/api/event-portal/events`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'BJP-Event-Portal',
+        Authorization: `Bearer ${eventToken}`
+      },
+      body: JSON.stringify(createEventPayload('Vasai Coastal Karyakarta Sabha', 'Vasai West'))
+    });
+    assert.equal(evt2Res.status, 201);
+    const evt2Body = (await evt2Res.json()) as { eventId: string; status: string };
+    createdEventIds.push(evt2Body.eventId);
+    assert.equal(evt2Body.status, 'open');
+
+    const listEventsRes = await fetch(`${baseUrl}/api/event-portal/events`, {
+      headers: { Authorization: `Bearer ${eventToken}` }
+    });
+    assert.equal(listEventsRes.status, 200);
+    const listEventsBody = (await listEventsRes.json()) as {
+      events: Array<{ eventId: string; status: string }>;
+    };
+    const bothOpen = [evt1Body.eventId, evt2Body.eventId].every(
+      (id) => listEventsBody.events.find((e) => e.eventId === id)?.status === 'open'
+    );
+    assert.equal(bothOpen, true, 'Both newly created events must remain open simultaneously');
+
+    const memberCodeToCheckIn = createdCodes[0];
+    const checkInEvt1Res = await fetch(`${baseUrl}/api/event-portal/events/${evt1Body.eventId}/check-in`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'BJP-Event-Portal',
+        Authorization: `Bearer ${eventToken}`
+      },
+      body: JSON.stringify({
+        qrOrCode: memberCodeToCheckIn,
+        checkinMethod: 'manual_code',
+        clientRequestId: `req_evt1_${Date.now()}`
+      })
+    });
+    assert.equal(checkInEvt1Res.status, 200);
+    const checkInEvt1Body = (await checkInEvt1Res.json()) as { outcome: string; totalAttendance: number };
+    assert.equal(checkInEvt1Body.outcome, 'checked_in');
+    assert.equal(checkInEvt1Body.totalAttendance, 1);
+
+    const checkInEvt2Res = await fetch(`${baseUrl}/api/event-portal/events/${evt2Body.eventId}/check-in`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'BJP-Event-Portal',
+        Authorization: `Bearer ${eventToken}`
+      },
+      body: JSON.stringify({
+        qrOrCode: memberCodeToCheckIn,
+        checkinMethod: 'manual_code',
+        clientRequestId: `req_evt2_${Date.now()}`
+      })
+    });
+    assert.equal(checkInEvt2Res.status, 200);
+    const checkInEvt2Body = (await checkInEvt2Res.json()) as { outcome: string; totalAttendance: number };
+    assert.equal(checkInEvt2Body.outcome, 'checked_in');
+    assert.equal(checkInEvt2Body.totalAttendance, 1);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
+
+    if (createdEventIds.length > 0) {
+      await db.delete(bvaQrVerifications).where(inArray(bvaQrVerifications.eventId, createdEventIds));
+      await db.delete(bvaEventCheckinRequests).where(inArray(bvaEventCheckinRequests.eventId, createdEventIds));
+      await db.delete(bvaEventScanEvents).where(inArray(bvaEventScanEvents.eventId, createdEventIds));
+      await db.delete(bvaEventAttendance).where(inArray(bvaEventAttendance.eventId, createdEventIds));
+      await db.delete(bvaEvents).where(inArray(bvaEvents.eventId, createdEventIds));
+    }
 
     if (createdOrganizerUsernames.length > 0) {
       const normalizedNames = createdOrganizerUsernames.map((u) => u.toLowerCase());

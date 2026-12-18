@@ -62,9 +62,21 @@ export const EventPortalDashboard: React.FC<EventPortalDashboardProps> = ({
   const [rotateStatus, setRotateStatus] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [rotating, setRotating] = useState(false);
 
-  const activeEvent = dashboard?.activeEvent || null;
-  const historyEvents = (dashboard?.events || []).filter(
+  const [selectedOpenEventId, setSelectedOpenEventId] = useState<string | null>(null);
+
+  const allEvents = dashboard?.events || [];
+  const openEvents = allEvents.filter((ev) => ev.status === 'open');
+  const activeEvent =
+    (selectedOpenEventId ? openEvents.find((ev) => ev.eventId === selectedOpenEventId) : null) ||
+    dashboard?.activeEvent ||
+    openEvents[0] ||
+    allEvents[0] ||
+    null;
+  const otherOpenEvents = openEvents.filter(
     (ev) => !activeEvent || ev.eventId !== activeEvent.eventId
+  );
+  const historyEvents = allEvents.filter(
+    (ev) => ev.status !== 'open' && (!activeEvent || ev.eventId !== activeEvent.eventId)
   );
 
   const handleDownload = async (eventId: string, format: 'xlsx' | 'pdf' | 'csv') => {
@@ -179,7 +191,71 @@ export const EventPortalDashboard: React.FC<EventPortalDashboardProps> = ({
         </div>
       )}
 
-      {/* Priority Active Event Card */}
+      {/* Multiple Open Events Quick Switcher when 2+ events are open simultaneously */}
+      {openEvents.length > 1 && (
+        <section
+          aria-label="Choose Open Event to Scan"
+          data-testid="multi-open-events-bar"
+          className="bg-white rounded-2xl border border-[#073997]/25 p-4 space-y-3 shadow-xs"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-[#073997]">
+                {openEvents.length} Events Open Now
+              </p>
+              <p className="text-xs text-slate-600">
+                Choose an open event below and tap Scan to record attendance.
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            {openEvents.map((ev) => {
+              const isSelected = activeEvent?.eventId === ev.eventId;
+              return (
+                <div
+                  key={ev.eventId}
+                  className={`rounded-xl border px-3 py-2.5 flex items-center justify-between gap-2 transition-colors ${
+                    isSelected
+                      ? 'bg-[#EFF4FF] border-[#073997]'
+                      : 'bg-[#FAF9F5] border-slate-200 hover:border-[#073997]/40'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setSelectedOpenEventId(ev.eventId)}
+                    className="min-w-0 flex-1 text-left cursor-pointer"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-extrabold uppercase">
+                        OPEN
+                      </span>
+                      <span className="text-xs font-extrabold text-[#0A1B42] truncate">
+                        {ev.title}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-600 truncate mt-0.5">
+                      {ev.venue} · {ev.uniqueCheckedIn} checked in
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid={`open-event-scan-${ev.eventId}`}
+                    onClick={() => onStartScanning(ev.eventId)}
+                    className="min-h-[40px] px-3 rounded-lg bg-[#073997] hover:bg-[#0A1B42] text-white text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  >
+                    <ScanLine className="w-3.5 h-3.5 text-[#FFF033]" aria-hidden="true" />
+                    <span>Scan</span>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Priority Selected / Active Event Card */}
       {activeEvent ? (
         <section
           aria-label="Active Event"
@@ -189,7 +265,7 @@ export const EventPortalDashboard: React.FC<EventPortalDashboardProps> = ({
             <div className="min-w-0 space-y-1">
               <div className="inline-flex items-center gap-2">
                 <span className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#FFF033]">
-                  Active Event
+                  Selected Event
                 </span>
                 <span
                   className={`px-2 py-0.5 rounded text-[10px] font-extrabold uppercase tracking-wider ${
@@ -308,7 +384,7 @@ export const EventPortalDashboard: React.FC<EventPortalDashboardProps> = ({
             {loading ? 'Loading Events…' : 'No Active Event Yet'}
           </h2>
           <p className="text-xs text-slate-600">
-            Create your first BVA event to start scanning membership QR cards immediately.
+            Create your first BJP event to start scanning membership QR cards immediately.
           </p>
         </section>
       )}
@@ -356,7 +432,11 @@ export const EventPortalDashboard: React.FC<EventPortalDashboardProps> = ({
 
         {historyEvents.length === 0 ? (
           <div className="bg-white rounded-xl border border-slate-200 p-4 text-xs text-slate-500 text-center">
-            {activeEvent ? 'No older events recorded yet.' : 'Events you create will appear here.'}
+            {otherOpenEvents.length > 0
+              ? 'All other open events are listed above for immediate scanning.'
+              : activeEvent
+              ? 'No closed or scheduled events recorded yet.'
+              : 'Events you create will appear here.'}
           </div>
         ) : (
           <div className="space-y-2.5">

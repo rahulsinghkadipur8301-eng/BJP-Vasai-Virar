@@ -884,17 +884,11 @@ export function formatMotherTongueLabel(
   return opt[lang];
 }
 
-export type VoterStatusCode = 'yes' | 'no' | 'prefer_not_to_say';
+export type VoterStatusCode = 'yes' | 'no';
 
 export const VOTER_STATUS_OPTIONS: readonly LocalizedOption<VoterStatusCode>[] = [
   { value: 'yes', en: 'Registered Voter (Yes)', mr: 'नोंदणीकृत मतदार (होय)', hi: 'पंजीकृत मतदाता (हाँ)' },
-  { value: 'no', en: 'Non-Voter (No)', mr: 'मतदार नाही (नाही)', hi: 'गैर-मतदाता (नहीं)' },
-  {
-    value: 'prefer_not_to_say',
-    en: 'Prefer not to say',
-    mr: 'सांगू इच्छित नाही',
-    hi: 'नहीं बताना चाहते'
-  }
+  { value: 'no', en: 'Non-Voter (No)', mr: 'मतदार नाही (नाही)', hi: 'गैर-मतदाता (नहीं)' }
 ] as const;
 
 export function normalizeIsVoterValue(raw: unknown): boolean | null {

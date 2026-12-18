@@ -274,7 +274,7 @@ export function createEventPortalRouter(): express.Router {
     const displayName =
       typeof body.displayName === 'string' && body.displayName.trim()
         ? body.displayName.trim().slice(0, 80)
-        : 'BVA Event Organizer';
+        : 'BJP Event Organizer';
     const password = typeof body.password === 'string' ? body.password : '';
 
     if (!isValidEventUsername(username)) {
@@ -401,7 +401,7 @@ export function createEventPortalRouter(): express.Router {
       const envOrg = readEnvEventOrganizer();
       let matchedAccountId: number | null = null;
       let matchedUsername = '';
-      let matchedDisplayName = 'BVA Event Organizer';
+      let matchedDisplayName = 'BJP Event Organizer';
       let credentialVersion = 1;
       let matchedEnvManaged = false;
 
@@ -967,7 +967,7 @@ export function createEventPortalRouter(): express.Router {
           .map((a) => ({
             id: a.id,
             membershipCode: a.membershipCode,
-            fullName: a.fullName || 'Verified BVA Member',
+            fullName: a.fullName || 'Verified BJP Member',
             wardId: a.wardId || '',
             locality: a.locality || '',
             checkinMethod: a.checkinMethod,
@@ -1150,7 +1150,7 @@ export function createEventPortalRouter(): express.Router {
             outcome: 'invalid',
             membershipCode,
             statusLabel: 'Invalid Membership QR',
-            message: `Membership ID ${membershipCode} was not found in the BVA registry.`,
+            message: `Membership ID ${membershipCode} was not found in the BJP Vasai-Virar-Palghar registry.`,
             totalAttendance
           });
         }

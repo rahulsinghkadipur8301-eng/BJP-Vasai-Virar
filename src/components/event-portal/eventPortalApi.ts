@@ -199,7 +199,7 @@ async function fetchWithTimeout(
 
 function buildHeaders(extra?: Record<string, string>): Record<string, string> {
   const headers: Record<string, string> = {
-    'X-Requested-With': 'BVA-Event-Portal',
+    'X-Requested-With': 'BJP-Event-Portal',
     ...(extra || {})
   };
   if (inMemoryBearerToken) {
@@ -442,7 +442,7 @@ export async function downloadEventReport(
 
   const disposition = res.headers.get('Content-Disposition') || '';
   const match = /filename="([^"]+)"/i.exec(disposition);
-  const filename = match?.[1] || `bva-event-${eventId}.${format}`;
+  const filename = match?.[1] || `bjp-vvp-event-${eventId}.${format}`;
 
   const blob = await res.blob();
   const blobUrl = URL.createObjectURL(blob);

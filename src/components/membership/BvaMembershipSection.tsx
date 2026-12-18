@@ -3555,22 +3555,19 @@ export const BvaMembershipSection: React.FC<BvaMembershipSectionProps> = ({
                             '13A. पंजीकृत मतदाता स्थिति (वैकल्पिक · गोपनीय)'
                           )}
                         </span>
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                           {VOTER_STATUS_OPTIONS.map((opt) => {
-                            const mappedVal =
-                              opt.value === 'yes' ? true : opt.value === 'no' ? false : null;
-                            const isSelected =
-                              opt.value === 'yes'
-                                ? draft.isVoter === true
-                                : opt.value === 'no'
-                                  ? draft.isVoter === false
-                                  : draft.isVoter === null || draft.isVoter === undefined;
+                            const mappedVal = opt.value === 'yes';
+                            const isSelected = draft.isVoter === mappedVal;
                             return (
                               <button
                                 key={opt.value}
                                 type="button"
+                                aria-pressed={isSelected}
                                 data-testid={`membership-voter-${opt.value}`}
-                                onClick={() => setDraft((p) => ({ ...p, isVoter: mappedVal }))}
+                                onClick={() =>
+                                  setDraft((p) => ({ ...p, isVoter: isSelected ? null : mappedVal }))
+                                }
                                 className={`min-h-[40px] px-3 py-2 rounded-xl border text-xs font-bold text-center transition-colors cursor-pointer ${
                                   isSelected
                                     ? 'bg-[#073997] border-[#073997] text-white shadow-xs'

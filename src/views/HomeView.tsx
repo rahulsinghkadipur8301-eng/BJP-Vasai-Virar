@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { Hero } from '../components/Hero';
 import { LeaderCard, PRIMARY_REGIONAL_LEADERS } from '../components/leadership/LeaderCard';
+import { NationalMilestonesTeaser } from '../components/milestones/NationalMilestonesTeaser';
 import {
   MAHARASHTRA_GOVERNMENT_SCHEMES,
   NATIONAL_GOVERNMENT_SCHEMES
@@ -23,11 +24,6 @@ const OfficeDirectory = lazyWithRetry(() =>
 const ElectionResultsSection = lazyWithRetry(() =>
   import('../components/elections/ElectionResultsSection').then((m) => ({
     default: m.ElectionResultsSection
-  }))
-);
-const NationalMilestonesTeaser = lazyWithRetry(() =>
-  import('../components/milestones/NationalMilestonesTeaser').then((m) => ({
-    default: m.NationalMilestonesTeaser
   }))
 );
 const DevelopmentTabs = lazyWithRetry(() =>
@@ -234,15 +230,13 @@ export const HomeView: React.FC<HomeViewProps> = ({ currentLang, onNavigate }) =
         className="bva-section bg-white/45 border-b border-[#E6DFD3]/85 scroll-mt-24 [content-visibility:auto] [contain-intrinsic-size:1px_520px]"
       >
         <div className="bva-container">
-          <Suspense fallback={sectionFallback}>
-            <NationalMilestonesTeaser
-              currentLang={currentLang}
-              variant="homepage"
-              onOpenMilestonesPage={(category) =>
-                onNavigate('national-milestones', category, 'home-national-milestones')
-              }
-            />
-          </Suspense>
+          <NationalMilestonesTeaser
+            currentLang={currentLang}
+            variant="homepage"
+            onOpenMilestonesPage={(category) =>
+              onNavigate('national-milestones', category, 'home-national-milestones')
+            }
+          />
         </div>
       </section>
 

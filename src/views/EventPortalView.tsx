@@ -74,6 +74,10 @@ export const EventPortalView: React.FC<EventPortalViewProps> = ({
   );
 
   const parsed = useMemo(() => parseEventSubPath(subPath), [subPath]);
+  const openEvents: EventSummaryItem[] = useMemo(
+    () => (dashboard?.events || []).filter((e) => e.status === 'open'),
+    [dashboard]
+  );
 
   useEffect(() => {
     document.title = 'BJP Vasai Virar Palghar Event Information Portal';
@@ -155,9 +159,16 @@ export const EventPortalView: React.FC<EventPortalViewProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Load dashboard events whenever entering dashboard or edit view while authenticated
+  // Keep dashboard events synchronized across dashboard, edit, scan, and attendance views
+  // so coordinators can switch cleanly between multiple simultaneously open events
   useEffect(() => {
-    if (organizer && (parsed.screen === 'dashboard' || parsed.screen === 'edit')) {
+    if (
+      organizer &&
+      (parsed.screen === 'dashboard' ||
+        parsed.screen === 'edit' ||
+        parsed.screen === 'scan' ||
+        parsed.screen === 'attendance')
+    ) {
       void loadDashboard();
     }
   }, [organizer, parsed.screen, loadDashboard]);
@@ -301,8 +312,10 @@ export const EventPortalView: React.FC<EventPortalViewProps> = ({
           >
             <EventMobileQrScanner
               eventId={parsed.eventId}
+              openEvents={openEvents}
               isOnline={isOnline}
               onBackToDashboard={() => onNavigateSubPath(undefined)}
+              onSwitchEvent={(nextEventId) => onNavigateSubPath(`${nextEventId}/scan`)}
               onViewAttendance={(eventId) => onNavigateSubPath(`${eventId}/attendance`)}
             />
           </Suspense>

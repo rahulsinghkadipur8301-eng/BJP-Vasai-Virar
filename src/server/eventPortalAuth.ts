@@ -5,7 +5,8 @@ import { normalizeOrigin, parseAllowedOrigins } from './cloudRunSecurity.ts';
 export const EVENT_SESSION_COOKIE_NAME = 'bva_event_session';
 export const EVENT_SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 export const EVENT_CSRF_HEADER_NAME = 'x-requested-with';
-export const EVENT_CSRF_HEADER_VALUE = 'BVA-Event-Portal';
+export const EVENT_CSRF_HEADER_VALUE = 'BJP-Event-Portal';
+const LEGACY_EVENT_CSRF_HEADER_VALUES = new Set(['BJP-Event-Portal', 'BVA-Event-Portal']);
 
 const USERNAME_REGEX = /^[a-z0-9._+%@-]{3,120}$/;
 
@@ -127,7 +128,7 @@ export function readEnvEventOrganizer(): {
   return {
     username,
     password,
-    displayName: 'BVA Event Organizer'
+    displayName: 'BJP Event Organizer'
   };
 }
 
@@ -209,7 +210,7 @@ export function verifyEventCsrfRequest(req: express.Request): boolean {
     }
   }
   const xrw = req.headers[EVENT_CSRF_HEADER_NAME];
-  if (typeof xrw === 'string' && xrw.trim() === EVENT_CSRF_HEADER_VALUE) {
+  if (typeof xrw === 'string' && LEGACY_EVENT_CSRF_HEADER_VALUES.has(xrw.trim())) {
     return true;
   }
   const origin = req.headers.origin;

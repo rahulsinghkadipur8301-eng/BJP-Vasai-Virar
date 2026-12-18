@@ -74,7 +74,7 @@ export interface EventAggregateStats {
 
 /**
  * Pure, unit-tested aggregate statistics & privacy-safe demographic breakdown
- * for a BVA event.
+ * for a BJP event.
  * - Excludes voided attendance records.
  * - Excludes zero-attendance mother-tongue categories by default.
  * - Applies <5 primary + complementary disclosure suppression to prevent re-identification.

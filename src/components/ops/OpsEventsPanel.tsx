@@ -382,7 +382,7 @@ export const OpsEventsPanel: React.FC<OpsEventsPanelProps> = ({
     await opsDownloadFile(`/v7/events/${encodeURIComponent(detail.event.eventId)}/export`, {
       token,
       body: { format, purpose: `Event attendance export for ${detail.event.title}` },
-      fallbackFilename: `bva-event-${detail.event.eventId}.${format}`
+      fallbackFilename: `bjp-vvp-event-${detail.event.eventId}.${format}`
     });
     setExporting(null);
   };
@@ -399,7 +399,7 @@ export const OpsEventsPanel: React.FC<OpsEventsPanelProps> = ({
       token,
       body: {
         username: submittedUsername,
-        displayName: orgDisplayName.trim() || 'BVA Event Coordinator',
+        displayName: orgDisplayName.trim() || 'BJP Event Coordinator',
         password: submittedPassword
       }
     });
@@ -613,7 +613,7 @@ export const OpsEventsPanel: React.FC<OpsEventsPanelProps> = ({
                   type="text"
                   value={manualCode}
                   onChange={(e) => setManualCode(e.target.value.toUpperCase())}
-                  placeholder="Enter BVA-XXXXX or paste QR URL..."
+                  placeholder="Enter BJPVV-XXXXX / BVA-XXXXX or paste QR URL..."
                   className="flex-1 h-10 px-3 rounded-lg border border-slate-300 font-mono text-sm"
                 />
                 <button
@@ -642,7 +642,7 @@ export const OpsEventsPanel: React.FC<OpsEventsPanelProps> = ({
                 Recent Check-In Feed (This Station)
               </h3>
               {recentSessionScans.length === 0 ? (
-                <p className="text-xs text-slate-500">Scan a member QR code or enter a BVA ID to begin.</p>
+                <p className="text-xs text-slate-500">Scan a member QR code or enter a Membership ID to begin.</p>
               ) : (
                 <div className="divide-y divide-slate-100 text-xs max-h-72 overflow-y-auto">
                   {recentSessionScans.map((s, i) => (
@@ -934,7 +934,7 @@ export const OpsEventsPanel: React.FC<OpsEventsPanelProps> = ({
           <Calendar className="w-8 h-8 text-slate-300 mx-auto" />
           <p className="text-sm font-bold text-[#10285D]">No events scheduled yet</p>
           <p className="text-xs text-slate-500">
-            Create a BVA rally, ward meeting, or convention to start live QR membership attendance tracking.
+            Create a BJP rally, ward meeting, or convention to start live QR membership attendance tracking.
           </p>
         </div>
       ) : (
@@ -1313,7 +1313,7 @@ export const OpsEventsPanel: React.FC<OpsEventsPanelProps> = ({
             className="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-5 space-y-3 text-xs shadow-2xl"
           >
             <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
-              <h3 className="text-sm font-extrabold text-[#10285D]">Create New BVA Event</h3>
+              <h3 className="text-sm font-extrabold text-[#10285D]">Create New BJP Event</h3>
               <button type="button" onClick={() => setCreateOpen(false)} className="cursor-pointer">
                 <X className="w-4 h-4 text-slate-400" />
               </button>

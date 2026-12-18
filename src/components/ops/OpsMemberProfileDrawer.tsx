@@ -1334,7 +1334,7 @@ export const OpsMemberProfileDrawer: React.FC<OpsMemberProfileDrawerProps> = ({
                       onChange={(e) => setEditForm((f) => ({ ...f, isVoter: e.target.value }))}
                       className="w-full h-9 px-2.5 rounded-lg border border-slate-300 bg-white"
                     >
-                      <option value="">Prefer not to say / Not provided</option>
+                      <option value="">Not provided</option>
                       <option value="yes">Registered Voter (Yes)</option>
                       <option value="no">Non-Voter (No)</option>
                     </select>

@@ -587,7 +587,7 @@ export function createOpsEventsV7Router(deps: OpsV7Dependencies): express.Router
           });
           return res.status(200).json({
             outcome: 'invalid',
-            message: 'Invalid QR code or Membership ID format. Expected BVA-XXXXX.'
+            message: 'Invalid QR code or Membership ID format. Expected BJPVV-XXXXX or BVA-XXXXX.'
           });
         }
 
@@ -658,7 +658,7 @@ export function createOpsEventsV7Router(deps: OpsV7Dependencies): express.Router
           return res.status(200).json({
             outcome: 'invalid',
             membershipCode,
-            message: 'Membership ID not found in verified BVA registry.'
+            message: 'Membership ID not found in verified BJP Vasai-Virar-Palghar registry.'
           });
         }
 
@@ -1063,7 +1063,7 @@ export function createOpsEventsV7Router(deps: OpsV7Dependencies): express.Router
         if (format === 'csv') {
           const buf = generateCsvExportBuffer({ metadata, columns, rows: exportRows });
           res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-          res.setHeader('Content-Disposition', `attachment; filename="bva-event-${ev.eventId}-${dateTag}.csv"`);
+          res.setHeader('Content-Disposition', `attachment; filename="bjp-vvp-event-${ev.eventId}-${dateTag}.csv"`);
           res.setHeader('X-BVA-Export-Id', exportId);
           return res.status(200).send(buf);
         }
@@ -1093,7 +1093,7 @@ export function createOpsEventsV7Router(deps: OpsV7Dependencies): express.Router
             ]
           });
           res.setHeader('Content-Type', 'application/pdf');
-          res.setHeader('Content-Disposition', `attachment; filename="bva-event-${ev.eventId}-${dateTag}.pdf"`);
+          res.setHeader('Content-Disposition', `attachment; filename="bjp-vvp-event-${ev.eventId}-${dateTag}.pdf"`);
           res.setHeader('X-BVA-Export-Id', exportId);
           return res.status(200).send(buf);
         }
@@ -1104,7 +1104,7 @@ export function createOpsEventsV7Router(deps: OpsV7Dependencies): express.Router
           rows: exportRows
         });
         res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-        res.setHeader('Content-Disposition', `attachment; filename="bva-event-${ev.eventId}-${dateTag}.xlsx"`);
+        res.setHeader('Content-Disposition', `attachment; filename="bjp-vvp-event-${ev.eventId}-${dateTag}.xlsx"`);
         res.setHeader('X-BVA-Export-Id', exportId);
         return res.status(200).send(buf);
       } catch (err) {
@@ -1216,7 +1216,7 @@ export function createOpsEventsV7Router(deps: OpsV7Dependencies): express.Router
       const displayName =
         typeof body.displayName === 'string' && body.displayName.trim()
           ? sanitizeCardText(body.displayName).slice(0, 80)
-          : 'BVA Event Organizer';
+          : 'BJP Event Organizer';
       const password = typeof body.password === 'string' ? body.password : '';
 
       if (!isValidEventUsername(username)) {
